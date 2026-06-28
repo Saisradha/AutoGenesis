@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight, Mail, Lock, User, Eye, EyeOff, Sparkles, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Mail, User, Eye, EyeOff, Sparkles, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 
 /* ─── Glass input ─── */
@@ -105,8 +105,22 @@ const PARTICLES = Array.from({ length: 14 }, (_, i) => ({
 }));
 
 export default function SignUpPage() {
-  const supabase = createClient();
+  return (
+    <Suspense fallback={null}>
+      <SignUpContent />
+    </Suspense>
+  );
+}
+
+function SignUpContent() {
+  const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const pendingPrompt = searchParams.get("prompt");
+  const dashboardDestination = pendingPrompt
+    ? `/dashboard?prompt=${encodeURIComponent(pendingPrompt)}`
+    : "/dashboard";
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -115,6 +129,12 @@ export default function SignUpPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) router.push(dashboardDestination);
+    });
+  }, [supabase, router, dashboardDestination]);
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
@@ -147,14 +167,14 @@ export default function SignUpPage() {
     // Try to sign in right away
     if (signUpData?.session) {
       // Already has a session — email confirmation is OFF in Supabase
-      router.push("/dashboard");
+      router.push(dashboardDestination);
       return;
     }
 
     // Email confirmation is ON — try signing in anyway (sometimes works)
     const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
     if (!signInError) {
-      router.push("/dashboard");
+      router.push(dashboardDestination);
       return;
     }
 
@@ -181,7 +201,6 @@ export default function SignUpPage() {
   return (
     <>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
         @keyframes lg-blob-a{0%,100%{transform:translate(0%,0%) scale(1);}25%{transform:translate(5%,-8%) scale(1.08);}50%{transform:translate(-6%,6%) scale(0.95);}75%{transform:translate(-4%,-4%) scale(1.05);}}
         @keyframes lg-blob-b{0%,100%{transform:translate(0%,0%) scale(1);}33%{transform:translate(-6%,7%) scale(1.1);}66%{transform:translate(8%,-5%) scale(0.93);}}
         @keyframes lg-blob-c{0%,100%{transform:translate(0%,0%) scale(1);}50%{transform:translate(4%,8%) scale(1.06);}}

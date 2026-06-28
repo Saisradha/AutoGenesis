@@ -1,14 +1,5 @@
-import Workspace from "@/components/Workspace";
-
-export const metadata = {
-  title: "Workspace | AutoGenesis AI",
-  description: "Experience the AutoGenesis AI command center.",
-};
+import { redirect } from "next/navigation";
 
 export default function WorkspacePage() {
-  return (
-    <main className="min-h-screen">
-      <Workspace />
-    </main>
-  );
+  redirect("/dashboard");
 }

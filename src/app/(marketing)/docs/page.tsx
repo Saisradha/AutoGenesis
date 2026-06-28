@@ -3,7 +3,8 @@ export const metadata = {
   description: "Developer documentation and API reference.",
 };
 
-import { FileText, Code, Terminal, Cpu, Zap, Shield } from "lucide-react";
+import { Code, Terminal, Cpu, Zap } from "lucide-react";
+import CopyButton from "@/components/CopyButton";
 
 export default function DocsPage() {
   const categories = [
@@ -25,7 +26,7 @@ export default function DocsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-16">
           {categories.map(cat => (
-            <div key={cat.name} className="p-6 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-brand-purple/30 transition-colors cursor-pointer group">
+            <div key={cat.name} className="p-6 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-brand-purple/30 transition-colors group">
               <cat.icon className="w-8 h-8 text-brand-purple mb-4 group-hover:scale-110 transition-transform" />
               <h3 className="text-xl font-bold text-white mb-2">{cat.name}</h3>
               <p className="text-slate-400">{cat.desc}</p>
@@ -37,7 +38,7 @@ export default function DocsPage() {
           <h2 className="text-2xl font-bold text-white mb-4">Quick Install</h2>
           <div className="bg-black/50 p-4 rounded-xl flex items-center justify-between border border-white/5 font-mono text-sm">
             <span className="text-slate-300"><span className="text-brand-purple">npm</span> install -g autogenesis-cli</span>
-            <button className="text-slate-500 hover:text-white">Copy</button>
+            <CopyButton text="npm install -g autogenesis-cli" />
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@ export const metadata = {
   description: "Simple, transparent pricing for AI autonomous product creation.",
 };
 
+import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 
 const plans = [
@@ -12,7 +13,8 @@ const plans = [
     description: "Perfect for exploring the AI command center and building small prototypes.",
     features: ["1 Active Agent", "100 Tasks / month", "Community Support", "Public Repositories"],
     recommended: false,
-    cta: "Get Started Free"
+    cta: "Get Started Free",
+    href: "/signup",
   },
   {
     name: "Pro",
@@ -21,7 +23,8 @@ const plans = [
     description: "For professional developers who need production-ready applications fast.",
     features: ["Full 6-Agent Swarm", "Unlimited Tasks", "Priority Execution", "Private Repositories", "Advanced QA & Testing"],
     recommended: true,
-    cta: "Start Pro Trial"
+    cta: "Start Pro Trial",
+    href: "/signup",
   },
   {
     name: "Enterprise",
@@ -29,7 +32,8 @@ const plans = [
     description: "For teams and organizations requiring scale, security, and custom integrations.",
     features: ["Custom AI Models", "Dedicated Cloud Infrastructure", "SLA Guarantee", "24/7 Priority Support", "SOC2 Compliance"],
     recommended: false,
-    cta: "Contact Sales"
+    cta: "Contact Sales",
+    href: "mailto:sales@autogenesis.dev",
   }
 ];
 
@@ -67,9 +71,15 @@ export default function PricingPage() {
                 {plan.period && <span className="text-slate-400 text-lg">{plan.period}</span>}
               </div>
 
-              <button className={`w-full py-3 rounded-xl font-bold transition-all duration-300 mb-8 ${plan.recommended ? 'bg-white text-black hover:bg-slate-200' : 'bg-white/5 text-white hover:bg-white/10'}`}>
-                {plan.cta}
-              </button>
+              {plan.href.startsWith("mailto:") ? (
+                <a href={plan.href} className={`block text-center w-full py-3 rounded-xl font-bold transition-all duration-300 mb-8 ${plan.recommended ? 'bg-white text-black hover:bg-slate-200' : 'bg-white/5 text-white hover:bg-white/10'}`}>
+                  {plan.cta}
+                </a>
+              ) : (
+                <Link href={plan.href} className={`block text-center w-full py-3 rounded-xl font-bold transition-all duration-300 mb-8 ${plan.recommended ? 'bg-white text-black hover:bg-slate-200' : 'bg-white/5 text-white hover:bg-white/10'}`}>
+                  {plan.cta}
+                </Link>
+              )}
 
               <div className="space-y-4">
                 {plan.features.map(f => (

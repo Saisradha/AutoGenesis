@@ -1,12 +1,7 @@
-"use client";
-
 import Link from "next/link";
-import { ArrowRight, Brain, Code2, Rocket, ArrowUpRight, Sparkles } from "lucide-react";
+import { ArrowRight, Brain, Code2, Rocket, ArrowUpRight } from "lucide-react";
 import Hero from "@/components/Hero";
 import Workspace from "@/components/Workspace";
-import Footer from "@/components/Footer";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 
 const featureCards = [
   {
@@ -36,8 +31,6 @@ const featureCards = [
 ];
 
 export default function Home() {
-  const router = useRouter();
-
   return (
     <main className="flex min-h-screen flex-col overflow-hidden" style={{ background: "#020e08" }}>
 
@@ -100,13 +93,12 @@ export default function Home() {
               <Link
                 key={item.label}
                 href={item.href}
-                className="group p-6 rounded-2xl flex flex-col justify-between h-40 transition-all hover:-translate-y-1"
+                className="group p-6 rounded-2xl flex flex-col justify-between h-40 transition-all hover:-translate-y-1 hover:[border-color:var(--hover-border)]"
                 style={{
                   background: "rgba(255,255,255,0.02)",
                   border: "1px solid rgba(255,255,255,0.05)",
+                  ["--hover-border" as string]: `${item.color}25`,
                 }}
-                onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = `${item.color}25`; }}
-                onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.05)"; }}
               >
                 <h3 className="text-lg font-bold text-white">{item.label}</h3>
                 <div className="flex items-center font-medium text-sm transition-transform group-hover:translate-x-2" style={{ color: item.color }}>
@@ -148,8 +140,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      <Footer />
     </main>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 
 interface Particle {
@@ -32,7 +32,6 @@ const AURORA_COLORS = [
 export default function HeroParticles() {
   const [particles, setParticles] = useState<Particle[]>([]);
   const [nodes, setNodes] = useState<NeuralNode[]>([]);
-  const mouseRef = useRef({ x: 0.5, y: 0.5 });
 
   useEffect(() => {
     const ps: Particle[] = Array.from({ length: 55 }, (_, i) => ({
@@ -53,17 +52,6 @@ export default function HeroParticles() {
       y: Math.random() * 80 + 10,
     }));
     setNodes(ns);
-  }, []);
-
-  useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      mouseRef.current = {
-        x: e.clientX / window.innerWidth,
-        y: e.clientY / window.innerHeight,
-      };
-    };
-    window.addEventListener("mousemove", onMove);
-    return () => window.removeEventListener("mousemove", onMove);
   }, []);
 
   return (

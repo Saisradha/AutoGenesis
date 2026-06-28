@@ -58,9 +58,10 @@ export async function updateSession(request: NextRequest) {
   );
 
   if (isAuthRoute && user) {
-    return NextResponse.redirect(
-      new URL("/dashboard", request.url)
-    );
+    const destination = new URL("/dashboard", request.url);
+    const prompt = request.nextUrl.searchParams.get("prompt");
+    if (prompt) destination.searchParams.set("prompt", prompt);
+    return NextResponse.redirect(destination);
   }
 
   return supabaseResponse;

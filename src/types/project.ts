@@ -1,3 +1,5 @@
+export type ProjectStatus = "planning" | "generating" | "completed" | "failed";
+
 export interface Project {
     id: string;
     user_id: string;
@@ -7,7 +9,7 @@ export interface Project {
 
     prompt: string | null;
 
-    status: string;
+    status: ProjectStatus;
 
     created_at: string;
     updated_at: string;

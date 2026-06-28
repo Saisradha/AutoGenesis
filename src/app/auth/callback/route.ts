@@ -1,10 +1,21 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 
+/**
+ * Only allow redirecting to a same-site relative path. Rejects absolute
+ * URLs and protocol-relative paths (e.g. "//evil.com") that could
+ * otherwise be used for an open redirect via a crafted ?next= value.
+ */
+function sanitizeNext(next: string | null): string {
+  if (!next) return '/dashboard'
+  if (!next.startsWith('/') || next.startsWith('//')) return '/dashboard'
+  return next
+}
+
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/dashboard'
+  const next = sanitizeNext(searchParams.get('next'))
 
   if (code) {
     const supabase = await createClient()

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Smartphone, X, Sparkles, ArrowRight, Loader2, ArrowLeft, ShieldCheck, Eye, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useState, useEffect, useRef, Suspense } from "react";
+import { useState, useEffect, useRef, useMemo, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
 
 type AuthView = "main" | "phone" | "otp";
@@ -176,7 +176,7 @@ function PasswordInput({
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const [view, setView] = useState<AuthView>("main");
   const [email, setEmail] = useState("");
@@ -186,6 +186,14 @@ function LoginContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  // A prompt typed on the homepage before signing in is forwarded here via
+  // ?prompt= ; carry it through to wherever the user lands next instead of
+  // silently dropping it.
+  const pendingPrompt = searchParams.get("prompt");
+  const dashboardDestination = pendingPrompt
+    ? `/dashboard?prompt=${encodeURIComponent(pendingPrompt)}`
+    : "/dashboard";
 
   /* stable particle positions */
   const particles = useRef(
@@ -205,15 +213,17 @@ function LoginContent() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      if (data.user) router.push("/dashboard");
+      if (data.user) router.push(dashboardDestination);
     });
-  }, []);
+  }, [supabase, router, dashboardDestination]);
 
   const handleOAuth = async (provider: "google" | "github") => {
     setLoading(true); setError(null);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(dashboardDestination)}`,
+      },
     });
     if (error) { setError(error.message); setLoading(false); }
   };
@@ -239,7 +249,7 @@ function LoginContent() {
       }
       return;
     }
-    router.push("/dashboard");
+    router.push(dashboardDestination);
   };
 
   const handlePhoneSend = async (e: React.FormEvent) => {
@@ -261,7 +271,7 @@ function LoginContent() {
     const { error } = await supabase.auth.verifyOtp({ phone: formatted, token: code, type: "sms" });
     setLoading(false);
     if (error) { setError(error.message); return; }
-    router.push("/dashboard");
+    router.push(dashboardDestination);
   };
 
   const handleOtpInput = (index: number, value: string) => {
@@ -291,8 +301,6 @@ function LoginContent() {
   return (
     <>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-
         @keyframes lg-blob-a {
           0%,100%{transform:translate(0%,0%) scale(1);}
           25%{transform:translate(5%,-8%) scale(1.08);}

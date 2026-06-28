@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useState, useRef, useCallback } from "react";
 import { motion, useMotionValue, useTransform, useSpring } from "framer-motion";
@@ -262,7 +261,10 @@ export default function Hero() {
             </span>
           </MagneticButton>
 
-          <MagneticButton className="btn-aurora-secondary px-8 py-4 rounded-2xl font-semibold text-[15px]">
+          <MagneticButton
+            onClick={() => document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" })}
+            className="btn-aurora-secondary px-8 py-4 rounded-2xl font-semibold text-[15px]"
+          >
             <span className="flex items-center gap-2">
               <Activity className="w-4 h-4" />
               Watch Demo
@@ -318,7 +320,12 @@ export default function Hero() {
               </div>
 
               <button
-                onClick={() => router.push("/login")}
+                onClick={() => {
+                  const target = prompt.trim()
+                    ? `/login?prompt=${encodeURIComponent(prompt.trim())}`
+                    : "/login";
+                  router.push(target);
+                }}
                 className="btn-aurora-primary relative overflow-hidden group px-6 py-3 rounded-xl font-semibold text-sm"
               >
                 <span className="relative z-10 flex items-center gap-2">

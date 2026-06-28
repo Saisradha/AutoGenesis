@@ -1,4 +1,23 @@
-import { Globe, Mail, MessageSquare, Disc, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { Mail, MessageSquare, Disc, Sparkles } from "lucide-react";
+
+const SOCIAL_LINKS = [
+  { Icon: Mail, href: "mailto:hello@autogenesis.dev", label: "Email us" },
+  { Icon: MessageSquare, href: null, label: "Community (coming soon)" },
+  { Icon: Disc, href: null, label: "Discord (coming soon)" },
+];
+
+const PLATFORM_LINKS = [
+  { label: "Architecture", href: "/architecture" },
+  { label: "Workspace IDE", href: "/workspace" },
+  { label: "Capabilities", href: "/features" },
+  { label: "Execution Pipeline", href: "/agents" },
+];
+
+const COMPANY_LINKS = [
+  { label: "About AutoGenesis", href: "/about" },
+  { label: "Contact Sales", href: "mailto:sales@autogenesis.dev" },
+];
 
 export default function Footer() {
   return (
@@ -42,30 +61,42 @@ export default function Footer() {
               Build faster, scale smarter, ship continuously.
             </p>
             <div className="flex gap-3">
-              {[Globe, Mail, MessageSquare, Disc].map((Icon, i) => (
-                <a
-                  key={i}
-                  href="#"
-                  className="w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-300 hover:-translate-y-1 group"
-                  style={{
-                    background: "rgba(255,255,255,0.02)",
-                    border: "1px solid rgba(255,255,255,0.05)",
-                    color: "rgba(255,255,255,0.35)",
-                  }}
-                  onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLElement).style.borderColor = "rgba(0,200,150,0.3)";
-                    (e.currentTarget as HTMLElement).style.color = "#00C896";
-                    (e.currentTarget as HTMLElement).style.boxShadow = "0 0 20px rgba(0,200,150,0.1)";
-                  }}
-                  onMouseLeave={(e) => {
-                    (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.05)";
-                    (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.35)";
-                    (e.currentTarget as HTMLElement).style.boxShadow = "none";
-                  }}
-                >
-                  <Icon className="w-4 h-4" />
-                </a>
-              ))}
+              {SOCIAL_LINKS.map(({ Icon, href, label }, i) => {
+                const sharedStyle = {
+                  background: "rgba(255,255,255,0.02)",
+                  border: "1px solid rgba(255,255,255,0.05)",
+                  color: "rgba(255,255,255,0.35)",
+                } as const;
+                const sharedClass =
+                  "w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-300 group";
+
+                if (!href) {
+                  return (
+                    <span
+                      key={i}
+                      title={label}
+                      aria-disabled="true"
+                      className={`${sharedClass} cursor-not-allowed opacity-40`}
+                      style={sharedStyle}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </span>
+                  );
+                }
+
+                return (
+                  <a
+                    key={i}
+                    href={href}
+                    aria-label={label}
+                    title={label}
+                    className={`${sharedClass} hover:-translate-y-1 hover:border-[rgba(0,200,150,0.3)] hover:text-[#00C896] hover:shadow-[0_0_20px_rgba(0,200,150,0.1)]`}
+                    style={sharedStyle}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </a>
+                );
+              })}
             </div>
           </div>
 
@@ -78,17 +109,15 @@ export default function Footer() {
               Platform
             </h4>
             <ul className="flex flex-col gap-4 text-sm">
-              {["Architecture", "Workspace IDE", "Capabilities", "Execution Pipeline"].map((item) => (
-                <li key={item}>
-                  <a
-                    href="#"
-                    className="transition-all duration-200 hover:translate-x-1 inline-block"
+              {PLATFORM_LINKS.map((item) => (
+                <li key={item.label}>
+                  <Link
+                    href={item.href}
+                    className="transition-all duration-200 hover:translate-x-1 inline-block hover:text-[#00C896]"
                     style={{ color: "rgba(255,255,255,0.4)" }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "#00C896"; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.4)"; }}
                   >
-                    {item}
-                  </a>
+                    {item.label}
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -103,34 +132,15 @@ export default function Footer() {
               Company
             </h4>
             <ul className="flex flex-col gap-4 text-sm">
-              {[
-                { label: "About AutoGenesis", badge: null },
-                { label: "Careers", badge: "HIRING" },
-                { label: "Engineering Blog", badge: null },
-                { label: "Contact Sales", badge: null },
-              ].map((item) => (
+              {COMPANY_LINKS.map((item) => (
                 <li key={item.label} className="flex items-center gap-2">
-                  <a
-                    href="#"
-                    className="transition-all duration-200 hover:translate-x-1 inline-block"
+                  <Link
+                    href={item.href}
+                    className="transition-all duration-200 hover:translate-x-1 inline-block hover:text-[#6EFFC4]"
                     style={{ color: "rgba(255,255,255,0.4)" }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "#6EFFC4"; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.4)"; }}
                   >
                     {item.label}
-                  </a>
-                  {item.badge && (
-                    <span
-                      className="px-1.5 py-0.5 rounded-full text-[9px] font-bold"
-                      style={{
-                        background: "rgba(0,200,150,0.1)",
-                        color: "#00C896",
-                        border: "1px solid rgba(0,200,150,0.2)",
-                      }}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -153,14 +163,18 @@ export default function Footer() {
             </div>
           </div>
           <div className="flex gap-6">
-            {["Privacy Policy", "Terms of Service", "Security"].map((label) => (
-              <a
-                key={label}
-                href="#"
+            {[
+              { label: "Privacy Policy", href: "/privacy" },
+              { label: "Terms of Service", href: "/terms" },
+              { label: "Security", href: "/security" },
+            ].map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
                 className="hover:text-white transition-colors"
               >
-                {label}
-              </a>
+                {item.label}
+              </Link>
             ))}
           </div>
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Network, Zap, GitBranch, Cpu, ShieldCheck, HardDrive, Sparkles } from "lucide-react";
+import { Network, Zap, GitBranch, Cpu, ShieldCheck, HardDrive, Sparkles, Check } from "lucide-react";
 
 const features = [
   {
@@ -158,10 +158,8 @@ export default function Features() {
                   className="mt-7 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-0 -translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300"
                   style={{ color: feature.color }}
                 >
-                  Explore
-                  <motion.span animate={{ x: [0, 4, 0] }} transition={{ repeat: Infinity, duration: 1.6 }}>
-                    →
-                  </motion.span>
+                  <Check className="w-3.5 h-3.5" />
+                  Included
                 </div>
               </div>
             </motion.div>
