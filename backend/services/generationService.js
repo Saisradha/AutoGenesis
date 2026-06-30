@@ -1,6 +1,6 @@
 const Anthropic = require("@anthropic-ai/sdk");
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-latest";
 
 let client = null;
 function getClient() {
