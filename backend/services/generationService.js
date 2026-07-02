@@ -12,8 +12,9 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const FREE_MODELS = [
   "qwen/qwen-2.5-coder-32b-instruct:free",
   "meta-llama/llama-3.3-70b-instruct:free",
+  "google/gemini-2.5-flash:free",
   "google/gemini-2.0-flash-lite:preview",
-  "meta-llama/llama-3-8b-instruct:free",
+  "meta-llama/llama-3.1-8b-instruct:free",
   "openrouter/free",
 ];
 
