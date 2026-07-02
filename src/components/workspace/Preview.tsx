@@ -24,99 +24,177 @@ const DEVICE_WIDTHS: Record<DeviceSize, string> = {
  * Handles HTML, CSS, JS/TS, and basic React/JSX via Sucrase-like transformations.
  */
 function buildPreviewHtml(files: ProjectFile[]): string {
-  // Find key files
-  const htmlFile = files.find(
-    (f) =>
-      f.path === "index.html" ||
-      f.path === "public/index.html" ||
-      f.path.endsWith(".html")
+  if (files.length === 0) return "";
+
+  // Filter JS/TS files and CSS files
+  const cssFiles = files.filter((f) => f.path.endsWith(".css"));
+  const allCss = cssFiles.map((f) => `/* --- ${f.path} --- */\n${f.content}`).join("\n\n");
+
+  const escapedFiles = JSON.stringify(
+    files.map((f) => ({
+      path: f.path,
+      content: f.content,
+      language: f.language,
+    }))
   );
-  const cssFiles = files.filter(
-    (f) => f.path.endsWith(".css")
-  );
-  const jsFiles = files.filter(
-    (f) =>
-      f.path.endsWith(".js") ||
-      f.path.endsWith(".jsx") ||
-      f.path.endsWith(".ts") ||
-      f.path.endsWith(".tsx")
-  );
-
-  // Combine all CSS
-  const allCss = cssFiles.map((f) => f.content).join("\n\n");
-
-  // If there's an HTML file, use it as base
-  if (htmlFile) {
-    let html = htmlFile.content;
-    // Inject CSS
-    if (allCss) {
-      html = html.replace(
-        "</head>",
-        `<style>\n${allCss}\n</style>\n</head>`
-      );
-    }
-    return html;
-  }
-
-  // For React/component-based projects, build a preview page
-  const appFile = files.find(
-    (f) =>
-      f.path === "src/App.tsx" ||
-      f.path === "src/App.jsx" ||
-      f.path === "src/App.js" ||
-      f.path === "App.tsx" ||
-      f.path === "App.jsx"
-  );
-
-  const mainContent = appFile
-    ? appFile.content
-    : jsFiles.length > 0
-    ? jsFiles[0].content
-    : "";
-
-  // Strip imports/exports for raw preview
-  const cleanedJs = mainContent
-    .replace(/^import\s+.*$/gm, "// import removed for preview")
-    .replace(/^export\s+default\s+/gm, "const __DefaultComponent = ")
-    .replace(/^export\s+/gm, "");
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Preview</title>
+  <title>Live Preview</title>
+  <!-- Load React and ReactDOM from CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <!-- Load Babel Standalone for in-browser transpilation -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Load Lucide icons pack (umd version for CDN load) -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+
+  <!-- Tailwind CSS CDN for utility classes -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', sans-serif;
-      background: #0a0a0a;
-      color: #ffffff;
-      min-height: 100vh;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
     }
-    #root { min-height: 100vh; }
     ${allCss}
   </style>
 </head>
 <body>
-  <div id="root">
-    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:2rem;text-align:center;">
-      <div style="background:rgba(0,200,150,0.06);border:1px solid rgba(0,200,150,0.15);border-radius:16px;padding:2rem 3rem;max-width:600px;">
-        <h1 style="font-size:1.5rem;font-weight:700;margin-bottom:0.75rem;background:linear-gradient(135deg,#00C896,#7C4DFF);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
-          ✨ Project Generated
-        </h1>
-        <p style="color:rgba(255,255,255,0.5);font-size:0.875rem;line-height:1.6;">
-          Your project files have been generated successfully.
-          Download the ZIP and run <code style="background:rgba(255,255,255,0.1);padding:2px 6px;border-radius:4px;">npm install && npm run dev</code> to see the full app.
-        </p>
-      </div>
-    </div>
-  </div>
+  <div id="root"></div>
+
   <script>
+    window.__projectFiles = ${escapedFiles};
+
+    // Virtual filesystem module registry
+    const modules = {};
+    const exportsRegistry = {};
+
+    // Custom UMD Module resolver
+    function resolvePath(importPath) {
+      if (importPath === 'react' || importPath === 'react-dom' || importPath === 'lucide-react') {
+        return importPath;
+      }
+
+      // E.g. "./components/ContactForm" or "../App"
+      let clean = importPath;
+      if (clean.startsWith("./") || clean.startsWith("../")) {
+        const parts = clean.split("/");
+        const baseName = parts[parts.length - 1].replace(/\.[^/.]+$/, ""); // strip extension
+
+        const found = window.__projectFiles.find(f => {
+          const fileBase = f.path.split("/").pop().split(".")[0];
+          return fileBase === baseName;
+        });
+        if (found) return found.path;
+      }
+
+      const exact = window.__projectFiles.find(f => f.path === clean || f.path === clean + ".tsx" || f.path === clean + ".ts" || f.path === clean + ".jsx" || f.path === clean + ".js");
+      return exact ? exact.path : clean;
+    }
+
+    function require(modulePath) {
+      const resolved = resolvePath(modulePath);
+
+      if (exportsRegistry[resolved]) {
+        return exportsRegistry[resolved];
+      }
+
+      if (resolved === 'react') return window.React;
+      if (resolved === 'react-dom') return window.ReactDOM;
+      if (resolved === 'lucide-react') {
+        // Mock lucide icons using the global UMD bundle or dynamic element fallback
+        return new Proxy({}, {
+          get: (target, prop) => {
+            return function(props) {
+              const IconComp = window.lucide ? window.lucide[prop] : null;
+              if (IconComp) {
+                // If lucide library is loaded, build standard component
+                return React.createElement('span', { 
+                  style: { display: 'inline-flex', alignItems: 'center' },
+                  dangerouslySetInnerHTML: { __html: window.lucide.createSvg(prop) } 
+                });
+              }
+              return React.createElement('span', { className: 'lucide-fallback' }, prop);
+            };
+          }
+        });
+      }
+
+      const moduleFunc = modules[resolved];
+      if (!moduleFunc) {
+        throw new Error("Cannot find module: " + modulePath);
+      }
+
+      const module = { exports: {} };
+      exportsRegistry[resolved] = module.exports;
+      moduleFunc(module.exports, require, module);
+      exportsRegistry[resolved] = module.exports;
+      return module.exports;
+    }
+
+    // Compile all JS/TS modules using Babel
+    console.log("Transpiling files...");
+    window.__projectFiles.forEach(file => {
+      if (file.path.endsWith(".js") || file.path.endsWith(".jsx") || file.path.endsWith(".ts") || file.path.endsWith(".tsx")) {
+        try {
+          const transpiled = Babel.transform(file.content, {
+            presets: ['react', 'typescript', ['env', { modules: 'commonjs' }]]
+          }).code;
+
+          // Define module function wrapper
+          modules[file.path] = new Function("exports", "require", "module", transpiled);
+        } catch (err) {
+          console.error("Transpilation error in " + file.path + ":", err);
+        }
+      }
+    });
+
+    // Run the main entry point
     try {
-      ${cleanedJs ? `// Generated code preview\nconsole.log("AutoGenesis preview loaded");` : ""}
-    } catch(e) {
-      console.error("Preview error:", e);
+      const mainEntry = window.__projectFiles.find(f => 
+        f.path === "src/app/page.tsx" || 
+        f.path === "src/app/page.jsx" ||
+        f.path === "app/page.tsx" ||
+        f.path === "app/page.jsx" ||
+        f.path === "src/main.tsx" || 
+        f.path === "src/main.jsx" || 
+        f.path === "src/index.tsx" || 
+        f.path === "src/index.jsx" || 
+        f.path === "src/App.tsx" || 
+        f.path === "src/App.jsx" || 
+        f.path === "App.tsx"
+      )?.path;
+
+      if (mainEntry) {
+        console.log("Bootstrapping entry module: " + mainEntry);
+        const entryModule = require(mainEntry);
+        
+        // Render to root if it exports a default component
+        const AppComp = entryModule.default || entryModule.App;
+        if (AppComp) {
+          const rootEl = document.getElementById("root");
+          const root = ReactDOM.createRoot(rootEl);
+          root.render(React.createElement(AppComp));
+          console.log("Rendered successfully.");
+        }
+      } else {
+        console.warn("No suitable entry module found to render.");
+      }
+    } catch (err) {
+      console.error("Runtime execution error:", err);
+      document.getElementById("root").innerHTML = \`
+        <div style="padding:20px;color:#fca5a5;background:#ef44440a;border:1px solid #ef44441a;border-radius:10px;margin:20px;">
+          <h3>Runtime Execution Error</h3>
+          <pre style="font-size:11px;overflow-x:auto;">\${err.message}\\n\\n\${err.stack}</pre>
+        </div>
+      \`;
     }
   </script>
 </body>

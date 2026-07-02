@@ -17,12 +17,13 @@ export interface GenerationEvent {
  * Returns an async iterator of generation events.
  */
 export async function* generateProject(
-  prompt: string
+  prompt: string,
+  framework?: string
 ): AsyncGenerator<GenerationEvent> {
   const response = await fetch("/api/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, framework }),
   });
 
   if (!response.ok) {

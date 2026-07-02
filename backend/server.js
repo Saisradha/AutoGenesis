@@ -62,7 +62,7 @@ app.post("/api/generate", async (req, res) => {
       });
     }
 
-    const { prompt } = req.body;
+    const { prompt, framework } = req.body;
     if (!prompt || typeof prompt !== "string") {
       return res.status(400).json({ error: "Prompt is required." });
     }
@@ -79,7 +79,7 @@ app.post("/api/generate", async (req, res) => {
       res.write(`data: ${JSON.stringify(data)}\n\n`);
     };
 
-    const result = await generateProjectStream(prompt, sendEvent);
+    const result = await generateProjectStream(prompt, framework || "Next.js", sendEvent);
     sendEvent({ type: "complete", ...result });
     res.write("data: [DONE]\n\n");
     res.end();
@@ -133,13 +133,14 @@ io.on("connection", (socket) => {
       }
 
       const prompt = data && typeof data === "object" ? data.prompt : undefined;
+      const framework = data && typeof data === "object" ? data.framework : "Next.js";
 
       socket.emit("generation-status", {
         stage: "planning",
         message: "Planning your project architecture...",
       });
 
-      const result = await generateProject(prompt);
+      const result = await generateProject(prompt, framework);
 
       socket.emit("generation-status", {
         stage: "coding",

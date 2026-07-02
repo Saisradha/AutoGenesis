@@ -10,12 +10,12 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 // Free models on OpenRouter (no cost, rate-limited)
 const FREE_MODELS = [
-  "openrouter/free",
+  "qwen/qwen-2.5-coder-32b-instruct:free",
   "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen-2.5-72b-instruct:free",
+  "openrouter/free",
 ];
 
-const MODEL = process.env.AI_MODEL || "openrouter/free";
+const MODEL = process.env.AI_MODEL || "qwen/qwen-2.5-coder-32b-instruct:free";
 const MAX_PROMPT_LENGTH = 4000;
 
 /**
@@ -35,7 +35,18 @@ function validatePrompt(rawPrompt) {
   return prompt;
 }
 
-const SYSTEM_PROMPT = `You are AutoGenesis, an expert AI code generator. Given a product description, generate a complete, production-ready project.
+function getSystemPrompt(framework = "Next.js") {
+  const isNext = framework === "Next.js";
+  const structureHelp = isNext
+    ? `For Next.js projects, use Next.js App Router structure:
+- ALWAYS place page routes under 'src/app/' directory (e.g. 'src/app/page.tsx' for main page, 'src/app/layout.tsx' for main layout, 'src/app/globals.css' for style sheet).
+- DO NOT generate 'index.html', 'src/main.tsx', or 'src/App.tsx' if it is a Next.js project.
+- In 'package.json', include dependencies: "next", "react", "react-dom", "@types/react", "@types/node", "tailwindcss" etc., and scripts: {"dev": "next dev", "build": "next build", "start": "next start"}.`
+    : `For React (Vite) projects, use standard Vite structure:
+- ALWAYS include: 'index.html' at root, 'src/main.tsx' (renders App), 'src/App.tsx' (main App component), and 'src/index.css'.
+- In 'package.json', include dependencies: "react", "react-dom", "lucide-react" and devDependencies: "vite", "@types/react" etc., and scripts: {"dev": "vite", "build": "tsc && vite build", "preview": "vite preview"}.`;
+
+  return `You are AutoGenesis, an expert AI code generator. Given a product description, generate a complete, production-ready project using the requested framework: "${framework}".
 
 RESPOND WITH ONLY VALID JSON (no markdown fences, no commentary). The JSON must match this exact shape:
 {
@@ -54,22 +65,23 @@ RESPOND WITH ONLY VALID JSON (no markdown fences, no commentary). The JSON must 
 RULES:
 1. Generate 5-15 files that form a complete, working project
 2. Always include: package.json, README.md, and main entry files
-3. For React/Next.js projects include: src/App.tsx, src/index.css, src/main.tsx, src/components/ files
+3. File Directory Structure Rules for ${framework}:
+${structureHelp}
 4. Use modern best practices: TypeScript, functional components, hooks
 5. Make the code ACTUALLY WORK — no placeholder comments like "// TODO" or "// implement here"
 6. Include proper imports, exports, and type definitions
 7. Generate real, meaningful content — not lorem ipsum
-8. Each file's "path" should be relative (e.g. "src/App.tsx", "package.json")
+8. Each file's "path" should be relative (e.g. "src/app/page.tsx", "package.json")
 9. The "language" field should match the file extension (tsx, ts, css, json, md, html)
 10. The "steps" array should contain 3-5 build steps describing what was generated
-11. Keep individual files under 200 lines for readability
-12. Include a comprehensive package.json with all needed dependencies`;
+11. Keep individual files under 200 lines for readability`;
+}
 
 /**
  * Call OpenRouter API to generate a multi-file project.
  * Returns parsed JSON with steps + files array.
  */
-async function generateProject(rawPrompt) {
+async function generateProject(rawPrompt, framework = "Next.js") {
   const prompt = validatePrompt(rawPrompt);
   const apiKey = process.env.OPENROUTER_API_KEY;
 
@@ -96,7 +108,7 @@ async function generateProject(rawPrompt) {
         body: JSON.stringify({
           model,
           messages: [
-            { role: "system", content: SYSTEM_PROMPT },
+            { role: "system", content: getSystemPrompt(framework) },
             { role: "user", content: prompt },
           ],
           max_tokens: 16000,
@@ -176,7 +188,7 @@ async function generateProject(rawPrompt) {
  * Stream a project generation using Server-Sent Events.
  * Sends status updates as the generation progresses.
  */
-async function generateProjectStream(rawPrompt, onEvent) {
+async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) {
   const prompt = validatePrompt(rawPrompt);
   const apiKey = process.env.OPENROUTER_API_KEY;
 
@@ -203,7 +215,7 @@ async function generateProjectStream(rawPrompt, onEvent) {
     body: JSON.stringify({
       model,
       messages: [
-        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: getSystemPrompt(framework) },
         { role: "user", content: prompt },
       ],
       max_tokens: 16000,
@@ -219,21 +231,23 @@ async function generateProjectStream(rawPrompt, onEvent) {
 
   onEvent({ type: "status", stage: "coding", message: "AI is generating your project files..." });
 
-  // Collect streamed chunks
   let fullText = "";
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
+  let buffer = "";
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
 
-    const chunk = decoder.decode(value, { stream: true });
-    const lines = chunk.split("\n");
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
 
     for (const line of lines) {
-      if (!line.startsWith("data: ")) continue;
-      const data = line.slice(6).trim();
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data: ")) continue;
+      const data = trimmed.slice(6).trim();
       if (data === "[DONE]") continue;
 
       try {
@@ -244,23 +258,24 @@ async function generateProjectStream(rawPrompt, onEvent) {
           onEvent({ type: "token", content: delta });
         }
       } catch {
-        // Skip malformed SSE lines
+        // Skip malformed lines
       }
     }
   }
 
   onEvent({ type: "status", stage: "coding", message: "Parsing generated files..." });
 
-  // Parse the full response
   let result;
+  const cleaned = fullText
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .trim();
   try {
-    const cleaned = fullText
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```\s*$/i, "")
-      .trim();
     result = JSON.parse(cleaned);
-  } catch {
-    throw new Error("Failed to parse AI response. Please try again.");
+  } catch (err) {
+    console.error("JSON Parse Error Details:", err.message);
+    console.error("Cleaned Text Snippet:", cleaned.slice(0, 200) + " ... " + cleaned.slice(-200));
+    throw new Error(`Failed to parse AI response: ${err.message}. Raw text length: ${fullText.length}`);
   }
 
   if (!Array.isArray(result.files) || result.files.length === 0) {

@@ -76,8 +76,32 @@ export default function CodeEditor({
 
   const activeFile = openFiles.find((f) => f.path === activeFilePath);
 
-  const handleEditorDidMount = useCallback((editor: unknown) => {
+  const handleEditorDidMount = useCallback((editor: any, monaco: any) => {
     editorRef.current = editor;
+
+    // Custom deep green space theme for AutoGenesis
+    monaco.editor.defineTheme("autogenesis-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [
+        { token: "comment", foreground: "6a737d", fontStyle: "italic" },
+        { token: "keyword", foreground: "00C896", fontStyle: "bold" },
+        { token: "string", foreground: "6EFFC4" },
+        { token: "number", foreground: "7C4DFF" },
+        { token: "type", foreground: "6EFFC4" },
+      ],
+      colors: {
+        "editor.background": "#060f09",
+        "editor.foreground": "#e1e4e8",
+        "editor.lineHighlightBackground": "#071510",
+        "editorLineNumber.foreground": "rgba(255,255,255,0.15)",
+        "editorLineNumber.activeForeground": "#00C896",
+        "editor.selectionBackground": "rgba(0,200,150,0.18)",
+        "editorCursor.foreground": "#00C896",
+      },
+    });
+
+    monaco.editor.setTheme("autogenesis-dark");
   }, []);
 
   const handleEditorChange = useCallback(
@@ -144,7 +168,7 @@ export default function CodeEditor({
             value={activeFile.content}
             onChange={handleEditorChange}
             onMount={handleEditorDidMount}
-            theme="vs-dark"
+            theme="autogenesis-dark"
             options={{
               readOnly,
               minimap: { enabled: false },

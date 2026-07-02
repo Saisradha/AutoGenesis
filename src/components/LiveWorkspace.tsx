@@ -105,7 +105,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       let generatedFiles: any[] = [];
       let steps: string[] = [];
 
-      for await (const event of generateProject(trimmed)) {
+      for await (const event of generateProject(trimmed, project.framework)) {
         if (event.type === "status") {
           addLog(event.message || "", event.stage === "planning" ? "reasoning" : "info");
         } else if (event.type === "complete") {
