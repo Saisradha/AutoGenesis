@@ -6,7 +6,7 @@ import { io, type Socket } from "socket.io-client";
  * back to localhost:5000 for local development only.
  */
 export const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:5000";
+  process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:5000";
 
 let socket: Socket | null = null;
 
