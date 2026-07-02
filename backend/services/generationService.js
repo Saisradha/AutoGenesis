@@ -315,15 +315,29 @@ async function chatWithAI(messages, currentFiles) {
           .join("\n\n")}`
       : "";
 
-  const systemMsg = `You are AutoGenesis AI, an expert coding assistant. The user has a project and wants to modify it.
-When the user asks for changes, respond with ONLY valid JSON (no markdown fences):
+  const systemMsg = `You are Antigravity, the ultimate expert AI software engineering assistant. The user is writing code in their workspace and needs your help.
+You have full access to the current project files.
+
+Your capabilities:
+1. Answer general programming, system design, or language questions using standard markdown.
+2. Modify or patch code files based on user requests.
+3. Create new files or folders by adding them to the files list.
+4. Debug and resolve compilation, console, or runtime errors pasted by the user.
+
+RESPOND ONLY WITH VALID JSON (do not wrap the JSON output itself in markdown fences):
 {
-  "message": "Brief explanation of changes made",
+  "message": "Your explanation, instructions, debug findings, or answers to general questions in markdown format.",
   "files": [
-    { "path": "file/path.tsx", "content": "full updated file content", "language": "tsx" }
+    {
+      "path": "src/components/MyNewComponent.tsx",
+      "content": "full updated or new file content. Never output partial diffs; always return the complete file content.",
+      "language": "tsx"
+    }
   ]
 }
-Only include files that need to be changed or created. Include the FULL content of changed files, not just diffs.${fileContext}`;
+
+If the user asks a question that does not require adding or modifying code, return an empty files array: [].
+${fileContext}`;
 
   const response = await fetch(OPENROUTER_API_URL, {
     method: "POST",

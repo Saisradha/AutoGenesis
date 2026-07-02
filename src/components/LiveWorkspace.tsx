@@ -19,6 +19,13 @@ import TerminalPanel from "./workspace/TerminalPanel";
 import AIChat from "./workspace/AIChat";
 import DeployModal from "./workspace/DeployModal";
 
+// Icons for Activity Bar
+import {
+  Files, Search, GitBranch, Play, Grid, MessageSquareCode,
+  Settings, User, ChevronDown, ChevronRight, Terminal as TermIcon,
+  Bot, AlertTriangle
+} from "lucide-react";
+
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 
@@ -52,6 +59,61 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   // Modal state
   const [isDeployOpen, setIsDeployOpen] = useState(false);
 
+  // ── Layout Panels state (Resizable) ──
+  const [activeActivity, setActiveActivity] = useState<"explorer" | "search" | "git" | "debug" | "extensions" | "copilot">("explorer");
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [explorerWidth, setExplorerWidth] = useState(250);
+  const [rightPanelWidth, setRightPanelWidth] = useState(420);
+  const [terminalHeight, setTerminalHeight] = useState(220);
+  const [previewHeight, setPreviewHeight] = useState(380);
+
+  // Resize Drag Tracking refs
+  const resizeRef = useRef<{
+    type: "explorer" | "terminal" | "rightPanel" | "preview" | null;
+    startX: number;
+    startY: number;
+    startWidth: number;
+    startHeight: number;
+  }>({ type: null, startX: 0, startY: 0, startWidth: 0, startHeight: 0 });
+
+  const startResize = (e: React.MouseEvent, type: "explorer" | "terminal" | "rightPanel" | "preview") => {
+    e.preventDefault();
+    resizeRef.current = {
+      type,
+      startX: e.clientX,
+      startY: e.clientY,
+      startWidth: type === "explorer" ? explorerWidth : rightPanelWidth,
+      startHeight: type === "terminal" ? terminalHeight : previewHeight,
+    };
+    document.addEventListener("mousemove", resize);
+    document.addEventListener("mouseup", stopResize);
+  };
+
+  const resize = useCallback((e: MouseEvent) => {
+    const data = resizeRef.current;
+    if (!data.type) return;
+
+    if (data.type === "explorer") {
+      const delta = e.clientX - data.startX;
+      setExplorerWidth(Math.max(160, Math.min(500, data.startWidth + delta)));
+    } else if (data.type === "rightPanel") {
+      const delta = data.startX - e.clientX; // dragging left increases right panel size
+      setRightPanelWidth(Math.max(260, Math.min(700, data.startWidth + delta)));
+    } else if (data.type === "terminal") {
+      const delta = data.startY - e.clientY; // dragging up increases terminal height
+      setTerminalHeight(Math.max(100, Math.min(550, data.startHeight + delta)));
+    } else if (data.type === "preview") {
+      const delta = e.clientY - data.startY; // dragging down increases preview height
+      setPreviewHeight(Math.max(150, Math.min(650, data.startHeight + delta)));
+    }
+  }, []);
+
+  const stopResize = useCallback(() => {
+    resizeRef.current.type = null;
+    document.removeEventListener("mousemove", resize);
+    document.removeEventListener("mouseup", stopResize);
+  }, []);
+
   // Load project files & chats
   useEffect(() => {
     async function loadData() {
@@ -60,9 +122,15 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         setFiles(fileList);
 
         if (fileList.length > 0) {
-          // Open default files
-          const appFile = fileList.find((f) => f.path.includes("App.tsx") || f.path.includes("App.jsx") || f.path.includes("App.js"));
-          const defaultFile = appFile || fileList[0];
+          // Open default entry files if present
+          const entryFile = fileList.find(
+            (f) =>
+              f.path === "src/app/page.tsx" ||
+              f.path === "src/App.tsx" ||
+              f.path === "App.tsx" ||
+              f.path === "index.html"
+          );
+          const defaultFile = entryFile || fileList[0];
           setOpenFilePaths([defaultFile.path]);
           setActiveFilePath(defaultFile.path);
         }
@@ -76,27 +144,27 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     loadData();
   }, [supabase, project.id]);
 
-  // Append new logs helper
+  // Log outputs helper
   const addLog = useCallback((msg: string, type: TerminalLog["type"] = "info") => {
     const time = new Date().toLocaleTimeString().split(" ")[0];
     setLogs((prev) => [...prev, { time, msg, type }]);
   }, []);
 
-  // Set default initial log
+  // Set default initial logs
   useEffect(() => {
-    addLog("AutoGenesis swarm engine online.", "info");
-    addLog("Sandbox virtual machine container instantiated.", "success");
+    addLog("AutoGenesis workspace compiler initialized.", "info");
+    addLog("Local development server successfully configured.", "success");
   }, [addLog]);
 
-  // Main code generation trigger
+  // Project generation trigger
   async function handleGenerate() {
     const trimmed = prompt.trim();
     if (!trimmed) return;
 
     setIsGenerating(true);
     setTerminalTab("terminal");
-    addLog(`Initiating synthesis swarm for: "${trimmed}"`, "info");
-    addLog("Requesting project plan...", "reasoning");
+    addLog(`Initiating generation pipeline for prompt: "${trimmed}"`, "info");
+    addLog(`Targeting selected framework: ${project.framework}`, "reasoning");
 
     try {
       await updateProjectStatus(supabase, project.id, "generating");
@@ -111,29 +179,36 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         } else if (event.type === "complete") {
           generatedFiles = event.files || [];
           steps = event.steps || [];
-          addLog(`Plan generated: ${steps.join(", ")}`, "success");
+          addLog(`Compiled plan steps: ${steps.join(", ")}`, "success");
         } else if (event.type === "error") {
           throw new Error(event.message || "Generation failed");
         }
       }
 
       if (generatedFiles.length > 0) {
-        addLog(`Saving ${generatedFiles.length} generated files to workspace...`, "info");
+        addLog(`Synchronizing ${generatedFiles.length} generated files in workspace...`, "info");
         const saved = await batchUpsertFiles(supabase, project.id, generatedFiles);
         setFiles(saved);
 
-        // Open App.tsx or package.json as default
-        const entry = saved.find((f) => f.path.includes("App.tsx") || f.path.includes("package.json")) || saved[0];
+        // Find primary entry file to focus on
+        const entry = saved.find(
+          (f) =>
+            f.path === "src/app/page.tsx" ||
+            f.path === "src/App.tsx" ||
+            f.path === "App.tsx" ||
+            f.path === "index.html"
+        ) || saved[0];
+        
         setOpenFilePaths([entry.path]);
         setActiveFilePath(entry.path);
 
         await updateProjectStatus(supabase, project.id, "completed");
         setProject((prev) => ({ ...prev, status: "completed" }));
-        addLog("Project compiled and sandbox hot-reloaded successfully.", "success");
+        addLog("Workspace updated successfully. App live in preview window.", "success");
       }
     } catch (err: any) {
       console.error(err);
-      addLog(`Error: ${err.message || "Failed to generate"}`, "error");
+      addLog(`Error: ${err.message || "Generation failed"}`, "error");
       await updateProjectStatus(supabase, project.id, "failed");
       setProject((prev) => ({ ...prev, status: "failed" }));
     } finally {
@@ -149,10 +224,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     try {
       const userMsg = await addChat(supabase, project.id, "user", content);
       setChats((prev) => [...prev, userMsg]);
-      addLog(`AI instruction received: "${content}"`, "info");
-      addLog("Analyzing workspace diff options...", "reasoning");
+      addLog(`AI Companion instruction: "${content}"`, "info");
+      addLog("Analyzing workspace directory patches...", "reasoning");
 
-      // Build chat context
+      // Chat context payload
       const contextMessages = chats
         .concat(userMsg)
         .map((c) => ({ role: c.role, content: c.content }));
@@ -160,23 +235,22 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       const currentFiles = files.map((f) => ({ path: f.path, content: f.content }));
       const response = await chatWithAI(contextMessages, currentFiles);
 
-      // Save AI reply message
       const assistantMsg = await addChat(supabase, project.id, "assistant", response.message);
       setChats((prev) => [...prev, assistantMsg]);
 
-      // Apply file changes if any
+      // Apply modifications returned in files payload
       if (response.files && response.files.length > 0) {
-        addLog(`Applying patches to ${response.files.length} files...`, "info");
+        addLog(`Modifying/Adding ${response.files.length} workspace files...`, "info");
         const updated = await batchUpsertFiles(supabase, project.id, response.files);
 
-        // Merge updated files back into state
+        // Merge updated file states
         setFiles((prev) => {
           const map = new Map(prev.map((f) => [f.path, f]));
           updated.forEach((f) => map.set(f.path, f));
           return Array.from(map.values());
         });
 
-        // Focus on the first modified file
+        // Set focus to the first modified tab
         if (updated.length > 0) {
           const firstPath = updated[0].path;
           if (!openFilePaths.includes(firstPath)) {
@@ -184,17 +258,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           }
           setActiveFilePath(firstPath);
         }
-        addLog("Workspace patches fully synchronized.", "success");
+        addLog("Workspace patches merged successfully.", "success");
       }
     } catch (err: any) {
       console.error(err);
-      addLog(`Chat error: ${err.message || "Failed to edit code"}`, "error");
+      addLog(`Chat execution failed: ${err.message}`, "error");
     } finally {
       setIsChatSending(false);
     }
   }
 
-  // File operations handlers
+  // Explorer operations handlers
   async function handleFileSelect(path: string) {
     if (!openFilePaths.includes(path)) {
       setOpenFilePaths((prev) => [...prev, path]);
@@ -222,7 +296,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       handleFileSelect(newFile.path);
       addLog(`Created file: ${normalized}`, "success");
     } catch (err: any) {
-      addLog(`Create file failed: ${err.message}`, "error");
+      addLog(`Failed to create file: ${err.message}`, "error");
     }
   }
 
@@ -236,27 +310,25 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       handleTabClose(targetFile.path);
       addLog(`Deleted file: ${targetFile.path}`, "info");
     } catch (err: any) {
-      addLog(`Delete failed: ${err.message}`, "error");
+      addLog(`Failed to delete: ${err.message}`, "error");
     }
   }
 
   async function handleContentChange(path: string, newContent: string) {
-    // Update local state first
     setFiles((prev) =>
       prev.map((f) => (f.path === path ? { ...f, content: newContent } : f))
     );
 
-    // Save to database
     try {
       await upsertFile(supabase, project.id, path, newContent);
     } catch (err: any) {
-      console.error("Auto-save failed:", err.message);
+      console.error("Workspace save failed:", err.message);
     }
   }
 
-  // Download project as ZIP
+  // Project ZIP download
   async function handleDownloadZip() {
-    addLog("Packaging project files...", "info");
+    addLog("Compressing project workspace files...", "info");
     const zip = new JSZip();
 
     files.forEach((file) => {
@@ -268,26 +340,22 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       saveAs(content, `${project.name.toLowerCase().replace(/\s+/g, "-")}.zip`);
       addLog("Project ZIP generated successfully.", "success");
     } catch (err: any) {
-      addLog(`ZIP download failed: ${err.message}`, "error");
+      addLog(`ZIP packaging failed: ${err.message}`, "error");
     }
   }
 
-  // Deploy project simulation
+  // Simulated project deploy
   async function handleDeploySubmit(provider: string): Promise<string> {
     const fakeUrl = `https://${project.name.toLowerCase().replace(/\s+/g, "-")}.${provider}.app`;
-    addLog(`Initiating deployment pipelines on ${provider}...`, "info");
-    addLog("Configuring edge network rules...", "reasoning");
-
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    addLog(`Configuring pipeline routes on ${provider}...`, "info");
+    await new Promise((resolve) => setTimeout(resolve, 2500));
 
     await setDeployedUrl(supabase, project.id, fakeUrl);
     setProject((prev) => ({ ...prev, deployed_url: fakeUrl }));
-    addLog(`Zero-downtime deployment complete. Live at ${fakeUrl}`, "success");
-
+    addLog(`Workspace deployed successfully. Live URL: ${fakeUrl}`, "success");
     return fakeUrl;
   }
 
-  // Monaco mapping for editor
   const editorOpenFiles = files
     .filter((f) => openFilePaths.includes(f.path))
     .map((f) => ({
@@ -297,8 +365,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }));
 
   return (
-    <div className="h-screen flex flex-col bg-[#020e08] select-none text-white overflow-hidden">
-      {/* Top Header Controls */}
+    <div className="h-screen flex flex-col select-none text-white overflow-hidden" style={{ backgroundColor: "#1e1e1e" }}>
+      {/* VS Code styled top header panel */}
       <TopBar
         project={project}
         prompt={prompt}
@@ -310,22 +378,165 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         hasFiles={files.length > 0}
       />
 
-      {/* Main Workspace Frame */}
+      {/* VS Code Workspace Frame */}
       <div className="flex-1 flex overflow-hidden">
-        {/* Left Side: Explorer */}
-        <div className="w-64 border-r border-white/5 bg-[#060f09] flex flex-col shrink-0">
-          <FileExplorer
-            files={files}
-            activeFilePath={activeFilePath}
-            onFileSelect={handleFileSelect}
-            onFileDelete={handleFileDelete}
-            onFileCreate={handleFileCreate}
-          />
+        
+        {/* Activity Bar (Far Left, 48px width) */}
+        <div className="w-12 bg-[#181818] border-r border-[#2d2d2d] flex flex-col justify-between items-center py-2 shrink-0">
+          <div className="space-y-4">
+            <button
+              onClick={() => {
+                if (activeActivity === "explorer") setIsSidebarOpen(!isSidebarOpen);
+                else {
+                  setActiveActivity("explorer");
+                  setIsSidebarOpen(true);
+                }
+              }}
+              className={`p-2 rounded-lg cursor-pointer transition-colors block ${
+                activeActivity === "explorer" && isSidebarOpen ? "text-[#00c896]" : "text-white/40 hover:text-white"
+              }`}
+              title="Explorer"
+            >
+              <Files className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => {
+                setActiveActivity("search");
+                setIsSidebarOpen(true);
+              }}
+              className={`p-2 rounded-lg cursor-pointer transition-colors block ${
+                activeActivity === "search" && isSidebarOpen ? "text-[#00c896]" : "text-white/40 hover:text-white"
+              }`}
+              title="Search"
+            >
+              <Search className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => {
+                setActiveActivity("git");
+                setIsSidebarOpen(true);
+              }}
+              className={`p-2 rounded-lg cursor-pointer transition-colors block ${
+                activeActivity === "git" && isSidebarOpen ? "text-[#00c896]" : "text-white/40 hover:text-white"
+              }`}
+              title="Source Control"
+            >
+              <GitBranch className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => {
+                setActiveActivity("debug");
+                setIsSidebarOpen(true);
+              }}
+              className={`p-2 rounded-lg cursor-pointer transition-colors block ${
+                activeActivity === "debug" && isSidebarOpen ? "text-[#00c896]" : "text-white/40 hover:text-white"
+              }`}
+              title="Run & Debug"
+            >
+              <Play className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => {
+                setActiveActivity("extensions");
+                setIsSidebarOpen(true);
+              }}
+              className={`p-2 rounded-lg cursor-pointer transition-colors block ${
+                activeActivity === "extensions" && isSidebarOpen ? "text-[#00c896]" : "text-white/40 hover:text-white"
+              }`}
+              title="Extensions"
+            >
+              <Grid className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="space-y-4">
+            <button
+              onClick={() => {
+                setActiveActivity("copilot");
+                setIsSidebarOpen(true);
+              }}
+              className={`p-2 rounded-lg cursor-pointer transition-colors block ${
+                activeActivity === "copilot" && isSidebarOpen ? "text-[#00c896]" : "text-white/40 hover:text-white"
+              }`}
+              title="AI Companion"
+            >
+              <Bot className="w-5 h-5" />
+            </button>
+            <div className="p-2 text-white/35 hover:text-white cursor-pointer transition-colors">
+              <Settings className="w-5 h-5" />
+            </div>
+          </div>
         </div>
 
-        {/* Center Pane: Editor & Terminal */}
-        <div className="flex-1 flex flex-col min-w-0 border-r border-white/5">
-          <div className="flex-1 min-h-0 flex flex-col">
+        {/* Sidebar Panel (File Explorer / Outline mockup) */}
+        {isSidebarOpen && (
+          <div
+            className="border-r border-[#2d2d2d] bg-[#252526] flex flex-col shrink-0 overflow-hidden"
+            style={{ width: explorerWidth }}
+          >
+            {/* Sidebar Title */}
+            <div className="h-9 px-3 border-b border-white/5 flex items-center justify-between shrink-0 bg-[#252526]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+                {activeActivity === "explorer" && "Explorer"}
+                {activeActivity === "search" && "Search"}
+                {activeActivity === "git" && "Source Control"}
+                {activeActivity === "debug" && "Run & Debug"}
+                {activeActivity === "extensions" && "Extensions"}
+                {activeActivity === "copilot" && "AutoGenesis Companion"}
+              </span>
+            </div>
+
+            {/* Sidebar Panel Content switcher */}
+            <div className="flex-1 flex flex-col overflow-y-auto">
+              {activeActivity === "explorer" && (
+                <div className="flex-1 flex flex-col">
+                  {/* Outline panel mock */}
+                  <div className="flex-1 flex flex-col">
+                    <FileExplorer
+                      files={files}
+                      activeFilePath={activeFilePath}
+                      onFileSelect={handleFileSelect}
+                      onFileDelete={handleFileDelete}
+                      onFileCreate={handleFileCreate}
+                    />
+                  </div>
+                  
+                  {/* Collapsible Outline mock */}
+                  <div className="border-t border-white/5 shrink-0 bg-[#252526]">
+                    <div className="px-3 py-1.5 flex items-center gap-1.5 cursor-pointer text-xs font-bold text-white/40 hover:text-white/60">
+                      <ChevronRight className="w-3.5 h-3.5" /> OUTLINE
+                    </div>
+                  </div>
+
+                  {/* Collapsible Timeline mock */}
+                  <div className="border-t border-white/5 shrink-0 bg-[#252526]">
+                    <div className="px-3 py-1.5 flex items-center gap-1.5 cursor-pointer text-xs font-bold text-white/40 hover:text-white/60">
+                      <ChevronRight className="w-3.5 h-3.5" /> TIMELINE
+                    </div>
+                  </div>
+                </div>
+              )}
+              {activeActivity !== "explorer" && (
+                <div className="p-4 text-xs text-white/30 text-center">
+                  This panel content is currently integrated with the workspace.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Resizable drag handle (Vertical splitter) */}
+        {isSidebarOpen && (
+          <div
+            onMouseDown={(e) => startResize(e, "explorer")}
+            className="w-1 hover:w-1 bg-[#2d2d2d] hover:bg-[#00c896]/30 cursor-col-resize shrink-0 transition-colors z-20"
+          />
+        )}
+
+        {/* Main Editor & Terminal Block */}
+        <div className="flex-1 flex flex-col min-w-0">
+          
+          {/* Top: Tabs and Monaco Editor */}
+          <div className="flex-1 min-h-0 flex flex-col bg-[#1e1e1e]">
             <CodeEditor
               openFiles={editorOpenFiles}
               activeFilePath={activeFilePath}
@@ -335,7 +546,15 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               readOnly={isGenerating}
             />
           </div>
-          <div className="h-48 border-t border-white/5 shrink-0">
+
+          {/* Resizable horizontal splitter (Horizontal) */}
+          <div
+            onMouseDown={(e) => startResize(e, "terminal")}
+            className="h-1 hover:h-1 bg-[#2d2d2d] hover:bg-[#00c896]/30 cursor-row-resize shrink-0 transition-colors z-20"
+          />
+
+          {/* Bottom: Terminal Panel */}
+          <div className="shrink-0 bg-[#1e1e1e]" style={{ height: terminalHeight }}>
             <TerminalPanel
               logs={logs}
               activeTab={terminalTab}
@@ -344,12 +563,28 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           </div>
         </div>
 
-        {/* Right Pane: Live Preview & AI Companion */}
-        <div className="w-96 shrink-0 flex flex-col bg-[#060f09]">
-          <div className="flex-1 min-h-0 border-b border-white/5">
+        {/* Resizable drag handle (Vertical splitter) */}
+        <div
+          onMouseDown={(e) => startResize(e, "rightPanel")}
+          className="w-1 hover:w-1 bg-[#2d2d2d] hover:bg-[#00c896]/30 cursor-col-resize shrink-0 transition-colors z-20"
+        />
+
+        {/* Right Section: Live Preview & Chat Companion */}
+        <div className="shrink-0 bg-[#252526] flex flex-col overflow-hidden" style={{ width: rightPanelWidth }}>
+          
+          {/* Top Right: Live Preview Panel */}
+          <div className="shrink-0 bg-[#252526]" style={{ height: previewHeight }}>
             <Preview files={files} isGenerating={isGenerating} />
           </div>
-          <div className="h-72 shrink-0">
+
+          {/* Resizable horizontal splitter (Horizontal) */}
+          <div
+            onMouseDown={(e) => startResize(e, "preview")}
+            className="h-1 hover:h-1 bg-[#2d2d2d] hover:bg-[#00c896]/30 cursor-row-resize shrink-0 transition-colors z-20"
+          />
+
+          {/* Bottom Right: AI Companion Chat */}
+          <div className="flex-1 min-h-0">
             <AIChat
               messages={chats}
               onSendMessage={handleSendChatMessage}
@@ -357,6 +592,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             />
           </div>
         </div>
+
       </div>
 
       {/* Deploy Modal window */}

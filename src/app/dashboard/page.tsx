@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useRef, useState, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { useRouter } from "next/navigation";
-import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  Search, Bell, User, Plus, Download,
-  Folder, MoreVertical, Clock, LogOut,
-  Sparkles, Code2, Globe, X, Loader2, AlertCircle, Trash2,
-  Star, Archive, Copy, Edit2, Upload, FileArchive, CheckCircle2,
+  FilePlus, FolderOpen, GitBranch, Terminal, Sparkles,
+  BookOpen, Code, Settings, ChevronRight, Loader2, AlertCircle,
+  Trash2, Star, Archive, Copy, Edit2, Upload, FileCode, CheckCircle2,
+  Moon, Layers, HelpCircle
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -26,11 +25,9 @@ import { timeAgo } from "@/lib/timeAgo";
 import type { Project } from "@/types/project";
 import JSZip from "jszip";
 
-const FRAMEWORKS = ["Next.js", "React", "Node.js", "Python"];
-
 export default function Dashboard() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#020e08] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#00C896]" /></div>}>
+    <Suspense fallback={<div className="min-h-screen bg-[#1e1e1e] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#00C896]" /></div>}>
       <DashboardContent />
     </Suspense>
   );
@@ -39,7 +36,6 @@ export default function Dashboard() {
 function DashboardContent() {
   const supabase = createClient();
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -48,26 +44,22 @@ function DashboardContent() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState<"all" | "starred" | "archived">("all");
 
-  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
-  const [projectName, setProjectName] = useState("");
-  const [selectedFramework, setSelectedFramework] = useState("Next.js");
-  const [initialPrompt, setInitialPrompt] = useState("");
+  // New project state
+  const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [newProjName, setNewProjName] = useState("");
+  const [newProjPrompt, setNewProjPrompt] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  // Edit / Rename Project
+  // Actions state
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [editName, setEditName] = useState("");
   const [renaming, setRenaming] = useState(false);
-
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // File upload state for importing ZIP
+  // ZIP import
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
 
@@ -78,7 +70,7 @@ function DashboardContent() {
       const data = await listProjects(supabase);
       setProjects(data);
     } catch {
-      setLoadError("Couldn't load your projects. Please try again.");
+      setLoadError("Failed to fetch projects.");
     } finally {
       setLoading(false);
     }
@@ -96,16 +88,6 @@ function DashboardContent() {
     loadProjects();
   }, [supabase, router, loadProjects]);
 
-  // Prompt handoff from homepage
-  useEffect(() => {
-    const handoffPrompt = searchParams.get("prompt");
-    if (handoffPrompt) {
-      setInitialPrompt(handoffPrompt);
-      setIsNewProjectModalOpen(true);
-      router.replace("/dashboard");
-    }
-  }, [searchParams, router]);
-
   function showToast(message: string) {
     setToast(message);
     setTimeout(() => setToast(null), 3000);
@@ -116,18 +98,10 @@ function DashboardContent() {
     router.push("/login");
   }
 
-  function openNewProjectModal() {
-    setProjectName("");
-    setSelectedFramework("Next.js");
-    setInitialPrompt("");
-    setNameError(null);
-    setIsNewProjectModalOpen(true);
-  }
-
-  async function handleCreateProject() {
-    const trimmed = projectName.trim();
+  async function handleCreate() {
+    const trimmed = newProjName.trim();
     if (!trimmed) {
-      setNameError("Give your project a name to continue.");
+      setNameError("Please enter a workspace name.");
       return;
     }
     setCreating(true);
@@ -135,119 +109,51 @@ function DashboardContent() {
       let uid = userId;
       if (!uid) {
         const { data } = await supabase.auth.getUser();
-        if (!data.user) {
-          router.replace("/login");
-          return;
-        }
-        uid = data.user.id;
+        uid = data.user?.id ?? null;
       }
+      if (!uid) return;
+
       const project = await createProject(supabase, uid, {
         name: trimmed,
-        framework: selectedFramework,
-        prompt: initialPrompt,
+        framework: "React", // Default internal template configuration
+        prompt: newProjPrompt.trim(),
       });
-      setIsNewProjectModalOpen(false);
+      setIsNewModalOpen(false);
       router.push(`/workspace/${project.id}`);
     } catch {
-      showToast("Couldn't create the project. Please try again.");
+      showToast("Could not create project workspace.");
     } finally {
       setCreating(false);
     }
   }
 
-  async function handleDeleteProject(id: string) {
-    setOpenMenuId(null);
+  async function handleDelete(id: string) {
     setDeletingId(id);
     try {
       await deleteProject(supabase, id);
       setProjects((prev) => prev.filter((p) => p.id !== id));
-      showToast("Project deleted.");
+      showToast("Workspace deleted.");
     } catch {
-      showToast("Couldn't delete the project. Please try again.");
+      showToast("Delete failed.");
     } finally {
       setDeletingId(null);
     }
   }
 
-  async function handleStarProject(id: string, starred: boolean) {
-    setOpenMenuId(null);
-    try {
-      await starProject(supabase, id, starred);
-      setProjects((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, is_starred: starred } : p))
-      );
-      showToast(starred ? "Project starred." : "Project unstarred.");
-    } catch {
-      showToast("Couldn't star project. Please try again.");
-    }
-  }
-
-  async function handleArchiveProject(id: string, archived: boolean) {
-    setOpenMenuId(null);
-    try {
-      await archiveProject(supabase, id, archived);
-      setProjects((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, is_archived: archived } : p))
-      );
-      showToast(archived ? "Project archived." : "Project unarchived.");
-    } catch {
-      showToast("Couldn't archive project.");
-    }
-  }
-
-  async function handleDuplicateProject(id: string) {
-    setOpenMenuId(null);
-    try {
-      let uid = userId;
-      if (!uid) {
-        const { data } = await supabase.auth.getUser();
-        uid = data?.user?.id ?? null;
-      }
-      if (!uid) return;
-      const copy = await duplicateProject(supabase, uid, id);
-      setProjects((prev) => [copy, ...prev]);
-      showToast("Project duplicated.");
-    } catch {
-      showToast("Couldn't duplicate project.");
-    }
-  }
-
-  async function handleRenameSubmit() {
-    if (!editingProject) return;
-    const trimmed = editName.trim();
-    if (!trimmed) return;
-
-    setRenaming(true);
-    try {
-      await renameProject(supabase, editingProject.id, trimmed);
-      setProjects((prev) =>
-        prev.map((p) => (p.id === editingProject.id ? { ...p, name: trimmed } : p))
-      );
-      setEditingProject(null);
-      showToast("Project renamed.");
-    } catch {
-      showToast("Couldn't rename project.");
-    } finally {
-      setRenaming(false);
-    }
-  }
-
-  // Import project files from a local ZIP
   async function handleZipImport(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
 
     setImporting(true);
-    showToast("Importing project ZIP...");
+    showToast("Importing project files from ZIP...");
     try {
       let uid = userId;
       if (!uid) {
         const { data } = await supabase.auth.getUser();
-        uid = data?.user?.id ?? null;
+        uid = data.user?.id ?? null;
       }
       if (!uid) return;
 
-      // Extract ZIP files
       const zip = await JSZip.loadAsync(file);
       const filePromises: Array<Promise<{ path: string; content: string }>> = [];
 
@@ -264,366 +170,291 @@ function DashboardContent() {
 
       const extractedFiles = await Promise.all(filePromises);
       if (extractedFiles.length === 0) {
-        throw new Error("No files found in the ZIP.");
+        throw new Error("No valid files in ZIP.");
       }
 
-      // Create new project placeholder
       const baseName = file.name.replace(/\.[^/.]+$/, "");
       const newProj = await createProject(supabase, uid, {
         name: baseName,
         framework: "React",
-        prompt: `Imported from ZIP: ${file.name}`,
+        prompt: `ZIP Import: ${file.name}`,
       });
 
-      // Save files to Supabase files table
       await batchUpsertFiles(supabase, newProj.id, extractedFiles);
 
       setProjects((prev) => [newProj, ...prev]);
-      showToast("ZIP project imported successfully.");
+      showToast("Import successful.");
       router.push(`/workspace/${newProj.id}`);
     } catch (err: any) {
-      showToast(err.message || "Failed to import ZIP.");
+      showToast(err.message || "ZIP import failed.");
     } finally {
       setImporting(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
 
-  // Filters logic
-  const filteredProjects = projects
-    .filter((p) => {
-      const matchesSearch = p.name.toLowerCase().includes(query.trim().toLowerCase());
-      if (activeFilter === "starred") return matchesSearch && p.is_starred;
-      if (activeFilter === "archived") return matchesSearch && p.is_archived;
-      return matchesSearch && !p.is_archived; // default view doesn't show archived
-    });
+  async function handleRenameSubmit() {
+    if (!editingProject) return;
+    const trimmed = editName.trim();
+    if (!trimmed) return;
+
+    setRenaming(true);
+    try {
+      await renameProject(supabase, editingProject.id, trimmed);
+      setProjects((prev) =>
+        prev.map((p) => (p.id === editingProject.id ? { ...p, name: trimmed } : p))
+      );
+      setEditingProject(null);
+      showToast("Workspace renamed.");
+    } catch {
+      showToast("Rename failed.");
+    } finally {
+      setRenaming(false);
+    }
+  }
 
   return (
-    <div className="min-h-screen text-white flex flex-col" style={{ background: "#020e08" }}>
-      {/* Ambient backgrounds */}
-      <div className="fixed inset-0 pointer-events-none" style={{
-        zIndex: 0,
-        background: "radial-gradient(ellipse 60% 40% at 30% 20%, rgba(0,200,150,0.04) 0%, transparent 60%)",
-      }} />
-
-      {/* Navigation */}
-      <nav className="h-16 sticky top-0 z-40 flex items-center justify-between px-6" style={{
-        background: "rgba(2,12,6,0.9)",
-        backdropFilter: "blur(24px)",
-        borderBottom: "1px solid rgba(255,255,255,0.06)",
-      }}>
-        <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center"
-              style={{ background: "linear-gradient(135deg,#00C896,#7C4DFF)" }}>
-              <Sparkles className="w-3.5 h-3.5 text-white" />
-            </div>
-            <span className="font-bold text-base tracking-tight">AutoGenesis</span>
-          </Link>
-          <div className="hidden md:flex relative group">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 transition-colors" style={{ color: "rgba(255,255,255,0.3)" }} />
-            <input
-              type="text"
-              placeholder="Search projects..."
-              aria-label="Search projects"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="rounded-lg py-1.5 pl-9 pr-4 w-64 text-sm focus:outline-none transition-all"
-              style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.8)" }}
-              onFocus={(e) => { e.currentTarget.style.borderColor = "rgba(0,200,150,0.25)"; }}
-              onBlur={(e) => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; }}
-            />
-          </div>
+    <div className="min-h-screen text-[#cccccc] flex flex-col font-sans select-none" style={{ backgroundColor: "#1e1e1e" }}>
+      {/* Header bar */}
+      <header className="h-10 border-b border-[#2d2d2d] bg-[#1e1e1e] flex items-center justify-between px-4 shrink-0">
+        <div className="flex items-center gap-3 text-xs">
+          <span className="text-[#00c896] font-bold tracking-wider">AutoGenesis AI</span>
+          <span className="text-white/20">|</span>
+          <span className="text-white/40">Visual Studio Code Welcome</span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2">
+          {userEmail && (
+            <span className="text-[11px] text-white/40 mr-2">{userEmail}</span>
+          )}
           <button
-            aria-label="Notifications"
-            title="No new notifications"
-            className="p-2 relative transition-colors"
-            style={{ color: "rgba(255,255,255,0.4)" }}
+            onClick={handleLogout}
+            className="px-2.5 py-1 rounded bg-[#2d2d2d] hover:bg-[#3d3d3d] text-white text-xs border border-white/5 transition-colors cursor-pointer"
           >
-            <Bell className="w-5 h-5" />
+            Log Out
           </button>
-          <div className="relative">
-            <button
-              onClick={() => setAccountMenuOpen((v) => !v)}
-              aria-label="Account menu"
-              aria-expanded={accountMenuOpen}
-              className="w-8 h-8 rounded-full flex items-center justify-center border border-white/20 cursor-pointer"
-              style={{ background: "linear-gradient(135deg, rgba(0,200,150,0.3), rgba(124,77,255,0.3))" }}
-            >
-              <User className="w-4 h-4 text-white" />
-            </button>
-            <AnimatePresence>
-              {accountMenuOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  className="absolute right-0 mt-2 w-56 rounded-xl overflow-hidden z-50"
-                  style={{ background: "#06180f", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 20px 60px rgba(0,0,0,0.6)" }}
+        </div>
+      </header>
+
+      {/* Main Start Screen Grid */}
+      <main className="flex-1 flex overflow-y-auto max-w-5xl w-full mx-auto p-12">
+        <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-16">
+          
+          {/* Left Column: Start & Recent */}
+          <div className="space-y-10">
+            <div>
+              <h1 className="text-white text-4xl font-light tracking-tight mb-1">Visual Studio Code</h1>
+              <p className="text-white/40 text-lg font-light">Editing evolved</p>
+            </div>
+
+            {/* Start Section */}
+            <div className="space-y-4">
+              <h2 className="text-white text-sm font-semibold tracking-wider uppercase opacity-80">Start</h2>
+              
+              <div className="space-y-2">
+                <button
+                  onClick={() => setIsNewModalOpen(true)}
+                  className="flex items-center gap-3 text-sm text-[#00c896] hover:text-[#00FF94] hover:underline bg-transparent border-none p-1 cursor-pointer transition-colors"
                 >
-                  {userEmail && (
-                    <div className="px-4 py-3 text-xs truncate" style={{ color: "rgba(255,255,255,0.5)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-                      {userEmail}
-                    </div>
-                  )}
-                  <button
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-2 px-4 py-3 text-sm text-left hover:bg-white/5 transition-colors text-red-400"
-                  >
-                    <LogOut className="h-4 w-4" /> Log out
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-      </nav>
+                  <FilePlus className="w-4 h-4" />
+                  <span>New Workspace...</span>
+                </button>
 
-      {/* Main dashboard content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-8 relative z-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight mb-2 text-white">Welcome back.</h1>
-            <p style={{ color: "rgba(255,255,255,0.4)" }}>Build and configure your AI applications autonomously.</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <input
-              type="file"
-              accept=".zip"
-              ref={fileInputRef}
-              onChange={handleZipImport}
-              className="hidden"
-            />
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={importing}
-              className="px-4 py-2.5 rounded-xl font-medium transition-all flex items-center gap-2 hover:-translate-y-0.5 bg-white/5 border border-white/10 text-white/70 hover:text-white cursor-pointer"
-            >
-              {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-              Import ZIP Project
-            </button>
-            <button onClick={openNewProjectModal}
-              className="btn-aurora-primary relative overflow-hidden px-4 py-2.5 rounded-xl font-semibold flex items-center gap-2 cursor-pointer">
-              <span className="relative z-10 flex items-center gap-2"><Plus className="w-4 h-4" /> New Project</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Filter Navigation */}
-        <div className="flex border-b border-white/5 mb-8 gap-6">
-          {(["all", "starred", "archived"] as const).map((filter) => (
-            <button
-              key={filter}
-              onClick={() => setActiveFilter(filter)}
-              className={`pb-3 text-sm font-semibold capitalize border-b-2 transition-all cursor-pointer ${
-                activeFilter === filter
-                  ? "text-[#00C896] border-[#00C896]"
-                  : "text-white/40 hover:text-white/60 border-transparent"
-              }`}
-            >
-              {filter} Projects
-            </button>
-          ))}
-        </div>
-
-        {/* List content */}
-        <div>
-          {loading && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {[...Array(6)].map((_, i) => (
-                <div key={i} className="h-40 rounded-xl bg-white/[0.02] border border-white/5 animate-pulse" />
-              ))}
-            </div>
-          )}
-
-          {!loading && loadError && (
-            <div className="flex flex-col items-center justify-center py-16 gap-3 text-center" style={{ color: "rgba(255,255,255,0.5)" }}>
-              <AlertCircle className="w-6 h-6 text-red-400" />
-              <p>{loadError}</p>
-              <button onClick={loadProjects} className="btn-aurora-secondary px-4 py-2 rounded-lg text-sm">Retry</button>
-            </div>
-          )}
-
-          {!loading && !loadError && filteredProjects.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-16 gap-3 text-center rounded-2xl" style={{ border: "1px dashed rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.4)" }}>
-              <Folder className="w-8 h-8" />
-              <p>No projects found in this section.</p>
-            </div>
-          )}
-
-          {!loading && !loadError && filteredProjects.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredProjects.map((project) => (
-                <div key={project.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => router.push(`/workspace/${project.id}`)}
-                  onKeyDown={(e) => { if (e.key === "Enter") router.push(`/workspace/${project.id}`); }}
-                  className="relative group p-5 rounded-xl cursor-pointer transition-all flex flex-col justify-between h-40 hover:-translate-y-1"
-                  style={{ background: "rgba(2,14,8,0.6)", border: "1px solid rgba(255,255,255,0.06)" }}
-                  onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(0,200,150,0.15)"; (e.currentTarget as HTMLElement).style.boxShadow = "0 16px 48px rgba(0,0,0,0.3)"; }}
-                  onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.06)"; (e.currentTarget as HTMLElement).style.boxShadow = "none"; }}
+                <input
+                  type="file"
+                  accept=".zip"
+                  ref={fileInputRef}
+                  onChange={handleZipImport}
+                  className="hidden"
+                />
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={importing}
+                  className="flex items-center gap-3 text-sm text-[#00c896] hover:text-[#00FF94] hover:underline bg-transparent border-none p-1 cursor-pointer transition-colors"
                 >
-                  <div className="flex justify-between items-start">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-lg flex items-center justify-center"
-                        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                        <Folder className="w-5 h-5 transition-colors duration-200" style={{ color: "rgba(255,255,255,0.4)" }} />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-semibold text-white tracking-tight group-hover:text-[#00C896] transition-colors truncate">{project.name}</h3>
-                        <p className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>{project.framework}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {project.is_starred && <Star className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400" />}
-                      <button
-                        aria-label={`More actions for ${project.name}`}
-                        onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === project.id ? null : project.id); }}
-                        className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-white/5 transition-opacity"
-                        style={{ color: "rgba(255,255,255,0.4)" }}
-                      >
-                        {deletingId === project.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
-                      </button>
-                    </div>
+                  <FolderOpen className="w-4 h-4" />
+                  <span>Open Folder (ZIP Import)...</span>
+                </button>
 
-                    {/* Popover Action Menu */}
-                    <AnimatePresence>
-                      {openMenuId === project.id && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute right-3 top-12 w-48 rounded-lg overflow-hidden z-20"
-                          style={{ background: "#0b2418", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 12px 32px rgba(0,0,0,0.6)" }}
+                <div className="flex items-center gap-3 text-sm text-white/30 p-1">
+                  <GitBranch className="w-4 h-4" />
+                  <span>Clone Git Repository...</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Recent Section */}
+            <div className="space-y-4">
+              <h2 className="text-white text-sm font-semibold tracking-wider uppercase opacity-80">Recent Workspaces</h2>
+              
+              {loading ? (
+                <div className="flex items-center gap-2 text-white/30 text-xs py-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#00c896]" /> Loading recent workspaces...
+                </div>
+              ) : loadError ? (
+                <div className="text-red-400 text-xs py-2">{loadError}</div>
+              ) : projects.length === 0 ? (
+                <div className="text-white/20 text-xs py-2">No recent workspaces. Create one above to get started.</div>
+              ) : (
+                <div className="space-y-2.5 max-h-60 overflow-y-auto custom-scrollbar pr-2">
+                  {projects.map((project) => (
+                    <div
+                      key={project.id}
+                      className="group flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors cursor-pointer"
+                      onClick={() => router.push(`/workspace/${project.id}`)}
+                    >
+                      <div className="min-w-0 flex items-center gap-3">
+                        <div className="w-8 h-8 rounded bg-white/5 flex items-center justify-center border border-white/5 shrink-0">
+                          <Code className="w-4 h-4 text-white/40" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold text-white/80 group-hover:text-[#00c896] truncate transition-colors">
+                            {project.name}
+                          </h3>
+                          <p className="text-[10px] text-white/30 truncate mt-0.5">
+                            C:\Workspace\{project.name.toLowerCase().replace(/\s+/g, "-")}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[10px] text-white/20">{timeAgo(project.updated_at)}</span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingProject(project);
+                            setEditName(project.name);
+                          }}
+                          className="p-1 hover:bg-white/5 rounded text-white/30 hover:text-white transition-colors cursor-pointer"
                         >
-                          <button
-                            onClick={() => { setEditingProject(project); setEditName(project.name); setOpenMenuId(null); }}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-white/5 transition-colors text-white/70"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" /> Rename
-                          </button>
-                          <button
-                            onClick={() => handleStarProject(project.id, !project.is_starred)}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-white/5 transition-colors text-white/70"
-                          >
-                            <Star className="w-3.5 h-3.5" /> {project.is_starred ? "Unstar" : "Star"}
-                          </button>
-                          <button
-                            onClick={() => handleArchiveProject(project.id, !project.is_archived)}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-white/5 transition-colors text-white/70"
-                          >
-                            <Archive className="w-3.5 h-3.5" /> {project.is_archived ? "Unarchive" : "Archive"}
-                          </button>
-                          <button
-                            onClick={() => handleDuplicateProject(project.id)}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-white/5 transition-colors text-white/70"
-                          >
-                            <Copy className="w-3.5 h-3.5" /> Duplicate
-                          </button>
-                          <div className="h-px bg-white/5 my-1" />
-                          <button
-                            onClick={() => handleDeleteProject(project.id)}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-white/5 transition-colors text-red-400 font-medium"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" /> Delete
-                          </button>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDelete(project.id);
+                          }}
+                          disabled={deletingId === project.id}
+                          className="p-1 hover:bg-red-900/20 rounded text-white/30 hover:text-red-400 transition-colors cursor-pointer"
+                        >
+                          {deletingId === project.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Walkthroughs & Docs */}
+          <div className="space-y-8">
+            <h2 className="text-white text-sm font-semibold tracking-wider uppercase opacity-80">Walkthroughs</h2>
+            
+            <div className="space-y-3">
+              {[
+                { title: "Get started with full-stack development", desc: "Initialize frontend, backend, and static file routers in one click.", icon: Layers, color: "text-[#00c896]" },
+                { title: "Learn the AutoGenesis Fundamentals", desc: "Discover how AI builds, tests, and compiles files autonomously.", icon: BookOpen, color: "text-blue-400" },
+                { title: "Modernize with Copilot agent", desc: "Modify local workspace files and apply prompt updates on the fly.", icon: Sparkles, color: "text-purple-400" }
+              ].map((wt, idx) => (
+                <div
+                  key={idx}
+                  className="p-4 rounded-lg bg-white/[0.02] border border-white/5 hover:border-white/10 hover:bg-white/[0.04] transition-all cursor-pointer flex gap-4 group"
+                  onClick={() => setIsNewModalOpen(true)}
+                >
+                  <div className="shrink-0 mt-1">
+                    <wt.icon className={`w-5 h-5 ${wt.color}`} />
                   </div>
-                  <div className="flex items-center justify-between text-xs font-medium" style={{ color: "rgba(255,255,255,0.3)" }}>
-                    <span>{timeAgo(project.updated_at)}</span>
-                    {project.deployed_url ? (
-                      <span className="text-[10px] text-emerald-400 bg-emerald-500/5 px-2 py-0.5 rounded border border-emerald-500/10">
-                        Live
-                      </span>
-                    ) : (
-                      <span>Draft</span>
-                    )}
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-white/80 group-hover:text-white transition-colors">{wt.title}</h3>
+                    <p className="text-xs text-white/40 leading-relaxed">{wt.desc}</p>
                   </div>
                 </div>
               ))}
             </div>
-          )}
+
+            <div className="pt-4 border-t border-white/5 text-xs text-white/30 flex justify-between items-center">
+              <span>AutoGenesis Engine v3.1</span>
+              <div className="flex gap-4">
+                <span className="hover:text-white cursor-pointer transition-colors">Documentation</span>
+                <span className="hover:text-white cursor-pointer transition-colors">Keyboard Shortcuts</span>
+              </div>
+            </div>
+          </div>
+
         </div>
       </main>
 
-      {/* New Project Modal */}
+      {/* New Workspace Creation Modal */}
       <AnimatePresence>
-        {isNewProjectModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="new-project-title">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="absolute inset-0 backdrop-blur-sm bg-black/70"
-              onClick={() => setIsNewProjectModalOpen(false)} />
-            <motion.div initial={{ opacity: 0, scale: 0.96, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 16 }}
-              className="relative w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col aurora-border bg-[#06180f]"
-              style={{ border: "1px solid rgba(255,255,255,0.08)", boxShadow: "0 40px 80px rgba(0,0,0,0.7)" }}
+        {isNewModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+              onClick={() => setIsNewModalOpen(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              className="relative w-full max-w-lg rounded-xl overflow-hidden border border-[#2d2d2d] bg-[#1e1e1e] flex flex-col p-6 space-y-5"
+              style={{ boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}
             >
-              <div className="flex items-center justify-between p-6 bg-white/[0.02]" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-                <h2 id="new-project-title" className="text-xl font-bold text-white tracking-tight">Create New Project</h2>
-                <button onClick={() => setIsNewProjectModalOpen(false)} aria-label="Close dialog" className="p-1.5 rounded-lg transition-colors text-white/40 hover:text-white">
-                  <X className="w-5 h-5" />
+              <div className="flex items-center justify-between border-b border-white/5 pb-3">
+                <h2 className="text-white text-base font-semibold">Generate New Workspace</h2>
+                <button
+                  onClick={() => setIsNewModalOpen(false)}
+                  className="p-1 rounded text-white/30 hover:text-white transition-colors bg-transparent border-none cursor-pointer"
+                >
+                  ✕
                 </button>
               </div>
-              <div className="p-6 space-y-6">
+
+              <div className="space-y-4">
                 <div>
-                  <label htmlFor="project-name" className="block text-sm font-medium mb-2 text-white/60">Project Name</label>
+                  <label htmlFor="new-proj-name" className="block text-xs font-semibold text-white/60 mb-1.5 uppercase tracking-wider">
+                    Workspace Name
+                  </label>
                   <input
-                    id="project-name"
+                    id="new-proj-name"
                     type="text"
-                    placeholder="e.g. my-awesome-app"
-                    value={projectName}
-                    onChange={(e) => { setProjectName(e.target.value); setNameError(null); }}
-                    className="w-full rounded-xl px-4 py-3 text-white text-sm focus:outline-none transition-all"
-                    style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${nameError ? "rgba(239,68,68,0.5)" : "rgba(255,255,255,0.08)"}` }}
+                    placeholder="e.g. portfolio-website"
+                    value={newProjName}
+                    onChange={(e) => { setNewProjName(e.target.value); setNameError(null); }}
+                    className="w-full text-sm px-3.5 py-2.5 rounded bg-[#252526] border border-white/5 text-white focus:outline-none focus:border-[#00c896]/50"
                   />
-                  {nameError && <p className="text-xs text-red-400 mt-2">{nameError}</p>}
+                  {nameError && <p className="text-xs text-red-400 mt-1.5">{nameError}</p>}
                 </div>
+
                 <div>
-                  <span className="block text-sm font-medium mb-2 text-white/60">Framework</span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {FRAMEWORKS.map((fw) => (
-                      <button key={fw} type="button" onClick={() => setSelectedFramework(fw)}
-                        aria-pressed={selectedFramework === fw}
-                        className="p-3 rounded-xl cursor-pointer text-center transition-all"
-                        style={{
-                          background: selectedFramework === fw ? "rgba(0,200,150,0.08)" : "rgba(255,255,255,0.03)",
-                          border: `1px solid ${selectedFramework === fw ? "rgba(0,200,150,0.25)" : "rgba(255,255,255,0.06)"}`,
-                          color: selectedFramework === fw ? "#00C896" : "rgba(255,255,255,0.5)",
-                        }}
-                      >
-                        <span className="text-sm font-medium">{fw}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="project-prompt" className="block text-sm font-medium mb-2 text-white/60">Initial Prompt (Optional)</label>
+                  <label htmlFor="new-proj-prompt" className="block text-xs font-semibold text-white/60 mb-1.5 uppercase tracking-wider">
+                    What should the workspace generate?
+                  </label>
                   <textarea
-                    id="project-prompt"
-                    placeholder="Describe what you want to build..."
-                    value={initialPrompt}
-                    onChange={(e) => setInitialPrompt(e.target.value)}
-                    className="w-full rounded-xl px-4 py-3 text-white text-sm focus:outline-none h-32 resize-none transition-all"
-                    style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
+                    id="new-proj-prompt"
+                    placeholder="E.g. A sleek portfolio website with interactive filter tabs, a contact form, and full backend integrations..."
+                    value={newProjPrompt}
+                    onChange={(e) => setNewProjPrompt(e.target.value)}
+                    className="w-full text-sm px-3.5 py-2.5 rounded bg-[#252526] border border-white/5 text-white focus:outline-none focus:border-[#00c896]/50 h-28 resize-none"
                   />
                 </div>
               </div>
-              <div className="p-6 flex justify-end gap-3 bg-white/[0.02]" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-                <button onClick={() => setIsNewProjectModalOpen(false)}
-                  className="px-5 py-2.5 rounded-xl font-medium transition-colors text-white/50 hover:text-white cursor-pointer">
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-white/5">
+                <button
+                  onClick={() => setIsNewModalOpen(false)}
+                  className="px-4 py-2 rounded text-xs text-white/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer"
+                >
                   Cancel
                 </button>
-                <button onClick={handleCreateProject} disabled={creating}
-                  className="btn-aurora-primary relative overflow-hidden px-5 py-2.5 rounded-xl font-semibold flex items-center gap-2 disabled:opacity-60 cursor-pointer">
-                  <span className="relative z-10 flex items-center gap-2">
-                    {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                    {creating ? "Creating..." : "Create & Open Workspace"}
-                  </span>
+                <button
+                  onClick={handleCreate}
+                  disabled={creating}
+                  className="px-5 py-2 rounded bg-[#00c896] hover:bg-[#00e0a7] text-black font-semibold text-xs transition-colors disabled:opacity-40 cursor-pointer flex items-center gap-1.5"
+                >
+                  {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  <span>Create Workspace</span>
                 </button>
               </div>
             </motion.div>
@@ -634,32 +465,31 @@ function DashboardContent() {
       {/* Rename Dialog Modal */}
       <AnimatePresence>
         {editingProject && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog">
-            <div className="absolute inset-0 backdrop-blur-sm bg-black/70" onClick={() => setEditingProject(null)} />
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/60" onClick={() => setEditingProject(null)} />
             <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
+              initial={{ opacity: 0, scale: 0.97 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="relative w-full max-w-md rounded-2xl overflow-hidden flex flex-col bg-[#06180f] aurora-border p-6 space-y-4"
-              style={{ border: "1px solid rgba(255,255,255,0.08)" }}
+              exit={{ opacity: 0, scale: 0.97 }}
+              className="relative w-full max-w-sm rounded-xl overflow-hidden bg-[#1e1e1e] border border-[#2d2d2d] p-6 space-y-4"
             >
-              <h2 className="text-lg font-bold">Rename Project</h2>
+              <h2 className="text-white text-sm font-semibold">Rename Workspace</h2>
               <input
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none bg-white/5 border border-white/10"
+                className="w-full text-sm px-3 py-2 rounded bg-[#252526] border border-white/10 text-white focus:outline-none"
               />
               <div className="flex justify-end gap-3">
-                <button onClick={() => setEditingProject(null)} className="px-4 py-2 text-xs text-white/50 hover:text-white cursor-pointer">
+                <button onClick={() => setEditingProject(null)} className="px-3 py-1.5 text-xs text-white/40 hover:text-white cursor-pointer bg-transparent border-none">
                   Cancel
                 </button>
                 <button
                   onClick={handleRenameSubmit}
                   disabled={renaming || !editName.trim()}
-                  className="btn-aurora-primary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="px-4 py-1.5 rounded bg-[#00c896] hover:bg-[#00e0a7] text-black font-semibold text-xs cursor-pointer"
                 >
-                  {renaming && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {renaming && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />}
                   Save
                 </button>
               </div>
@@ -668,16 +498,14 @@ function DashboardContent() {
         )}
       </AnimatePresence>
 
-      {/* Toast Alert */}
+      {/* Toast popup */}
       <AnimatePresence>
         {toast && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            role="status"
-            className="fixed bottom-6 right-6 z-50 px-5 py-3 rounded-xl text-sm"
-            style={{ background: "#0b2418", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 20px 60px rgba(0,0,0,0.6)" }}
+            className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded bg-[#2d2d2d] border border-white/10 text-xs font-medium text-white/90 shadow-2xl"
           >
             {toast}
           </motion.div>

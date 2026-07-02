@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, Sparkles, Loader2, Rocket, Download, Settings,
-  RotateCcw, ChevronDown, Share2, MoreHorizontal,
+  ArrowLeft, Sparkles, Loader2, Rocket, Download,
+  RotateCcw, Share2, MoreHorizontal, Maximize2, Minimize2,
 } from "lucide-react";
 import type { Project } from "@/types/project";
 
@@ -34,45 +34,44 @@ export default function TopBar({
 
   return (
     <div
-      className="h-14 border-b border-white/[0.06] flex items-center justify-between px-4 z-30 shrink-0"
+      className="h-10 border-b border-[#2d2d2d] flex items-center justify-between px-3 z-30 shrink-0 select-none text-[#cccccc]"
       style={{
-        background: "rgba(6,21,16,0.95)",
-        backdropFilter: "blur(20px)",
+        background: "#1e1e1e",
       }}
     >
-      {/* Left: Back + project info */}
-      <div className="flex items-center gap-3 min-w-0">
+      {/* Left: Breadcrumbs / Path */}
+      <div className="flex items-center gap-2 min-w-0">
         <button
           onClick={() => router.push("/dashboard")}
           aria-label="Back to dashboard"
-          className="p-2 rounded-lg hover:bg-white/5 transition-colors text-white/50 hover:text-white"
+          className="p-1 rounded hover:bg-white/5 transition-colors text-white/50 hover:text-white shrink-0 cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-3.5 h-3.5" />
         </button>
-        <div className="hidden sm:block min-w-0">
-          <h1 className="text-sm font-semibold text-white truncate max-w-[160px]">
-            {project.name}
-          </h1>
-          <p className="text-[10px] text-white/35">{project.framework}</p>
+        <div className="flex items-center gap-1.5 text-xs text-white/40 min-w-0">
+          <span className="text-white/70 hover:text-white truncate cursor-pointer transition-colors font-medium">
+            {project.name.toLowerCase().replace(/\s+/g, "-")}
+          </span>
+          <span>&gt;</span>
+          <span className="truncate">workspace</span>
         </div>
-        <div className="h-5 w-px bg-white/10 mx-1 hidden md:block" />
       </div>
 
-      {/* Center: Prompt input */}
-      <div className="flex-1 max-w-2xl mx-4 relative">
-        <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none">
+      {/* Center: AI Generation Bar */}
+      <div className="flex-1 max-w-xl mx-4 relative flex items-center">
+        <div className="absolute left-3 flex items-center pointer-events-none z-10">
           <Sparkles
-            className="w-4 h-4 animate-pulse"
+            className="w-3.5 h-3.5 animate-pulse"
             style={{ color: "#00C896" }}
           />
         </div>
         <input
           type="text"
-          placeholder="Describe what you want to build..."
-          className="w-full rounded-xl py-2 pl-10 pr-4 text-sm text-white/80 placeholder:text-white/25 focus:outline-none transition-all disabled:opacity-50"
+          placeholder="Describe what you want to build or modify in the workspace..."
+          className="w-full rounded-md py-1 pl-9 pr-20 text-xs text-white/80 placeholder:text-white/20 focus:outline-none transition-all disabled:opacity-50"
           style={{
-            background: "rgba(255,255,255,0.04)",
-            border: "1px solid rgba(0,200,150,0.2)",
+            background: "#252526",
+            border: "1px solid #3c3c3c",
           }}
           value={prompt}
           onChange={(e) => onPromptChange(e.target.value)}
@@ -83,47 +82,42 @@ export default function TopBar({
             }
           }}
         />
+        <div className="absolute right-2 flex items-center gap-1.5">
+          <button
+            onClick={onGenerate}
+            disabled={isGenerating || !prompt.trim()}
+            className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#00c896] hover:bg-[#00e0a7] text-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          >
+            {isGenerating ? (
+              <span className="flex items-center gap-1">
+                <Loader2 className="w-2.5 h-2.5 animate-spin" /> Generating...
+              </span>
+            ) : hasFiles ? (
+              "Regenerate"
+            ) : (
+              "Generate"
+            )}
+          </button>
+        </div>
       </div>
 
-      {/* Right: Actions */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={onGenerate}
-          disabled={isGenerating || !prompt.trim()}
-          className="btn-aurora-primary relative overflow-hidden px-4 py-1.5 rounded-lg text-white text-xs font-bold transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <span className="relative z-10 flex items-center gap-2">
-            {isGenerating ? (
-              <>
-                <Loader2 className="w-3 h-3 animate-spin" /> Generating
-              </>
-            ) : hasFiles ? (
-              <>
-                <RotateCcw className="w-3 h-3" /> Regenerate
-              </>
-            ) : (
-              <>
-                <Rocket className="w-3 h-3" /> Generate
-              </>
-            )}
-          </span>
-        </button>
-
+      {/* Right: Window Controls / Actions */}
+      <div className="flex items-center gap-1.5">
         {hasFiles && (
           <>
             <button
               onClick={onDownloadZip}
-              title="Download as ZIP"
-              className="p-2 rounded-lg text-white/40 hover:text-white hover:bg-white/5 transition-colors"
+              title="Download Project ZIP"
+              className="p-1.5 rounded hover:bg-white/5 text-white/40 hover:text-white transition-colors cursor-pointer"
             >
-              <Download className="w-4 h-4" />
+              <Download className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={onDeploy}
-              title="Deploy"
-              className="p-2 rounded-lg text-white/40 hover:text-white hover:bg-white/5 transition-colors"
+              title="Deploy Site"
+              className="p-1.5 rounded hover:bg-white/5 text-white/40 hover:text-white transition-colors cursor-pointer"
             >
-              <Share2 className="w-4 h-4" />
+              <Share2 className="w-3.5 h-3.5" />
             </button>
           </>
         )}
@@ -131,9 +125,9 @@ export default function TopBar({
         <div className="relative">
           <button
             onClick={() => setShowSettings(!showSettings)}
-            className="p-2 rounded-lg text-white/40 hover:text-white hover:bg-white/5 transition-colors"
+            className="p-1.5 rounded hover:bg-white/5 text-white/40 hover:text-white transition-colors cursor-pointer"
           >
-            <MoreHorizontal className="w-4 h-4" />
+            <MoreHorizontal className="w-3.5 h-3.5" />
           </button>
           {showSettings && (
             <>
@@ -142,11 +136,11 @@ export default function TopBar({
                 onClick={() => setShowSettings(false)}
               />
               <div
-                className="absolute right-0 mt-2 w-48 rounded-xl overflow-hidden z-50"
+                className="absolute right-0 mt-1 w-44 rounded overflow-hidden z-50 text-xs"
                 style={{
-                  background: "#06180f",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
+                  background: "#252526",
+                  border: "1px solid #3c3c3c",
+                  boxShadow: "0 10px 25px rgba(0,0,0,0.5)",
                 }}
               >
                 <button
@@ -154,9 +148,9 @@ export default function TopBar({
                     setShowSettings(false);
                     router.push("/dashboard");
                   }}
-                  className="w-full flex items-center gap-2 px-4 py-3 text-xs text-left hover:bg-white/5 transition-colors text-white/60"
+                  className="w-full px-3 py-2 text-left hover:bg-white/5 text-white/60 hover:text-white transition-colors cursor-pointer"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+                  Close Workspace
                 </button>
                 <button
                   onClick={() => {
@@ -164,9 +158,9 @@ export default function TopBar({
                     onDownloadZip();
                   }}
                   disabled={!hasFiles}
-                  className="w-full flex items-center gap-2 px-4 py-3 text-xs text-left hover:bg-white/5 transition-colors text-white/60 disabled:opacity-30"
+                  className="w-full px-3 py-2 text-left hover:bg-white/5 text-white/60 hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" /> Download ZIP
+                  Download ZIP
                 </button>
                 <button
                   onClick={() => {
@@ -174,9 +168,9 @@ export default function TopBar({
                     onDeploy();
                   }}
                   disabled={!hasFiles}
-                  className="w-full flex items-center gap-2 px-4 py-3 text-xs text-left hover:bg-white/5 transition-colors text-white/60 disabled:opacity-30"
+                  className="w-full px-3 py-2 text-left hover:bg-white/5 text-white/60 hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  <Rocket className="w-3.5 h-3.5" /> Deploy Project
+                  Deploy
                 </button>
               </div>
             </>
