@@ -20,7 +20,7 @@ export async function* generateProject(
   prompt: string,
   framework?: string
 ): AsyncGenerator<GenerationEvent> {
-  const response = await fetch("/api/generate", {
+  const response = await fetch("http://127.0.0.1:5000/api/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt, framework }),
@@ -71,7 +71,7 @@ export async function chatWithAI(
   messages: Array<{ role: string; content: string }>,
   currentFiles: UnsavedFile[]
 ): Promise<{ message: string; files: UnsavedFile[] }> {
-  const response = await fetch("/api/chat", {
+  const response = await fetch("http://127.0.0.1:5000/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages, currentFiles }),
