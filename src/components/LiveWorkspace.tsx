@@ -81,17 +81,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     startHeight: number;
   }>({ type: null, startX: 0, startY: 0, startWidth: 0, startHeight: 0 });
 
-  if (!mounted) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-[#1e1e1e] text-white">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-[#00c896]" />
-          <span className="text-xs text-white/40">Loading workspace files...</span>
-        </div>
-      </div>
-    );
-  }
-
   const startResize = (e: React.MouseEvent, type: "explorer" | "terminal" | "rightPanel" | "preview") => {
     e.preventDefault();
     resizeRef.current = {
@@ -404,6 +393,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       content: f.content,
       language: f.language || "plaintext",
     }));
+
+  if (!mounted) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-[#1e1e1e] text-white">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-8 h-8 animate-spin text-[#00c896]" />
+          <span className="text-xs text-white/40">Loading workspace files...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen flex flex-col select-none text-white overflow-hidden" style={{ backgroundColor: "#1e1e1e" }}>
