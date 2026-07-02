@@ -89,6 +89,8 @@ function buildPreviewHtml(files: ProjectFile[]): string {
         const baseName = parts[parts.length - 1].replace(/\.[^/.]+$/, ""); // strip extension
 
         const found = window.__projectFiles.find(f => {
+          const ext = f.path.split(".").pop().toLowerCase();
+          if (!["js", "jsx", "ts", "tsx"].includes(ext)) return false;
           const fileBase = f.path.split("/").pop().split(".")[0];
           return fileBase === baseName;
         });

@@ -217,20 +217,45 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   // Handle follow-up AI edit requests
-  async function handleSendChatMessage(content: string) {
-    if (!content.trim() || isChatSending) return;
+  async function handleSendChatMessage(content: string, attachments: any[]) {
+    if ((!content.trim() && attachments.length === 0) || isChatSending) return;
     setIsChatSending(true);
 
     try {
-      const userMsg = await addChat(supabase, project.id, "user", content);
-      setChats((prev) => [...prev, userMsg]);
-      addLog(`AI Companion instruction: "${content}"`, "info");
-      addLog("Analyzing workspace directory patches...", "reasoning");
+      // 1. Compile text file contents into the user's prompt text
+      let promptContent = content;
+      const textFiles = attachments.filter(a => a.type === "file");
+      const images = attachments.filter(a => a.type === "image");
 
-      // Chat context payload
+      if (textFiles.length > 0) {
+        promptContent += "\n\n[Context Files Attached by User]:";
+        textFiles.forEach(file => {
+          promptContent += `\n\n### File: ${file.name}\n\`\`\`\n${file.content}\n\`\`\``;
+        });
+      }
+
+      // Add user message to local/DB logs
+      const displayContent = content + (attachments.length > 0 ? ` (Attached ${attachments.length} files)` : "");
+      const userMsg = await addChat(supabase, project.id, "user", displayContent);
+      setChats((prev) => [...prev, userMsg]);
+      addLog(`AI Copilot instruction received.`, "info");
+      addLog("Analyzing workspace diffs...", "reasoning");
+
+      // 2. Format last message for OpenRouter. Support multi-modal array if images are attached
+      let userPayloadContent: any = promptContent;
+      if (images.length > 0) {
+        userPayloadContent = [
+          { type: "text", text: promptContent },
+          ...images.map(img => ({
+            type: "image_url",
+            image_url: { url: img.content } // Base64 data URL (e.g. data:image/jpeg;base64,...)
+          }))
+        ];
+      }
+
       const contextMessages = chats
-        .concat(userMsg)
-        .map((c) => ({ role: c.role, content: c.content }));
+        .map((c) => ({ role: c.role, content: c.content }))
+        .concat({ role: "user", content: userPayloadContent });
 
       const currentFiles = files.map((f) => ({ path: f.path, content: f.content }));
       const response = await chatWithAI(contextMessages, currentFiles);
@@ -240,7 +265,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
       // Apply modifications returned in files payload
       if (response.files && response.files.length > 0) {
-        addLog(`Modifying/Adding ${response.files.length} workspace files...`, "info");
+        addLog(`Applying patches to ${response.files.length} files...`, "info");
         const updated = await batchUpsertFiles(supabase, project.id, response.files);
 
         // Merge updated file states
