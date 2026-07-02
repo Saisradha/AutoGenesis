@@ -80,7 +80,7 @@ export default function AIChat({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#1e1e1e]">
+    <div className="flex flex-col h-full bg-[#1e1e1e] select-text">
       {/* Header */}
       <div className="h-9 border-b border-white/5 flex items-center px-4 justify-between bg-[#252526] shrink-0">
         <span className="text-[10px] font-bold text-[#cccccc] flex items-center gap-1.5 uppercase tracking-wider">

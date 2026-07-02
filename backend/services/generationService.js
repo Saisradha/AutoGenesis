@@ -422,13 +422,13 @@ Your capabilities:
 3. Create new files or folders by adding them to the files list.
 4. Debug and resolve compilation, console, or runtime errors pasted by the user.
 
-RESPOND ONLY WITH VALID JSON (do not wrap the JSON output itself in markdown fences):
+CRITICAL: YOU MUST ALWAYS RESPOND WITH A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
 {
-  "message": "Your explanation, instructions, debug findings, or answers to general questions in markdown format.",
+  "message": "Your explanation, debug findings, answers, or commentary in markdown format.",
   "files": [
     {
-      "path": "src/components/MyNewComponent.tsx",
-      "content": "full updated or new file content. Never output partial diffs; always return the complete file content.",
+      "path": "src/components/ContactForm.tsx",
+      "content": "full updated file content. Never write comments or summaries as the file content; always write the complete actual source code.",
       "language": "tsx"
     }
   ]
@@ -466,10 +466,19 @@ ${fileContext}`;
   if (!text) throw new Error("AI returned no content.");
 
   try {
-    const cleaned = text
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```\s*$/i, "")
-      .trim();
+    let cleaned = text.trim();
+    // 1. Try to extract json block wrapped in markdown tags
+    const markdownBlock = cleaned.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/i);
+    if (markdownBlock) {
+      cleaned = markdownBlock[1].trim();
+    } else {
+      // 2. Try to extract first brace to last brace
+      const braceBlock = cleaned.match(/(\{[\s\S]*\})/);
+      if (braceBlock) {
+        cleaned = braceBlock[1].trim();
+      }
+    }
+
     const parsed = JSON.parse(cleaned);
     return {
       message: parsed.message || "Changes applied.",
@@ -483,8 +492,9 @@ ${fileContext}`;
             }))
         : [],
     };
-  } catch {
-    // If the response isn't JSON, treat it as a plain text message
+  } catch (err) {
+    console.warn("JSON parsing failed, returning raw message:", err.message);
+    // If parsing completely failed, yield raw text with no files payload
     return { message: text, files: [] };
   }
 }
