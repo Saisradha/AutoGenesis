@@ -79,7 +79,18 @@ app.post("/api/generate", async (req, res) => {
       res.write(`data: ${JSON.stringify(data)}\n\n`);
     };
 
-    const result = await generateProjectStream(prompt, framework || "Next.js", sendEvent);
+    // Heartbeat to keep connection active and prevent browser timeout during slow queue phases
+    const heartbeat = setInterval(() => {
+      res.write(":\n\n");
+    }, 10000);
+
+    let result;
+    try {
+      result = await generateProjectStream(prompt, framework || "Next.js", sendEvent);
+    } finally {
+      clearInterval(heartbeat);
+    }
+
     sendEvent({ type: "complete", ...result });
     res.write("data: [DONE]\n\n");
     res.end();
