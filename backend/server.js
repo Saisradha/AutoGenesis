@@ -5,11 +5,15 @@ const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
 
-const { generatePlanAndStarterFile, MAX_PROMPT_LENGTH } = require("./services/generationService");
+const {
+  generateProject,
+  generateProjectStream,
+  chatWithAI,
+  MAX_PROMPT_LENGTH,
+} = require("./services/generationService");
 
 // ── Environment validation ──────────────────────────────────────────────
-// Fail fast with a clear message instead of silently misbehaving later.
-const REQUIRED_ENV_VARS = ["ANTHROPIC_API_KEY"];
+const REQUIRED_ENV_VARS = ["OPENROUTER_API_KEY"];
 const missing = REQUIRED_ENV_VARS.filter((key) => !process.env[key]);
 if (missing.length > 0) {
   console.error(
@@ -19,7 +23,6 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-// Comma-separated list of allowed origins, e.g. "http://localhost:3000,https://app.example.com"
 const ALLOWED_ORIGINS = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
   .split(",")
   .map((origin) => origin.trim())
@@ -28,7 +31,7 @@ const ALLOWED_ORIGINS = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
 const app = express();
 
 app.use(cors({ origin: ALLOWED_ORIGINS }));
-app.use(express.json({ limit: "32kb" }));
+app.use(express.json({ limit: "256kb" }));
 
 const server = http.createServer(app);
 
@@ -36,23 +39,87 @@ const io = new Server(server, {
   cors: { origin: ALLOWED_ORIGINS },
 });
 
-// ── Very small in-memory rate limiter ───────────────────────────────────
-// Prevents a single client from hammering the (paid) Anthropic API.
-// Good enough for a single-instance deployment; swap for a shared store
-// (e.g. Redis) if you scale to multiple backend instances.
-const COOLDOWN_MS = 10_000;
+// ── Rate limiter ───────────────────────────────────────────────────
+const COOLDOWN_MS = 8_000;
 const lastRequestAt = new Map();
 
-function isRateLimited(socketId) {
-  const last = lastRequestAt.get(socketId);
+function isRateLimited(key) {
+  const last = lastRequestAt.get(key);
   const now = Date.now();
-  if (last && now - last < COOLDOWN_MS) {
-    return true;
-  }
-  lastRequestAt.set(socketId, now);
+  if (last && now - last < COOLDOWN_MS) return true;
+  lastRequestAt.set(key, now);
   return false;
 }
 
+// ── REST API: POST /api/generate ──────────────────────────────────
+// Streaming SSE endpoint for project generation.
+app.post("/api/generate", async (req, res) => {
+  try {
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    if (isRateLimited(`rest-${clientIp}`)) {
+      return res.status(429).json({
+        error: "Please wait a few seconds before generating again.",
+      });
+    }
+
+    const { prompt } = req.body;
+    if (!prompt || typeof prompt !== "string") {
+      return res.status(400).json({ error: "Prompt is required." });
+    }
+
+    // Set up SSE headers
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+
+    const sendEvent = (data) => {
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const result = await generateProjectStream(prompt, sendEvent);
+    sendEvent({ type: "complete", ...result });
+    res.write("data: [DONE]\n\n");
+    res.end();
+  } catch (error) {
+    console.error("POST /api/generate failed:", error.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: error.message });
+    } else {
+      res.write(
+        `data: ${JSON.stringify({ type: "error", message: error.message })}\n\n`
+      );
+      res.end();
+    }
+  }
+});
+
+// ── REST API: POST /api/chat ──────────────────────────────────────
+app.post("/api/chat", async (req, res) => {
+  try {
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    if (isRateLimited(`chat-${clientIp}`)) {
+      return res
+        .status(429)
+        .json({ error: "Please wait a few seconds before sending." });
+    }
+
+    const { messages, currentFiles } = req.body;
+    if (!Array.isArray(messages) || messages.length === 0) {
+      return res.status(400).json({ error: "Messages array is required." });
+    }
+
+    const result = await chatWithAI(messages, currentFiles || []);
+    res.json(result);
+  } catch (error) {
+    console.error("POST /api/chat failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── Socket.io (kept for real-time status updates) ─────────────────
 io.on("connection", (socket) => {
   console.log(`Client connected: ${socket.id}`);
 
@@ -69,14 +136,14 @@ io.on("connection", (socket) => {
 
       socket.emit("generation-status", {
         stage: "planning",
-        message: "Planner Agent: analyzing your prompt...",
+        message: "Planning your project architecture...",
       });
 
-      const result = await generatePlanAndStarterFile(prompt);
+      const result = await generateProject(prompt);
 
       socket.emit("generation-status", {
         stage: "coding",
-        message: "Code Agent: writing the starter implementation...",
+        message: `Generated ${result.files.length} files using ${result.model}`,
       });
 
       socket.emit("generation-complete", result);
@@ -94,12 +161,17 @@ io.on("connection", (socket) => {
   });
 });
 
+// ── Health/status endpoints ───────────────────────────────────────
 app.get("/", (_req, res) => {
   res.send("AutoGenesis Backend Running");
 });
 
 app.get("/health", (_req, res) => {
-  res.json({ status: "ok", maxPromptLength: MAX_PROMPT_LENGTH });
+  res.json({
+    status: "ok",
+    maxPromptLength: MAX_PROMPT_LENGTH,
+    model: process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free",
+  });
 });
 
 const PORT = process.env.PORT || 5000;
@@ -107,4 +179,7 @@ const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
   console.log(`AutoGenesis backend listening on port ${PORT}`);
   console.log(`Allowed CORS origins: ${ALLOWED_ORIGINS.join(", ")}`);
+  console.log(
+    `AI Model: ${process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free"}`
+  );
 });

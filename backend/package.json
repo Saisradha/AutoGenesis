@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -10,12 +10,11 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "AutoGenesis backend: receives a product prompt over socket.io and uses the Anthropic API to generate a short build plan and starter file.",
+  "description": "AutoGenesis backend: generates multi-file projects using OpenRouter AI (free models). Provides REST API and Socket.io for real-time generation.",
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.96.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",

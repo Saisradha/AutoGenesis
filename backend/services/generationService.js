@@ -1,25 +1,25 @@
-const Anthropic = require("@anthropic-ai/sdk");
+/**
+ * AutoGenesis Generation Service — OpenRouter Integration
+ *
+ * Uses OpenRouter's free models to generate multi-file projects.
+ * Falls back through: OpenRouter → Google Gemini Free → error.
+ * No API keys are ever exposed to the frontend.
+ */
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-latest";
+const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
-let client = null;
-function getClient() {
-  if (!client) {
-    if (!process.env.ANTHROPIC_API_KEY) {
-      throw new Error(
-        "ANTHROPIC_API_KEY is not set. Add it to backend/.env before starting the server."
-      );
-    }
-    client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
-  return client;
-}
+// Free models on OpenRouter (no cost, rate-limited)
+const FREE_MODELS = [
+  "google/gemini-2.0-flash-exp:free",
+  "meta-llama/llama-4-maverick:free",
+  "mistralai/mistral-small-3.1-24b-instruct:free",
+];
 
-const MAX_PROMPT_LENGTH = 2000;
+const MODEL = process.env.AI_MODEL || FREE_MODELS[0];
+const MAX_PROMPT_LENGTH = 4000;
 
 /**
- * Validates a raw prompt coming from a socket client.
- * Throws a descriptive Error if invalid; otherwise returns the trimmed prompt.
+ * Validates a raw prompt string.
  */
 function validatePrompt(rawPrompt) {
   if (typeof rawPrompt !== "string") {
@@ -35,54 +35,358 @@ function validatePrompt(rawPrompt) {
   return prompt;
 }
 
-const PLAN_SYSTEM_PROMPT = `You are the Planner Agent inside AutoGenesis, an AI product-generation tool.
-Given a one-line product idea, respond with ONLY valid JSON (no markdown fences, no commentary) matching this shape:
+const SYSTEM_PROMPT = `You are AutoGenesis, an expert AI code generator. Given a product description, generate a complete, production-ready project.
+
+RESPOND WITH ONLY VALID JSON (no markdown fences, no commentary). The JSON must match this exact shape:
 {
-  "steps": string[],      // 3-5 short, concrete build steps, present tense, e.g. "Scaffold a React component for the dashboard layout"
-  "fileName": string,     // a sensible filename for a single starter file, e.g. "App.tsx"
-  "language": string,     // language for syntax purposes, e.g. "tsx"
-  "code": string          // a real, working, reasonably short starter implementation for that single file, addressing the prompt
+  "projectName": string,
+  "description": string,
+  "steps": string[],
+  "files": [
+    {
+      "path": string,
+      "content": string,
+      "language": string
+    }
+  ]
 }
-Keep "code" focused and under ~80 lines. It should actually run/compile, not be pseudocode.`;
+
+RULES:
+1. Generate 5-15 files that form a complete, working project
+2. Always include: package.json, README.md, and main entry files
+3. For React/Next.js projects include: src/App.tsx, src/index.css, src/main.tsx, src/components/ files
+4. Use modern best practices: TypeScript, functional components, hooks
+5. Make the code ACTUALLY WORK — no placeholder comments like "// TODO" or "// implement here"
+6. Include proper imports, exports, and type definitions
+7. Generate real, meaningful content — not lorem ipsum
+8. Each file's "path" should be relative (e.g. "src/App.tsx", "package.json")
+9. The "language" field should match the file extension (tsx, ts, css, json, md, html)
+10. The "steps" array should contain 3-5 build steps describing what was generated
+11. Keep individual files under 200 lines for readability
+12. Include a comprehensive package.json with all needed dependencies`;
 
 /**
- * Calls Claude to produce a short build plan + a single starter file for the
- * given prompt. This is intentionally scoped to "plan + one starter file" —
- * a full multi-file IDE/sandbox pipeline is tracked as future work.
+ * Call OpenRouter API to generate a multi-file project.
+ * Returns parsed JSON with steps + files array.
  */
-async function generatePlanAndStarterFile(rawPrompt) {
+async function generateProject(rawPrompt) {
   const prompt = validatePrompt(rawPrompt);
-  const anthropic = getClient();
+  const apiKey = process.env.OPENROUTER_API_KEY;
 
-  const response = await anthropic.messages.create({
-    model: MODEL,
-    max_tokens: 1500,
-    system: PLAN_SYSTEM_PROMPT,
-    messages: [{ role: "user", content: prompt }],
+  if (!apiKey) {
+    throw new Error(
+      "OPENROUTER_API_KEY is not set. Get a free key at https://openrouter.ai and add it to backend/.env"
+    );
+  }
+
+  // Try models in order until one succeeds
+  const modelsToTry = [MODEL, ...FREE_MODELS.filter((m) => m !== MODEL)];
+  let lastError = null;
+
+  for (const model of modelsToTry) {
+    try {
+      const response = await fetch(OPENROUTER_API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+          "X-Title": "AutoGenesis AI Builder",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: prompt },
+          ],
+          max_tokens: 16000,
+          temperature: 0.3,
+          response_format: { type: "json_object" },
+        }),
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.text();
+        console.error(`OpenRouter ${model} returned ${response.status}:`, errorBody);
+        lastError = new Error(`Model ${model} returned ${response.status}`);
+        continue;
+      }
+
+      const data = await response.json();
+      const textContent =
+        data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
+
+      if (!textContent) {
+        lastError = new Error(`Model ${model} returned no content.`);
+        continue;
+      }
+
+      // Parse the JSON response
+      let parsed;
+      try {
+        // Strip potential markdown fences
+        const cleaned = textContent
+          .replace(/^```(?:json)?\s*/i, "")
+          .replace(/\s*```\s*$/i, "")
+          .trim();
+        parsed = JSON.parse(cleaned);
+      } catch {
+        lastError = new Error("Model returned malformed JSON.");
+        continue;
+      }
+
+      // Validate required fields
+      if (!Array.isArray(parsed.files) || parsed.files.length === 0) {
+        lastError = new Error("Model response was missing files array.");
+        continue;
+      }
+
+      // Normalize and validate files
+      const files = parsed.files
+        .filter((f) => f && typeof f.path === "string" && typeof f.content === "string")
+        .map((f) => ({
+          path: f.path.replace(/^\/+/, ""), // strip leading slashes
+          content: f.content,
+          language: f.language || getLanguageFromPath(f.path),
+        }));
+
+      if (files.length === 0) {
+        lastError = new Error("No valid files in model response.");
+        continue;
+      }
+
+      return {
+        projectName: parsed.projectName || "generated-project",
+        description: parsed.description || prompt,
+        steps: Array.isArray(parsed.steps) ? parsed.steps.slice(0, 7) : [],
+        files,
+        model,
+      };
+    } catch (err) {
+      lastError = err;
+      console.error(`Error with model ${model}:`, err.message);
+      continue;
+    }
+  }
+
+  throw lastError || new Error("All AI models failed. Please try again.");
+}
+
+/**
+ * Stream a project generation using Server-Sent Events.
+ * Sends status updates as the generation progresses.
+ */
+async function generateProjectStream(rawPrompt, onEvent) {
+  const prompt = validatePrompt(rawPrompt);
+  const apiKey = process.env.OPENROUTER_API_KEY;
+
+  if (!apiKey) {
+    throw new Error(
+      "OPENROUTER_API_KEY is not set. Get a free key at https://openrouter.ai and add it to backend/.env"
+    );
+  }
+
+  onEvent({ type: "status", stage: "planning", message: "Analyzing your prompt and planning architecture..." });
+
+  const model = MODEL;
+
+  onEvent({ type: "status", stage: "planning", message: `Using model: ${model}` });
+
+  const response = await fetch(OPENROUTER_API_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+      "X-Title": "AutoGenesis AI Builder",
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: prompt },
+      ],
+      max_tokens: 16000,
+      temperature: 0.3,
+      stream: true,
+    }),
   });
 
-  const textBlock = response.content.find((block) => block.type === "text");
-  if (!textBlock) {
-    throw new Error("Model returned no text content.");
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(`AI model returned ${response.status}: ${errorBody}`);
   }
 
-  let parsed;
+  onEvent({ type: "status", stage: "coding", message: "AI is generating your project files..." });
+
+  // Collect streamed chunks
+  let fullText = "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    const chunk = decoder.decode(value, { stream: true });
+    const lines = chunk.split("\n");
+
+    for (const line of lines) {
+      if (!line.startsWith("data: ")) continue;
+      const data = line.slice(6).trim();
+      if (data === "[DONE]") continue;
+
+      try {
+        const parsed = JSON.parse(data);
+        const delta = parsed.choices?.[0]?.delta?.content;
+        if (delta) {
+          fullText += delta;
+          onEvent({ type: "token", content: delta });
+        }
+      } catch {
+        // Skip malformed SSE lines
+      }
+    }
+  }
+
+  onEvent({ type: "status", stage: "coding", message: "Parsing generated files..." });
+
+  // Parse the full response
+  let result;
   try {
-    parsed = JSON.parse(textBlock.text);
+    const cleaned = fullText
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```\s*$/i, "")
+      .trim();
+    result = JSON.parse(cleaned);
   } catch {
-    throw new Error("Model returned malformed JSON.");
+    throw new Error("Failed to parse AI response. Please try again.");
   }
 
-  if (!Array.isArray(parsed.steps) || typeof parsed.code !== "string") {
-    throw new Error("Model response was missing required fields.");
+  if (!Array.isArray(result.files) || result.files.length === 0) {
+    throw new Error("AI generated no files. Please try with a more specific prompt.");
   }
+
+  const files = result.files
+    .filter((f) => f && typeof f.path === "string" && typeof f.content === "string")
+    .map((f) => ({
+      path: f.path.replace(/^\/+/, ""),
+      content: f.content,
+      language: f.language || getLanguageFromPath(f.path),
+    }));
+
+  onEvent({ type: "status", stage: "done", message: `Generated ${files.length} files successfully!` });
 
   return {
-    steps: parsed.steps.slice(0, 5),
-    fileName: parsed.fileName || "App.tsx",
-    language: parsed.language || "tsx",
-    code: parsed.code,
+    projectName: result.projectName || "generated-project",
+    description: result.description || rawPrompt,
+    steps: Array.isArray(result.steps) ? result.steps.slice(0, 7) : [],
+    files,
+    model,
   };
 }
 
-module.exports = { generatePlanAndStarterFile, validatePrompt, MAX_PROMPT_LENGTH };
+/**
+ * AI Chat — send a follow-up message with file context.
+ */
+async function chatWithAI(messages, currentFiles) {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
+
+  const fileContext =
+    currentFiles && currentFiles.length > 0
+      ? `\n\nCurrent project files:\n${currentFiles
+          .map((f) => `--- ${f.path} ---\n${f.content}`)
+          .join("\n\n")}`
+      : "";
+
+  const systemMsg = `You are AutoGenesis AI, an expert coding assistant. The user has a project and wants to modify it.
+When the user asks for changes, respond with ONLY valid JSON (no markdown fences):
+{
+  "message": "Brief explanation of changes made",
+  "files": [
+    { "path": "file/path.tsx", "content": "full updated file content", "language": "tsx" }
+  ]
+}
+Only include files that need to be changed or created. Include the FULL content of changed files, not just diffs.${fileContext}`;
+
+  const response = await fetch(OPENROUTER_API_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+      "X-Title": "AutoGenesis AI Builder",
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [
+        { role: "system", content: systemMsg },
+        ...messages,
+      ],
+      max_tokens: 12000,
+      temperature: 0.3,
+    }),
+  });
+
+  if (!response.ok) {
+    const err = await response.text();
+    throw new Error(`AI returned ${response.status}: ${err}`);
+  }
+
+  const data = await response.json();
+  const text = data.choices?.[0]?.message?.content;
+  if (!text) throw new Error("AI returned no content.");
+
+  try {
+    const cleaned = text
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```\s*$/i, "")
+      .trim();
+    const parsed = JSON.parse(cleaned);
+    return {
+      message: parsed.message || "Changes applied.",
+      files: Array.isArray(parsed.files)
+        ? parsed.files
+            .filter((f) => f && f.path && f.content)
+            .map((f) => ({
+              path: f.path.replace(/^\/+/, ""),
+              content: f.content,
+              language: f.language || getLanguageFromPath(f.path),
+            }))
+        : [],
+    };
+  } catch {
+    // If the response isn't JSON, treat it as a plain text message
+    return { message: text, files: [] };
+  }
+}
+
+/** Infer language from file extension */
+function getLanguageFromPath(filePath) {
+  const ext = filePath.split(".").pop()?.toLowerCase();
+  const map = {
+    ts: "typescript",
+    tsx: "typescriptreact",
+    js: "javascript",
+    jsx: "javascriptreact",
+    css: "css",
+    html: "html",
+    json: "json",
+    md: "markdown",
+    svg: "xml",
+    yaml: "yaml",
+    yml: "yaml",
+    env: "plaintext",
+    gitignore: "plaintext",
+  };
+  return map[ext] || "plaintext";
+}
+
+module.exports = {
+  generateProject,
+  generateProjectStream,
+  chatWithAI,
+  validatePrompt,
+  MAX_PROMPT_LENGTH,
+};
