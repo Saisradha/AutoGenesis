@@ -23,7 +23,7 @@ import DeployModal from "./workspace/DeployModal";
 import {
   Files, Search, GitBranch, Play, Grid, MessageSquareCode,
   Settings, User, ChevronDown, ChevronRight, Terminal as TermIcon,
-  Bot, AlertTriangle
+  Bot, AlertTriangle, Loader2
 } from "lucide-react";
 
 import JSZip from "jszip";
@@ -38,6 +38,11 @@ interface TerminalLog {
 export default function LiveWorkspace({ project: initialProject }: { project: Project }) {
   const router = useRouter();
   const supabase = createClient();
+
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const [project, setProject] = useState<Project>(initialProject);
   const [prompt, setPrompt] = useState(project.prompt ?? "");
@@ -75,6 +80,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     startWidth: number;
     startHeight: number;
   }>({ type: null, startX: 0, startY: 0, startWidth: 0, startHeight: 0 });
+
+  if (!mounted) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-[#1e1e1e] text-white">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-8 h-8 animate-spin text-[#00c896]" />
+          <span className="text-xs text-white/40">Loading workspace files...</span>
+        </div>
+      </div>
+    );
+  }
 
   const startResize = (e: React.MouseEvent, type: "explorer" | "terminal" | "rightPanel" | "preview") => {
     e.preventDefault();
