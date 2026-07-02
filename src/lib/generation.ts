@@ -1,8 +1,5 @@
 import type { UnsavedFile } from "@/types/file";
 
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:5000";
-
 export interface GenerationEvent {
   type: "status" | "token" | "complete" | "error";
   stage?: string;
@@ -16,13 +13,13 @@ export interface GenerationEvent {
 }
 
 /**
- * Generate a project by calling the backend SSE endpoint.
+ * Generate a project by calling the Next.js API route.
  * Returns an async iterator of generation events.
  */
 export async function* generateProject(
   prompt: string
 ): AsyncGenerator<GenerationEvent> {
-  const response = await fetch(`${BACKEND_URL}/api/generate`, {
+  const response = await fetch("/api/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt }),
@@ -67,13 +64,13 @@ export async function* generateProject(
 }
 
 /**
- * Send a chat message to the AI and get file changes back.
+ * Send a chat message to the Next.js API route and get file changes back.
  */
 export async function chatWithAI(
   messages: Array<{ role: string; content: string }>,
   currentFiles: UnsavedFile[]
 ): Promise<{ message: string; files: UnsavedFile[] }> {
-  const response = await fetch(`${BACKEND_URL}/api/chat`, {
+  const response = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages, currentFiles }),
