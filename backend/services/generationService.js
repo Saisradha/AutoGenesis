@@ -8,17 +8,15 @@
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
-// Free models on OpenRouter (no cost, rate-limited)
+// Fallback models pool (mix of free-tier endpoints and extremely low-cost paid models)
 const FREE_MODELS = [
-  "qwen/qwen-2.5-coder-32b-instruct:free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "google/gemini-2.5-flash:free",
-  "google/gemini-2.0-flash-lite:preview",
-  "meta-llama/llama-3.1-8b-instruct:free",
   "openrouter/free",
+  "meta-llama/llama-3.3-70b-instruct:free",
+  "qwen/qwen-2.5-coder-32b-instruct",
+  "google/gemini-2.5-flash",
 ];
 
-const MODEL = process.env.AI_MODEL || "qwen/qwen-2.5-coder-32b-instruct:free";
+const MODEL = process.env.AI_MODEL || "openrouter/free";
 const MAX_PROMPT_LENGTH = 4000;
 
 /**
@@ -96,13 +94,15 @@ async function generateProject(rawPrompt, framework = "Next.js") {
 
   // Try models in order until one succeeds
   const modelsToTry = [MODEL, ...FREE_MODELS.filter((m) => m !== MODEL)];
-  let lastError = null;
+  const errorsReport = [];
 
   for (const model of modelsToTry) {
     let retries = 2;
+    let hitRateLimit = false;
+
     while (retries > 0) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+      const timeoutId = setTimeout(() => controller.abort(), 90000); // 90s connection timeout
 
       try {
         const response = await fetch(OPENROUTER_API_URL, {
@@ -131,6 +131,7 @@ async function generateProject(rawPrompt, framework = "Next.js") {
         if (response.status === 429) {
           console.warn(`Model ${model} rate-limited (HTTP 429). Retrying in 2.5 seconds...`);
           retries--;
+          hitRateLimit = true;
           await new Promise((resolve) => setTimeout(resolve, 2500));
           continue;
         }
@@ -138,7 +139,7 @@ async function generateProject(rawPrompt, framework = "Next.js") {
         if (!response.ok) {
           const errorBody = await response.text();
           console.error(`OpenRouter ${model} returned ${response.status}:`, errorBody);
-          lastError = new Error(`Model ${model} returned ${response.status}`);
+          errorsReport.push(`${model}: HTTP ${response.status} (${errorBody.slice(0, 100)})`);
           break;
         }
 
@@ -147,7 +148,7 @@ async function generateProject(rawPrompt, framework = "Next.js") {
           data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
 
         if (!textContent) {
-          lastError = new Error(`Model ${model} returned no content.`);
+          errorsReport.push(`${model}: No content returned`);
           break;
         }
 
@@ -161,13 +162,13 @@ async function generateProject(rawPrompt, framework = "Next.js") {
             .trim();
           parsed = JSON.parse(cleaned);
         } catch {
-          lastError = new Error("Model returned malformed JSON.");
+          errorsReport.push(`${model}: Malformed JSON returned`);
           break;
         }
 
         // Validate required fields
         if (!parsed || !Array.isArray(parsed.files) || parsed.files.length === 0) {
-          lastError = new Error("Model response was missing files array.");
+          errorsReport.push(`${model}: Missing files array`);
           break;
         }
 
@@ -181,7 +182,7 @@ async function generateProject(rawPrompt, framework = "Next.js") {
           }));
 
         if (files.length === 0) {
-          lastError = new Error("No valid files in model response.");
+          errorsReport.push(`${model}: No valid files found in payload`);
           break;
         }
 
@@ -194,14 +195,18 @@ async function generateProject(rawPrompt, framework = "Next.js") {
         };
       } catch (err) {
         clearTimeout(timeoutId);
-        lastError = err;
+        errorsReport.push(`${model}: ${err.message}`);
         console.error(`Error with model ${model}:`, err.message);
         break;
       }
     }
+
+    if (retries === 0 && hitRateLimit) {
+      errorsReport.push(`${model}: Rate-limited (HTTP 429) after multiple retries`);
+    }
   }
 
-  throw lastError || new Error("All AI models failed. Please try again.");
+  throw new Error(`All AI models failed. Detailed report:\n- ${errorsReport.join("\n- ")}`);
 }
 
 /**
@@ -219,13 +224,15 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
   }
 
   const modelsToTry = [MODEL, ...FREE_MODELS.filter((m) => m !== MODEL)];
-  let lastError = null;
+  const errorsReport = [];
 
   for (const model of modelsToTry) {
     let retries = 2;
+    let hitRateLimit = false;
+
     while (retries > 0) {
       const controller = new AbortController();
-      const connectionTimeout = setTimeout(() => controller.abort(), 15000); // 15s connect timeout
+      const connectionTimeout = setTimeout(() => controller.abort(), 90000); // 90s connect timeout
 
       try {
         onEvent({ type: "status", stage: "planning", message: `Connecting to AI model: ${model}...` });
@@ -256,6 +263,7 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
         if (response.status === 429) {
           console.warn(`Model ${model} rate-limited (HTTP 429). Retrying in 2.5 seconds...`);
           retries--;
+          hitRateLimit = true;
           await new Promise((resolve) => setTimeout(resolve, 2500));
           continue;
         }
@@ -263,11 +271,11 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
         if (!response.ok) {
           const errorBody = await response.text();
           console.error(`Model ${model} returned HTTP ${response.status}:`, errorBody);
-          lastError = new Error(`Model ${model} returned HTTP ${response.status}`);
+          errorsReport.push(`${model}: HTTP ${response.status}`);
           break;
         }
 
-        onEvent({ type: "status", stage: "coding", message: "AI is generating your project files..." });
+        onEvent({ type: "status", stage: "coding", message: `AI is generating your project files using ${model}...` });
 
         let fullText = "";
         const reader = response.body.getReader();
@@ -275,16 +283,16 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
         let buffer = "";
         let hasError = false;
 
-        // Stream token timeout: if we don't receive any code tokens within 15 seconds, cancel the stream
+        // Stream token timeout: if we don't receive any code tokens within 90 seconds, cancel the stream
         let receivedToken = false;
         const tokenTimeout = setTimeout(() => {
           if (!receivedToken && !hasError) {
-            console.warn(`Model ${model} stream hung (no tokens in 15s). Cancelling reader...`);
+            console.warn(`Model ${model} stream hung (no tokens in 90s). Cancelling reader...`);
             hasError = true;
-            lastError = new Error("Stream token timeout");
+            errorsReport.push(`${model}: Token generation timeout (90s)`);
             reader.cancel().catch(() => {});
           }
-        }, 15000);
+        }, 90000);
 
         try {
           while (true) {
@@ -310,7 +318,7 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
 
               if (parsed.error) {
                 console.error(`Stream error in model ${model}:`, parsed.error);
-                lastError = new Error(parsed.error.message || "Model stream error");
+                errorsReport.push(`${model}: SSE Error (${parsed.error.message || "Unknown"})`);
                 hasError = true;
                 break;
               }
@@ -346,12 +354,12 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
           result = JSON.parse(cleaned);
         } catch (err) {
           console.error("JSON Parse Error Details:", err.message);
-          lastError = new Error(`Failed to parse AI response: ${err.message}`);
+          errorsReport.push(`${model}: Malformed JSON in stream`);
           break;
         }
 
         if (!result || !Array.isArray(result.files) || result.files.length === 0) {
-          lastError = new Error("Model response was missing files array.");
+          errorsReport.push(`${model}: Missing files array in stream JSON`);
           break;
         }
 
@@ -364,7 +372,7 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
           }));
 
         if (files.length === 0) {
-          lastError = new Error("No valid files in model response.");
+          errorsReport.push(`${model}: No valid files in stream JSON`);
           break;
         }
 
@@ -377,14 +385,18 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
         };
       } catch (err) {
         clearTimeout(connectionTimeout);
+        errorsReport.push(`${model}: ${err.message}`);
         console.error(`Error with model ${model}:`, err.message);
-        lastError = err;
         break;
       }
     }
+
+    if (retries === 0 && hitRateLimit) {
+      errorsReport.push(`${model}: Rate-limited (HTTP 429) after multiple retries`);
+    }
   }
 
-  throw lastError || new Error("All AI models failed. Please try again.");
+  throw new Error(`All AI models failed. Detailed report:\n- ${errorsReport.join("\n- ")}`);
 }
 
 /**
