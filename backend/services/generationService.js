@@ -10,12 +10,12 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 // Free models on OpenRouter (no cost, rate-limited)
 const FREE_MODELS = [
-  "google/gemini-2.0-flash-exp:free",
-  "meta-llama/llama-4-maverick:free",
-  "mistralai/mistral-small-3.1-24b-instruct:free",
+  "openrouter/free",
+  "meta-llama/llama-3.3-70b-instruct:free",
+  "qwen/qwen-2.5-72b-instruct:free",
 ];
 
-const MODEL = process.env.AI_MODEL || FREE_MODELS[0];
+const MODEL = process.env.AI_MODEL || "openrouter/free";
 const MAX_PROMPT_LENGTH = 4000;
 
 /**

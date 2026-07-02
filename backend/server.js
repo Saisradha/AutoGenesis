@@ -170,7 +170,7 @@ app.get("/health", (_req, res) => {
   res.json({
     status: "ok",
     maxPromptLength: MAX_PROMPT_LENGTH,
-    model: process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free",
+    model: process.env.AI_MODEL || "openrouter/free",
   });
 });
 
@@ -180,6 +180,6 @@ server.listen(PORT, () => {
   console.log(`AutoGenesis backend listening on port ${PORT}`);
   console.log(`Allowed CORS origins: ${ALLOWED_ORIGINS.join(", ")}`);
   console.log(
-    `AI Model: ${process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free"}`
+    `AI Model: ${process.env.AI_MODEL || "openrouter/free"}`
   );
 });
