@@ -198,107 +198,137 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
     );
   }
 
-  onEvent({ type: "status", stage: "planning", message: "Analyzing your prompt and planning architecture..." });
+  const modelsToTry = [MODEL, ...FREE_MODELS.filter((m) => m !== MODEL)];
+  let lastError = null;
 
-  const model = MODEL;
+  for (const model of modelsToTry) {
+    try {
+      onEvent({ type: "status", stage: "planning", message: `Connecting to AI model: ${model}...` });
 
-  onEvent({ type: "status", stage: "planning", message: `Using model: ${model}` });
+      const response = await fetch(OPENROUTER_API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+          "X-Title": "AutoGenesis AI Builder",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: getSystemPrompt(framework) },
+            { role: "user", content: prompt },
+          ],
+          max_tokens: 16000,
+          temperature: 0.3,
+          stream: true,
+        }),
+      });
 
-  const response = await fetch(OPENROUTER_API_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-      "X-Title": "AutoGenesis AI Builder",
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: getSystemPrompt(framework) },
-        { role: "user", content: prompt },
-      ],
-      max_tokens: 16000,
-      temperature: 0.3,
-      stream: true,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`AI model returned ${response.status}: ${errorBody}`);
-  }
-
-  onEvent({ type: "status", stage: "coding", message: "AI is generating your project files..." });
-
-  let fullText = "";
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() || "";
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("data: ")) continue;
-      const data = trimmed.slice(6).trim();
-      if (data === "[DONE]") continue;
-
-      try {
-        const parsed = JSON.parse(data);
-        const delta = parsed.choices?.[0]?.delta?.content;
-        if (delta) {
-          fullText += delta;
-          onEvent({ type: "token", content: delta });
-        }
-      } catch {
-        // Skip malformed lines
+      if (!response.ok) {
+        const errorBody = await response.text();
+        console.error(`Model ${model} returned HTTP ${response.status}:`, errorBody);
+        lastError = new Error(`Model ${model} returned HTTP ${response.status}`);
+        continue;
       }
+
+      onEvent({ type: "status", stage: "coding", message: "AI is generating your project files..." });
+
+      let fullText = "";
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let hasError = false;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("data: ")) continue;
+          const data = trimmed.slice(6).trim();
+          if (data === "[DONE]") continue;
+
+          let parsed;
+          try {
+            parsed = JSON.parse(data);
+          } catch {
+            continue; // Skip malformed SSE lines
+          }
+
+          if (parsed.error) {
+            console.error(`Stream error in model ${model}:`, parsed.error);
+            lastError = new Error(parsed.error.message || "Model stream error");
+            hasError = true;
+            break;
+          }
+
+          const delta = parsed.choices?.[0]?.delta?.content;
+          if (delta) {
+            fullText += delta;
+            onEvent({ type: "token", content: delta });
+          }
+        }
+        if (hasError) break;
+      }
+
+      if (hasError || fullText.length === 0) {
+        continue; // Try next model in loop
+      }
+
+      onEvent({ type: "status", stage: "coding", message: "Parsing generated files..." });
+
+      let result;
+      const cleaned = fullText
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```\s*$/i, "")
+        .trim();
+      try {
+        result = JSON.parse(cleaned);
+      } catch (err) {
+        console.error("JSON Parse Error Details:", err.message);
+        lastError = new Error(`Failed to parse AI response: ${err.message}`);
+        continue;
+      }
+
+      if (!Array.isArray(result.files) || result.files.length === 0) {
+        lastError = new Error("Model response was missing files array.");
+        continue;
+      }
+
+      const files = result.files
+        .filter((f) => f && typeof f.path === "string" && typeof f.content === "string")
+        .map((f) => ({
+          path: f.path.replace(/^\/+/, ""),
+          content: f.content,
+          language: f.language || "typescript",
+        }));
+
+      if (files.length === 0) {
+        lastError = new Error("No valid files in model response.");
+        continue;
+      }
+
+      return {
+        projectName: result.projectName || "generated-project",
+        description: result.description || rawPrompt,
+        steps: Array.isArray(result.steps) ? result.steps.slice(0, 7) : [],
+        files,
+        model,
+      };
+    } catch (err) {
+      console.error(`Error with model ${model}:`, err.message);
+      lastError = err;
+      continue;
     }
   }
 
-  onEvent({ type: "status", stage: "coding", message: "Parsing generated files..." });
-
-  let result;
-  const cleaned = fullText
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/i, "")
-    .trim();
-  try {
-    result = JSON.parse(cleaned);
-  } catch (err) {
-    console.error("JSON Parse Error Details:", err.message);
-    console.error("Cleaned Text Snippet:", cleaned.slice(0, 200) + " ... " + cleaned.slice(-200));
-    throw new Error(`Failed to parse AI response: ${err.message}. Raw text length: ${fullText.length}`);
-  }
-
-  if (!Array.isArray(result.files) || result.files.length === 0) {
-    throw new Error("AI generated no files. Please try with a more specific prompt.");
-  }
-
-  const files = result.files
-    .filter((f) => f && typeof f.path === "string" && typeof f.content === "string")
-    .map((f) => ({
-      path: f.path.replace(/^\/+/, ""),
-      content: f.content,
-      language: f.language || getLanguageFromPath(f.path),
-    }));
-
-  onEvent({ type: "status", stage: "done", message: `Generated ${files.length} files successfully!` });
-
-  return {
-    projectName: result.projectName || "generated-project",
-    description: result.description || rawPrompt,
-    steps: Array.isArray(result.steps) ? result.steps.slice(0, 7) : [],
-    files,
-    model,
-  };
+  throw lastError || new Error("All AI models failed. Please try again.");
 }
 
 /**
