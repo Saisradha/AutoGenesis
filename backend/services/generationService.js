@@ -100,6 +100,9 @@ async function generateProject(rawPrompt, framework = "Next.js") {
   for (const model of modelsToTry) {
     let retries = 2;
     while (retries > 0) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+
       try {
         const response = await fetch(OPENROUTER_API_URL, {
           method: "POST",
@@ -119,7 +122,10 @@ async function generateProject(rawPrompt, framework = "Next.js") {
             temperature: 0.3,
             response_format: { type: "json_object" },
           }),
+          signal: controller.signal,
         });
+
+        clearTimeout(timeoutId);
 
         if (response.status === 429) {
           console.warn(`Model ${model} rate-limited (HTTP 429). Retrying in 2.5 seconds...`);
@@ -186,6 +192,7 @@ async function generateProject(rawPrompt, framework = "Next.js") {
           model,
         };
       } catch (err) {
+        clearTimeout(timeoutId);
         lastError = err;
         console.error(`Error with model ${model}:`, err.message);
         break;
@@ -216,6 +223,9 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
   for (const model of modelsToTry) {
     let retries = 2;
     while (retries > 0) {
+      const controller = new AbortController();
+      const connectionTimeout = setTimeout(() => controller.abort(), 15000); // 15s connect timeout
+
       try {
         onEvent({ type: "status", stage: "planning", message: `Connecting to AI model: ${model}...` });
 
@@ -237,7 +247,10 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
             temperature: 0.3,
             stream: true,
           }),
+          signal: controller.signal,
         });
+
+        clearTimeout(connectionTimeout);
 
         if (response.status === 429) {
           console.warn(`Model ${model} rate-limited (HTTP 429). Retrying in 2.5 seconds...`);
@@ -261,41 +274,60 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
         let buffer = "";
         let hasError = false;
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith("data: ")) continue;
-            const data = trimmed.slice(6).trim();
-            if (data === "[DONE]") continue;
-
-            let parsed;
-            try {
-              parsed = JSON.parse(data);
-            } catch {
-              continue; // Skip malformed SSE lines
-            }
-
-            if (parsed.error) {
-              console.error(`Stream error in model ${model}:`, parsed.error);
-              lastError = new Error(parsed.error.message || "Model stream error");
-              hasError = true;
-              break;
-            }
-
-            const delta = parsed.choices?.[0]?.delta?.content;
-            if (delta) {
-              fullText += delta;
-              onEvent({ type: "token", content: delta });
-            }
+        // Stream token timeout: if we don't receive any code tokens within 15 seconds, cancel the stream
+        let receivedToken = false;
+        const tokenTimeout = setTimeout(() => {
+          if (!receivedToken && !hasError) {
+            console.warn(`Model ${model} stream hung (no tokens in 15s). Cancelling reader...`);
+            hasError = true;
+            lastError = new Error("Stream token timeout");
+            reader.cancel().catch(() => {});
           }
-          if (hasError) break;
+        }, 15000);
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith("data: ")) continue;
+              const data = trimmed.slice(6).trim();
+              if (data === "[DONE]") continue;
+
+              let parsed;
+              try {
+                parsed = JSON.parse(data);
+              } catch {
+                continue; // Skip malformed SSE lines
+              }
+
+              if (parsed.error) {
+                console.error(`Stream error in model ${model}:`, parsed.error);
+                lastError = new Error(parsed.error.message || "Model stream error");
+                hasError = true;
+                break;
+              }
+
+              const delta = parsed.choices?.[0]?.delta?.content;
+              if (delta) {
+                if (!receivedToken) {
+                  receivedToken = true;
+                  clearTimeout(tokenTimeout);
+                }
+                fullText += delta;
+                onEvent({ type: "token", content: delta });
+              }
+            }
+            if (hasError) break;
+          }
+        } finally {
+          clearTimeout(tokenTimeout);
         }
 
         if (hasError || fullText.length === 0) {
@@ -343,6 +375,7 @@ async function generateProjectStream(rawPrompt, framework = "Next.js", onEvent) 
           model,
         };
       } catch (err) {
+        clearTimeout(connectionTimeout);
         console.error(`Error with model ${model}:`, err.message);
         lastError = err;
         break;
