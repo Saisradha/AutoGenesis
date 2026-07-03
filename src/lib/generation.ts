@@ -68,7 +68,7 @@ export async function* generateProject(
  * Send a chat message to the Next.js API route and get file changes back.
  */
 export async function chatWithAI(
-  messages: Array<{ role: string; content: string }>,
+  messages: Array<{ role: string; content: unknown }>,
   currentFiles: UnsavedFile[]
 ): Promise<{ message: string; files: UnsavedFile[] }> {
   const response = await fetch("http://127.0.0.1:5000/api/chat", {

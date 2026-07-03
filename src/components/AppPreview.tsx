@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Monitor, Smartphone, Globe, Activity, Users, DollarSign, 
@@ -13,16 +13,17 @@ export default function AppPreview() {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [isRendering, setIsRendering] = useState(true);
 
-  // Re-trigger animation when switching devices
+  // Clear rendering flag after 2s whenever device changes
   useEffect(() => {
-    setIsRendering(true);
     const timer = setTimeout(() => setIsRendering(false), 2000);
     return () => clearTimeout(timer);
   }, [device]);
 
-  // Mock data for charts
-  const lineChartData = Array.from({ length: 12 }, () => Math.random() * 60 + 40);
-  const barChartData = Array.from({ length: 6 }, () => Math.random() * 80 + 20);
+  // Mock data for charts — stable across renders
+  const lineChartData = useMemo(
+    () => Array.from({ length: 12 }, (_, i) => 40 + ((i * 17 + 7) % 60)),
+    []
+  );
 
   return (
     <section className="py-32 relative overflow-hidden bg-[#05020D]" id="preview">
@@ -64,7 +65,7 @@ export default function AppPreview() {
         <div className="flex justify-center mb-8 relative z-20">
           <div className="flex p-1 bg-white/[0.02] border border-white/5 rounded-xl backdrop-blur-md">
             <button
-              onClick={() => setDevice("desktop")}
+              onClick={() => { setIsRendering(true); setDevice("desktop"); }}
               className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-medium transition-all ${
                 device === "desktop" 
                   ? "bg-white/10 text-white shadow-lg" 
@@ -74,7 +75,7 @@ export default function AppPreview() {
               <Monitor className="w-4 h-4" /> Desktop
             </button>
             <button
-              onClick={() => setDevice("mobile")}
+              onClick={() => { setIsRendering(true); setDevice("mobile"); }}
               className={`flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-medium transition-all ${
                 device === "mobile" 
                   ? "bg-white/10 text-white shadow-lg" 

@@ -122,7 +122,7 @@ function DashboardPreview() {
                     background: `linear-gradient(to top, rgba(0,200,150,0.5), rgba(124,77,255,0.4))`,
                   }}
                   initial={{ height: "20%" }}
-                  animate={{ height: `${Math.random() * 80 + 20}%` }}
+                  animate={{ height: `${((i * 17) % 80) + 20}%` }}
                   transition={{
                     duration: 1.2,
                     delay: i * 0.025,

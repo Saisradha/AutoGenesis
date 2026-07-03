@@ -9,6 +9,7 @@ async function run() {
   try {
     const result = await generateProjectStream(
       "Build a simple calculator website",
+      "React",
       (event) => {
         console.log(`[Event] type=${event.type} stage=${event.stage || ""} message=${event.message || ""}`);
         if (event.type === "token") {

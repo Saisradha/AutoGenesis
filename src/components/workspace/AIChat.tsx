@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { Send, Loader2, Bot, User, Sparkles, Paperclip, X, FileText } from "lucide-react";
 import type { ChatMessage } from "@/types/chat";
 
-interface Attachment {
+export interface Attachment {
   name: string;
   type: "image" | "file";
   content: string; // Base64 data URL for images, raw text for code/files

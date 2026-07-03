@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 
 interface Particle {
@@ -29,31 +28,25 @@ const AURORA_COLORS = [
   "rgba(0,255,148,0.6)",
 ];
 
+// Generate deterministic layout data instead of Math.random to guarantee purity
+const INITIAL_PARTICLES: Particle[] = Array.from({ length: 55 }, (_, i) => ({
+  id: i,
+  x: (i * 17) % 100,
+  y: (i * 23) % 100,
+  size: 0.8 + ((i * 7) % 25) / 10,
+  duration: 8 + ((i * 11) % 12),
+  delay: (i * 13) % 8,
+  color: AURORA_COLORS[i % AURORA_COLORS.length],
+  opacity: 0.2 + ((i * 3) % 6) * 0.1,
+}));
+
+const INITIAL_NODES: NeuralNode[] = Array.from({ length: 14 }, (_, i) => ({
+  id: i,
+  x: 5 + ((i * 13) % 90),
+  y: 10 + ((i * 17) % 80),
+}));
+
 export default function HeroParticles() {
-  const [particles, setParticles] = useState<Particle[]>([]);
-  const [nodes, setNodes] = useState<NeuralNode[]>([]);
-
-  useEffect(() => {
-    const ps: Particle[] = Array.from({ length: 55 }, (_, i) => ({
-      id: i,
-      x: Math.random() * 100,
-      y: Math.random() * 100,
-      size: Math.random() * 2.5 + 0.8,
-      duration: Math.random() * 12 + 8,
-      delay: Math.random() * 8,
-      color: AURORA_COLORS[i % AURORA_COLORS.length],
-      opacity: Math.random() * 0.6 + 0.2,
-    }));
-    setParticles(ps);
-
-    const ns: NeuralNode[] = Array.from({ length: 14 }, (_, i) => ({
-      id: i,
-      x: Math.random() * 90 + 5,
-      y: Math.random() * 80 + 10,
-    }));
-    setNodes(ns);
-  }, []);
-
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none">
 
@@ -66,8 +59,8 @@ export default function HeroParticles() {
             <stop offset="100%" stopColor="#7C4DFF" stopOpacity="0" />
           </linearGradient>
         </defs>
-        {nodes.map((a, ai) =>
-          nodes.slice(ai + 1, ai + 4).map((b) => (
+        {INITIAL_NODES.map((a, ai) =>
+          INITIAL_NODES.slice(ai + 1, ai + 4).map((b) => (
             <line
               key={`${a.id}-${b.id}`}
               x1={`${a.x}%`}
@@ -82,7 +75,7 @@ export default function HeroParticles() {
       </svg>
 
       {/* ── Neural nodes ── */}
-      {nodes.map((node) => (
+      {INITIAL_NODES.map((node) => (
         <motion.div
           key={node.id}
           className="absolute rounded-full"
@@ -96,16 +89,16 @@ export default function HeroParticles() {
           }}
           animate={{ opacity: [0.3, 0.9, 0.3], scale: [0.8, 1.3, 0.8] }}
           transition={{
-            duration: Math.random() * 3 + 2,
+            duration: 2 + ((node.id * 7) % 3),
             repeat: Infinity,
             ease: "easeInOut",
-            delay: Math.random() * 4,
+            delay: (node.id * 3) % 4,
           }}
         />
       ))}
 
       {/* ── Floating aurora particles ── */}
-      {particles.map((p) => (
+      {INITIAL_PARTICLES.map((p) => (
         <motion.div
           key={p.id}
           className="absolute rounded-full"

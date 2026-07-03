@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
+
 import { createClient } from "@/utils/supabase/client";
-import { listFiles, batchUpsertFiles, upsertFile, deleteFile, renameFile } from "@/lib/files";
+import { listFiles, batchUpsertFiles, upsertFile, deleteFile } from "@/lib/files";
 import { listChats, addChat } from "@/lib/chats";
 import { generateProject, chatWithAI } from "@/lib/generation";
 import { updateProjectStatus, setDeployedUrl } from "@/lib/projects";
 import type { Project } from "@/types/project";
-import type { ProjectFile } from "@/types/file";
+import type { ProjectFile, UnsavedFile } from "@/types/file";
 import type { ChatMessage } from "@/types/chat";
 
 import TopBar from "./workspace/TopBar";
@@ -16,14 +16,14 @@ import FileExplorer from "./workspace/FileExplorer";
 import CodeEditor from "./workspace/CodeEditor";
 import Preview from "./workspace/Preview";
 import TerminalPanel from "./workspace/TerminalPanel";
-import AIChat from "./workspace/AIChat";
+import AIChat, { Attachment } from "./workspace/AIChat";
 import DeployModal from "./workspace/DeployModal";
 
 // Icons for Activity Bar
 import {
-  Files, Search, GitBranch, Play, Grid, MessageSquareCode,
-  Settings, User, ChevronDown, ChevronRight, Terminal as TermIcon,
-  Bot, AlertTriangle, Loader2
+  Files, Search, GitBranch, Play, Grid,
+  Settings, ChevronRight,
+  Bot, Loader2
 } from "lucide-react";
 
 import JSZip from "jszip";
@@ -36,12 +36,12 @@ interface TerminalLog {
 }
 
 export default function LiveWorkspace({ project: initialProject }: { project: Project }) {
-  const router = useRouter();
   const supabase = createClient();
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
-    setMounted(true);
+    const timer = setTimeout(() => setMounted(true), 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const [project, setProject] = useState<Project>(initialProject);
@@ -81,20 +81,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     startHeight: number;
   }>({ type: null, startX: 0, startY: 0, startWidth: 0, startHeight: 0 });
 
-  const startResize = (e: React.MouseEvent, type: "explorer" | "terminal" | "rightPanel" | "preview") => {
-    e.preventDefault();
-    resizeRef.current = {
-      type,
-      startX: e.clientX,
-      startY: e.clientY,
-      startWidth: type === "explorer" ? explorerWidth : rightPanelWidth,
-      startHeight: type === "terminal" ? terminalHeight : previewHeight,
-    };
-    document.addEventListener("mousemove", resize);
-    document.addEventListener("mouseup", stopResize);
-  };
-
-  const resize = useCallback((e: MouseEvent) => {
+  function resize(e: MouseEvent) {
     const data = resizeRef.current;
     if (!data.type) return;
 
@@ -111,13 +98,26 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       const delta = e.clientY - data.startY; // dragging down increases preview height
       setPreviewHeight(Math.max(150, Math.min(650, data.startHeight + delta)));
     }
-  }, []);
+  }
 
-  const stopResize = useCallback(() => {
+  function stopResize() {
     resizeRef.current.type = null;
     document.removeEventListener("mousemove", resize);
     document.removeEventListener("mouseup", stopResize);
-  }, []);
+  }
+
+  const startResize = (e: React.MouseEvent, type: "explorer" | "terminal" | "rightPanel" | "preview") => {
+    e.preventDefault();
+    resizeRef.current = {
+      type,
+      startX: e.clientX,
+      startY: e.clientY,
+      startWidth: type === "explorer" ? explorerWidth : rightPanelWidth,
+      startHeight: type === "terminal" ? terminalHeight : previewHeight,
+    };
+    document.addEventListener("mousemove", resize);
+    document.addEventListener("mouseup", stopResize);
+  };
 
   // Load project files & chats
   useEffect(() => {
@@ -157,8 +157,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
   // Set default initial logs
   useEffect(() => {
-    addLog("AutoGenesis workspace compiler initialized.", "info");
-    addLog("Local development server successfully configured.", "success");
+    const timer = setTimeout(() => {
+      addLog("AutoGenesis workspace compiler initialized.", "info");
+      addLog("Local development server successfully configured.", "success");
+    }, 0);
+    return () => clearTimeout(timer);
   }, [addLog]);
 
   // Project generation trigger
@@ -175,7 +178,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       await updateProjectStatus(supabase, project.id, "generating");
       setProject((prev) => ({ ...prev, status: "generating" }));
 
-      let generatedFiles: any[] = [];
+      let generatedFiles: UnsavedFile[] = [];
       let steps: string[] = [];
 
       for await (const event of generateProject(trimmed, project.framework)) {
@@ -211,9 +214,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         setProject((prev) => ({ ...prev, status: "completed" }));
         addLog("Workspace updated successfully. App live in preview window.", "success");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      addLog(`Error: ${err.message || "Generation failed"}`, "error");
+      addLog(`Error: ${err instanceof Error ? err.message : "Generation failed"}`, "error");
       await updateProjectStatus(supabase, project.id, "failed");
       setProject((prev) => ({ ...prev, status: "failed" }));
     } finally {
@@ -222,7 +225,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   // Handle follow-up AI edit requests
-  async function handleSendChatMessage(content: string, attachments: any[]) {
+  async function handleSendChatMessage(content: string, attachments: Attachment[]) {
     if ((!content.trim() && attachments.length === 0) || isChatSending) return;
     setIsChatSending(true);
 
@@ -247,7 +250,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       addLog("Analyzing workspace diffs...", "reasoning");
 
       // 2. Format last message for OpenRouter. Support multi-modal array if images are attached
-      let userPayloadContent: any = promptContent;
+      let userPayloadContent: string | { type: string; text?: string; image_url?: { url: string } }[] = promptContent;
       if (images.length > 0) {
         userPayloadContent = [
           { type: "text", text: promptContent },
@@ -258,9 +261,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         ];
       }
 
-      const contextMessages = chats
-        .map((c) => ({ role: c.role, content: c.content }))
-        .concat({ role: "user", content: userPayloadContent });
+      const contextMessages: { role: string; content: unknown }[] = [
+        ...chats.map((c) => ({ role: c.role, content: c.content })),
+        { role: "user", content: userPayloadContent },
+      ];
 
       const currentFiles = files.map((f) => ({ path: f.path, content: f.content }));
       const response = await chatWithAI(contextMessages, currentFiles);
@@ -290,9 +294,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         }
         addLog("Workspace patches merged successfully.", "success");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      addLog(`Chat execution failed: ${err.message}`, "error");
+      addLog(`Chat execution failed: ${err instanceof Error ? err.message : String(err)}`, "error");
     } finally {
       setIsChatSending(false);
     }
@@ -325,8 +329,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       setFiles((prev) => [...prev, newFile]);
       handleFileSelect(newFile.path);
       addLog(`Created file: ${normalized}`, "success");
-    } catch (err: any) {
-      addLog(`Failed to create file: ${err.message}`, "error");
+    } catch (err: unknown) {
+      addLog(`Failed to create file: ${err instanceof Error ? err.message : String(err)}`, "error");
     }
   }
 
@@ -339,8 +343,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       setFiles((prev) => prev.filter((f) => f.id !== fileId));
       handleTabClose(targetFile.path);
       addLog(`Deleted file: ${targetFile.path}`, "info");
-    } catch (err: any) {
-      addLog(`Failed to delete: ${err.message}`, "error");
+    } catch (err: unknown) {
+      addLog(`Failed to delete: ${err instanceof Error ? err.message : String(err)}`, "error");
     }
   }
 
@@ -351,8 +355,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
     try {
       await upsertFile(supabase, project.id, path, newContent);
-    } catch (err: any) {
-      console.error("Workspace save failed:", err.message);
+    } catch (err: unknown) {
+      console.error("Workspace save failed:", err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -369,8 +373,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       const content = await zip.generateAsync({ type: "blob" });
       saveAs(content, `${project.name.toLowerCase().replace(/\s+/g, "-")}.zip`);
       addLog("Project ZIP generated successfully.", "success");
-    } catch (err: any) {
-      addLog(`ZIP packaging failed: ${err.message}`, "error");
+    } catch (err: unknown) {
+      addLog(`ZIP packaging failed: ${err instanceof Error ? err.message : String(err)}`, "error");
     }
   }
 

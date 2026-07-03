@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Brain, Database, Globe, Code2, Paintbrush, FileText, Rocket, Cpu, Layers,
+  Brain, Database, Code2, Paintbrush, Rocket, Cpu, Layers,
   ChevronDown, Activity, Zap, Server, GitBranch, Shield, BarChart3, Clock
 } from "lucide-react";
 
@@ -193,9 +193,9 @@ function AgentCard({ agent, index }: { agent: typeof agents[0]; index: number })
                 className="flex-1 rounded-sm"
                 style={{ background: `${agent.color}40` }}
                 initial={{ height: "20%" }}
-                animate={{ height: `${Math.random() * 80 + 20}%` }}
+                animate={{ height: `${((i * 13) % 80) + 20}%` }}
                 transition={{
-                  duration: 0.8 + Math.random() * 0.4,
+                  duration: 0.8 + ((i * 7) % 5) * 0.08,
                   repeat: Infinity,
                   repeatType: "reverse",
                   delay: i * 0.05,

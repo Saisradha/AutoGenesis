@@ -55,7 +55,7 @@ export default function PricingPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto items-center">
-          {plans.map((plan, i) => (
+          {plans.map((plan) => (
             <div key={plan.name} className={`relative p-8 rounded-3xl ${plan.recommended ? 'glass-premium border-brand-purple/50 shadow-[0_0_40px_rgba(139,92,246,0.15)] scale-105 z-10' : 'bg-white/[0.02] border border-white/10'}`}>
               {plan.recommended && (
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-gradient-to-r from-brand-accent to-brand-purple text-white px-4 py-1 rounded-full text-xs font-bold tracking-widest uppercase">

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Terminal as TerminalIcon, Activity, Clock, ShieldCheck, Cpu } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Terminal as TerminalIcon, Activity } from "lucide-react";
 
 interface TerminalLog {
   time: string;

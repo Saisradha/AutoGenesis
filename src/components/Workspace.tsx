@@ -3,22 +3,27 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
-  Folder, FileCode, Terminal, MessageSquare, Layout, PlayCircle, Loader2, 
-  CheckCircle2, ChevronRight, Activity, Search, Settings, Cpu, Globe, 
-  Box, History, Sparkles, X, Menu, Maximize2, Share2, Rocket, Code2, 
-  Database, Eye, ListFilter, Braces, TerminalSquare, AlertCircle, ChevronDown, Brain, ShieldCheck
+  Folder, FileCode, Loader2, CheckCircle2, ChevronRight, Activity, Search, 
+  Cpu, Globe, History, Sparkles, X, Maximize2, Share2, Rocket, Code2, 
+  Eye, Braces, TerminalSquare, ChevronDown, Brain, ShieldCheck
 } from "lucide-react";
 
 type SimState = "IDLE" | "PLANNING" | "CODING" | "TESTING" | "DEPLOYING" | "SUCCESS";
 
+interface LogItem {
+  time: string;
+  msg: string;
+  type: string;
+}
+
 export default function Workspace() {
-  const [activeTab, setActiveTab] = useState("App.tsx");
+  const activeTab = "App.tsx";
   const [simState, setSimState] = useState<SimState>("IDLE");
   const [prompt, setPrompt] = useState("");
   
   // Terminal logs state
-  const [terminalLogs, setTerminalLogs] = useState<any[]>([]);
-  const [deployLogs, setDeployLogs] = useState<any[]>([]);
+  const [terminalLogs, setTerminalLogs] = useState<LogItem[]>([]);
+  const [deployLogs, setDeployLogs] = useState<LogItem[]>([]);
   const terminalContainerRef = useRef<HTMLDivElement>(null);
   const deployContainerRef = useRef<HTMLDivElement>(null);
 
@@ -37,15 +42,19 @@ export default function Workspace() {
   // Simulation State Machine
   useEffect(() => {
     if (simState === "IDLE") {
-      setTerminalLogs([{ time: new Date().toLocaleTimeString().split(' ')[0], msg: "AutoGenesis engine ready. Waiting for prompt...", type: "info" }]);
-      setDeployLogs([{ time: new Date().toLocaleTimeString().split(' ')[0], msg: "Edge network online. 0 active deployments.", type: "info" }]);
-      return;
+      const timer = setTimeout(() => {
+        setTerminalLogs([{ time: new Date().toLocaleTimeString().split(' ')[0], msg: "AutoGenesis engine ready. Waiting for prompt...", type: "info" }]);
+        setDeployLogs([{ time: new Date().toLocaleTimeString().split(' ')[0], msg: "Edge network online. 0 active deployments.", type: "info" }]);
+      }, 0);
+      return () => clearTimeout(timer);
     }
 
-    let timeouts: NodeJS.Timeout[] = [];
+    const timeouts: NodeJS.Timeout[] = [];
 
     if (simState === "PLANNING") {
-      setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: `Received prompt: "${prompt || 'Build an interactive dashboard'}"`, type: "info" }]);
+      timeouts.push(setTimeout(() => {
+        setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: `Received prompt: "${prompt || 'Build an interactive dashboard'}"`, type: "info" }]);
+      }, 0));
       
       timeouts.push(setTimeout(() => {
         setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "Planner Agent: Decomposing intent into architecture tree...", type: "reasoning" }]);
@@ -59,12 +68,16 @@ export default function Workspace() {
     }
 
     if (simState === "CODING") {
-      setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "Code Agent: Initializing live synthesis for App.tsx...", type: "info" }]);
+      timeouts.push(setTimeout(() => {
+        setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "Code Agent: Initializing live synthesis for App.tsx...", type: "info" }]);
+      }, 0));
       timeouts.push(setTimeout(() => setSimState("TESTING"), 3500)); // Coding takes 3.5s (streaming UI will run)
     }
 
     if (simState === "TESTING") {
-      setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "QA Agent: Spawning isolated test environment...", type: "reasoning" }]);
+      timeouts.push(setTimeout(() => {
+        setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "QA Agent: Spawning isolated test environment...", type: "reasoning" }]);
+      }, 0));
       
       timeouts.push(setTimeout(() => {
         setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "QA Agent: Executing 42 unit tests & 3 E2E flows...", type: "info" }]);
@@ -78,9 +91,13 @@ export default function Workspace() {
     }
 
     if (simState === "DEPLOYING") {
-      setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "Deploy Agent: Handing over verified artifact to edge network...", type: "info" }]);
+      timeouts.push(setTimeout(() => {
+        setTerminalLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "Deploy Agent: Handing over verified artifact to edge network...", type: "info" }]);
+      }, 0));
       
-      setDeployLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "Initiating zero-downtime deployment...", type: "info" }]);
+      timeouts.push(setTimeout(() => {
+        setDeployLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "Initiating zero-downtime deployment...", type: "info" }]);
+      }, 0));
       
       timeouts.push(setTimeout(() => {
         setDeployLogs(prev => [...prev, { time: new Date().toLocaleTimeString().split(' ')[0], msg: "Building production bundle (gzip: 42kb)...", type: "reasoning" }]);
@@ -103,7 +120,7 @@ export default function Workspace() {
     }
 
     return () => timeouts.forEach(clearTimeout);
-  }, [simState]);
+  }, [simState, prompt]);
 
   const handleDeploy = () => {
     if (simState === "IDLE") {
@@ -300,13 +317,13 @@ export default function Workspace() {
                   {Array.from({ length: 24 }).map((_, i) => <div key={i}>{i + 1}</div>)}
                 </div>
                 <div className="ml-10 space-y-0.5 leading-6 text-slate-300 min-w-[500px]">
-                  <div><span style={{ color: "#00C896" }}>import</span> {'{ useState, useEffect }'} <span style={{ color: "#00C896" }}>from</span> <span className="text-emerald-400">"react"</span>;</div>
-                  <div><span style={{ color: "#00C896" }}>import</span> {'{ motion }'} <span style={{ color: "#00C896" }}>from</span> <span className="text-emerald-400">"framer-motion"</span>;</div>
+                  <div><span style={{ color: "#00C896" }}>import</span> {'{ useState, useEffect }'} <span style={{ color: "#00C896" }}>from</span> <span className="text-emerald-400">&quot;react&quot;</span>;</div>
+                  <div><span style={{ color: "#00C896" }}>import</span> {'{ motion }'} <span style={{ color: "#00C896" }}>from</span> <span className="text-emerald-400">&quot;framer-motion&quot;</span>;</div>
                   <div className="h-6" />
                   <div><span style={{ color: "#00C896" }}>export default function</span> <span className="text-yellow-200">App</span>() {'{'}</div>
                   <div className="pl-6"><span className="text-blue-400">const</span> [isLoaded, setIsLoaded] = <span className="text-yellow-200">useState</span>(<span className="text-orange-400">false</span>);</div>
                   <div className="h-6" />
-                  <div className="pl-6 text-white/25 italic">// AI Generated Logic Layer</div>
+                  <div className="pl-6 text-white/25 italic">{"// AI Generated Logic Layer"}</div>
                   <div className="pl-6" style={{ color: "#00C896" }}>useEffect(() =&gt; {'{'}</div>
                   <div className="pl-12 text-yellow-200">setTimeout(() =&gt; setIsLoaded(<span className="text-orange-400">true</span>), <span className="text-emerald-400">1000</span>);</div>
                   <div className="pl-6">{'}'}, []);</div>
@@ -347,7 +364,7 @@ export default function Workspace() {
                         </div>
                       </motion.div>
                     ) : (
-                      <div className="pl-12 text-slate-400">&lt;<span className="text-red-400">div</span> <span className="text-blue-400">className</span>=<span className="text-emerald-400">"container"</span>&gt;...&lt;/<span className="text-red-400">div</span>&gt;</div>
+                      <div className="pl-12 text-slate-400">&lt;<span className="text-red-400">div</span> <span className="text-blue-400">className</span>=<span className="text-emerald-400">&quot;container&quot;</span>&gt;...&lt;/<span className="text-red-400">div</span>&gt;</div>
                     )}
                   </AnimatePresence>
                   <div className="pl-6" style={{ color: "#00C896" }}>);</div>
@@ -511,7 +528,7 @@ export default function Workspace() {
   );
 }
 
-function GitBranch(props: any) {
+function GitBranch(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <line x1="6" x2="6" y1="3" y2="15" />

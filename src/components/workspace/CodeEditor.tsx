@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useCallback, useState } from "react";
+import { useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { X, Loader2 } from "lucide-react";
 
@@ -76,11 +76,17 @@ export default function CodeEditor({
 
   const activeFile = openFiles.find((f) => f.path === activeFilePath);
 
-  const handleEditorDidMount = useCallback((editor: any, monaco: any) => {
+  const handleEditorDidMount = useCallback((editor: unknown, monaco: unknown) => {
     editorRef.current = editor;
+    const m = monaco as {
+      editor: {
+        defineTheme: (name: string, themeData: unknown) => void;
+        setTheme: (name: string) => void;
+      };
+    };
 
     // Custom deep green space theme for AutoGenesis
-    monaco.editor.defineTheme("autogenesis-dark", {
+    m.editor.defineTheme("autogenesis-dark", {
       base: "vs-dark",
       inherit: true,
       rules: [
@@ -101,7 +107,7 @@ export default function CodeEditor({
       },
     });
 
-    monaco.editor.setTheme("autogenesis-dark");
+    m.editor.setTheme("autogenesis-dark");
   }, []);
 
   const handleEditorChange = useCallback(

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
-  Monitor, Tablet, Smartphone, RotateCcw, ExternalLink, Loader2,
+  Monitor, Tablet, Smartphone, RotateCcw, Loader2,
 } from "lucide-react";
 import type { ProjectFile } from "@/types/file";
 

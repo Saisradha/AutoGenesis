@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, Sparkles, Loader2, Rocket, Download,
-  RotateCcw, Share2, MoreHorizontal, Maximize2, Minimize2,
+  ArrowLeft, Sparkles, Loader2, Download,
+  Share2, MoreHorizontal,
 } from "lucide-react";
 import type { Project } from "@/types/project";
 

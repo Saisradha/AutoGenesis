@@ -3,21 +3,16 @@
 import { useCallback, useEffect, useRef, useState, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
-  FilePlus, FolderOpen, GitBranch, Terminal, Sparkles,
-  BookOpen, Code, Settings, ChevronRight, Loader2, AlertCircle,
-  Trash2, Star, Archive, Copy, Edit2, Upload, FileCode, CheckCircle2,
-  Moon, Layers, HelpCircle
+  FilePlus, FolderOpen, GitBranch, Sparkles,
+  BookOpen, Code, Loader2,
+  Trash2, Edit2, Layers
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   listProjects,
   createProject,
   deleteProject,
-  starProject,
-  archiveProject,
-  duplicateProject,
   renameProject,
 } from "@/lib/projects";
 import { batchUpsertFiles } from "@/lib/files";
@@ -39,7 +34,7 @@ function DashboardContent() {
 
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,15 +72,17 @@ function DashboardContent() {
   }, [supabase]);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
+    async function init() {
+      const { data } = await supabase.auth.getUser();
       if (!data.user) {
         router.replace("/login");
         return;
       }
       setUserId(data.user.id);
       setUserEmail(data.user.email ?? null);
-    });
-    loadProjects();
+      await loadProjects();
+    }
+    init();
   }, [supabase, router, loadProjects]);
 
   function showToast(message: string) {
@@ -185,8 +182,8 @@ function DashboardContent() {
       setProjects((prev) => [newProj, ...prev]);
       showToast("Import successful.");
       router.push(`/workspace/${newProj.id}`);
-    } catch (err: any) {
-      showToast(err.message || "ZIP import failed.");
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : "ZIP import failed.");
     } finally {
       setImporting(false);
       if (fileInputRef.current) fileInputRef.current.value = "";

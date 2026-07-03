@@ -22,7 +22,7 @@ export default function AboutPage() {
             current AI coding assistants were fundamentally limited. They were copilots, requiring constant human steering.
           </p>
           <p>
-            We built an <strong>Operating System</strong>. A true multi-agent swarm that doesn't just autocomplete lines of code, 
+            We built an <strong>Operating System</strong>. A true multi-agent swarm that doesn&apos;t just autocomplete lines of code, 
             but architects, designs, verifies, and ships entire applications autonomously.
           </p>
         </div>

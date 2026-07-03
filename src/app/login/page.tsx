@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Smartphone, X, Sparkles, ArrowRight, Loader2, ArrowLeft, ShieldCheck, Eye, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useState, useEffect, useRef, useMemo, Suspense } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
 
 type AuthView = "main" | "phone" | "otp";
@@ -184,7 +184,9 @@ function LoginContent() {
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    searchParams.get("error") ? "Authentication failed. Please try again." : null
+  );
   const [success, setSuccess] = useState<string | null>(null);
 
   // A prompt typed on the homepage before signing in is forwarded here via
@@ -196,20 +198,18 @@ function LoginContent() {
     : "/dashboard";
 
   /* stable particle positions */
-  const particles = useRef(
-    Array.from({ length: 18 }, (_, i) => ({
-      left: `${(i * 37 + 5) % 100}%`,
-      top: `${(i * 53 + 10) % 100}%`,
-      animationDuration: `${8 + (i % 7) * 2.5}s`,
-      animationDelay: `${-(i * 1.3)}s`,
-      opacity: 0.3 + (i % 5) * 0.12,
-      width: i % 3 === 0 ? 4 : i % 3 === 1 ? 2.5 : 3,
-    }))
-  ).current;
-
-  useEffect(() => {
-    if (searchParams.get("error")) setError("Authentication failed. Please try again.");
-  }, [searchParams]);
+  const particles = useMemo(
+    () =>
+      Array.from({ length: 18 }, (_, i) => ({
+        left: `${(i * 37 + 5) % 100}%`,
+        top: `${(i * 53 + 10) % 100}%`,
+        animationDuration: `${8 + (i % 7) * 2.5}s`,
+        animationDelay: `${-(i * 1.3)}s`,
+        opacity: 0.3 + (i % 5) * 0.12,
+        width: i % 3 === 0 ? 4 : i % 3 === 1 ? 2.5 : 3,
+      })),
+    []
+  );
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {

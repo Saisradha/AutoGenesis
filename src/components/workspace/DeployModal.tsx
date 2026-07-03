@@ -29,8 +29,8 @@ export default function DeployModal({
     setError(null);
     try {
       await onDeploy(provider);
-    } catch (err: any) {
-      setError(err.message || "Deployment failed. Please try again.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Deployment failed. Please try again.");
     } finally {
       setIsDeploying(false);
     }
