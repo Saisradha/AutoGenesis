@@ -14,7 +14,7 @@ import type { ChatMessage } from "@/types/chat";
 import TopBar from "./workspace/TopBar";
 import FileExplorer from "./workspace/FileExplorer";
 import CodeEditor from "./workspace/CodeEditor";
-import Preview from "./workspace/Preview";
+import ActivityPanel from "./workspace/ActivityPanel";
 import TerminalPanel from "./workspace/TerminalPanel";
 import AIChat, { Attachment } from "./workspace/AIChat";
 import DeployModal from "./workspace/DeployModal";
@@ -618,8 +618,16 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         <div className="shrink-0 bg-[#252526] flex flex-col overflow-hidden" style={{ width: rightPanelWidth }}>
           
           {/* Top Right: Live Preview Panel */}
+          {/* Top Right: Activity & Execution Panel */}
           <div className="shrink-0 bg-[#252526]" style={{ height: previewHeight }}>
-            <Preview files={files} isGenerating={isGenerating} />
+            <ActivityPanel
+              files={files}
+              isGenerating={isGenerating}
+              logs={logs}
+              projectStatus={project.status}
+              projectName={project.name}
+              framework={project.framework}
+            />
           </div>
 
           {/* Resizable horizontal splitter (Horizontal) */}
