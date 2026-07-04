@@ -86,7 +86,7 @@ app.post("/api/generate", async (req, res) => {
 
     let result;
     try {
-      result = await generateProjectStream(prompt, framework || "Next.js", sendEvent);
+      result = await generateProjectStream(prompt, framework || "auto", sendEvent);
     } finally {
       clearInterval(heartbeat);
     }
@@ -144,7 +144,7 @@ io.on("connection", (socket) => {
       }
 
       const prompt = data && typeof data === "object" ? data.prompt : undefined;
-      const framework = data && typeof data === "object" ? data.framework : "Next.js";
+      const framework = data && typeof data === "object" ? data.framework : "auto";
 
       socket.emit("generation-status", {
         stage: "planning",
