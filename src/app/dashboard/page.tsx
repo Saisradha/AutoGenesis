@@ -44,6 +44,7 @@ function DashboardContent() {
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [newProjName, setNewProjName] = useState("");
   const [newProjPrompt, setNewProjPrompt] = useState("");
+  const [newProjFramework, setNewProjFramework] = useState("auto");
   const [nameError, setNameError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -112,10 +113,13 @@ function DashboardContent() {
 
       const project = await createProject(supabase, uid, {
         name: trimmed,
-        framework: "React", // Default internal template configuration
+        framework: newProjFramework,
         prompt: newProjPrompt.trim(),
       });
       setIsNewModalOpen(false);
+      setNewProjName("");
+      setNewProjPrompt("");
+      setNewProjFramework("auto");
       router.push(`/workspace/${project.id}`);
     } catch {
       showToast("Could not create project workspace.");
@@ -401,7 +405,7 @@ function DashboardContent() {
               <div className="flex items-center justify-between border-b border-white/5 pb-3">
                 <h2 className="text-white text-base font-semibold">Generate New Workspace</h2>
                 <button
-                  onClick={() => setIsNewModalOpen(false)}
+                  onClick={() => { setIsNewModalOpen(false); setNewProjFramework("auto"); }}
                   className="p-1 rounded text-white/30 hover:text-white transition-colors bg-transparent border-none cursor-pointer"
                 >
                   ✕
@@ -422,6 +426,39 @@ function DashboardContent() {
                     className="w-full text-sm px-3.5 py-2.5 rounded bg-[#252526] border border-white/5 text-white focus:outline-none focus:border-[#00c896]/50"
                   />
                   {nameError && <p className="text-xs text-red-400 mt-1.5">{nameError}</p>}
+                </div>
+
+                {/* Framework Selector */}
+                <div>
+                  <label className="block text-xs font-semibold text-white/60 mb-2 uppercase tracking-wider">
+                    Framework
+                  </label>
+                  <div className="flex gap-2">
+                    {[
+                      { value: "auto", label: "🤖 Auto-detect" },
+                      { value: "React", label: "⚛️ React" },
+                      { value: "Next.js", label: "▲ Next.js" },
+                    ].map((opt) => (
+                      <button
+                        key={opt.value}
+                        onClick={() => setNewProjFramework(opt.value)}
+                        className={`flex-1 py-1.5 px-2 rounded text-xs font-medium border transition-all cursor-pointer ${
+                          newProjFramework === opt.value
+                            ? "bg-[#00c896]/15 border-[#00c896]/60 text-[#00c896]"
+                            : "bg-transparent border-white/10 text-white/40 hover:text-white/70 hover:border-white/20"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-white/25 mt-1.5">
+                    {newProjFramework === "auto"
+                      ? "AI detects the best type from your prompt (HTML, Python, React, etc.)"
+                      : newProjFramework === "React"
+                      ? "Generates a React + Vite + TypeScript project"
+                      : "Generates a Next.js App Router + TypeScript project"}
+                  </p>
                 </div>
 
                 <div>
