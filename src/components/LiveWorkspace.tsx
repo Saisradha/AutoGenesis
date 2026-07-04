@@ -70,11 +70,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [explorerWidth, setExplorerWidth] = useState(250);
   const [rightPanelWidth, setRightPanelWidth] = useState(420);
   const [terminalHeight, setTerminalHeight] = useState(220);
-  const [previewHeight, setPreviewHeight] = useState(380);
+  const [activityHeight, setActivityHeight] = useState(380);
 
   // Resize Drag Tracking refs
   const resizeRef = useRef<{
-    type: "explorer" | "terminal" | "rightPanel" | "preview" | null;
+    type: "explorer" | "terminal" | "rightPanel" | "activity" | null;
     startX: number;
     startY: number;
     startWidth: number;
@@ -94,9 +94,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     } else if (data.type === "terminal") {
       const delta = data.startY - e.clientY; // dragging up increases terminal height
       setTerminalHeight(Math.max(100, Math.min(550, data.startHeight + delta)));
-    } else if (data.type === "preview") {
-      const delta = e.clientY - data.startY; // dragging down increases preview height
-      setPreviewHeight(Math.max(150, Math.min(650, data.startHeight + delta)));
+    } else if (data.type === "activity") {
+      const delta = e.clientY - data.startY; // dragging down increases activity panel height
+      setActivityHeight(Math.max(150, Math.min(650, data.startHeight + delta)));
     }
   }
 
@@ -106,14 +106,14 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     document.removeEventListener("mouseup", stopResize);
   }
 
-  const startResize = (e: React.MouseEvent, type: "explorer" | "terminal" | "rightPanel" | "preview") => {
+  const startResize = (e: React.MouseEvent, type: "explorer" | "terminal" | "rightPanel" | "activity") => {
     e.preventDefault();
     resizeRef.current = {
       type,
       startX: e.clientX,
       startY: e.clientY,
       startWidth: type === "explorer" ? explorerWidth : rightPanelWidth,
-      startHeight: type === "terminal" ? terminalHeight : previewHeight,
+      startHeight: type === "terminal" ? terminalHeight : activityHeight,
     };
     document.addEventListener("mousemove", resize);
     document.addEventListener("mouseup", stopResize);
@@ -212,7 +212,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
         await updateProjectStatus(supabase, project.id, "completed");
         setProject((prev) => ({ ...prev, status: "completed" }));
-        addLog("Workspace updated successfully. App live in preview window.", "success");
+        addLog("Workspace updated successfully. App live on local server.", "success");
       }
     } catch (err: unknown) {
       console.error(err);
@@ -617,9 +617,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         {/* Right Section: Live Preview & Chat Companion */}
         <div className="shrink-0 bg-[#252526] flex flex-col overflow-hidden" style={{ width: rightPanelWidth }}>
           
-          {/* Top Right: Live Preview Panel */}
           {/* Top Right: Activity & Execution Panel */}
-          <div className="shrink-0 bg-[#252526]" style={{ height: previewHeight }}>
+          <div className="shrink-0 bg-[#252526]" style={{ height: activityHeight }}>
             <ActivityPanel
               files={files}
               isGenerating={isGenerating}
@@ -632,7 +631,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
           {/* Resizable horizontal splitter (Horizontal) */}
           <div
-            onMouseDown={(e) => startResize(e, "preview")}
+            onMouseDown={(e) => startResize(e, "activity")}
             className="h-1 hover:h-1 bg-[#2d2d2d] hover:bg-[#00c896]/30 cursor-row-resize shrink-0 transition-colors z-20"
           />
 
