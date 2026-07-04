@@ -555,66 +555,87 @@ CRITICAL: YOU MUST ALWAYS RESPOND WITH A VALID JSON OBJECT MATCHING THIS EXACT S
 If the user asks a question that does not require adding or modifying code, return an empty files array: [].
 ${fileContext}`;
 
-  const response = await fetch(OPENROUTER_API_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-      "X-Title": "AutoGenesis AI Builder",
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      messages: [
-        { role: "system", content: systemMsg },
-        ...messages,
-      ],
-      max_tokens: 12000,
-      temperature: 0.3,
-    }),
-  });
+  const modelsToTry = [MODEL, ...FREE_MODELS.filter((m) => m !== MODEL)];
+  const errorsReport = [];
 
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`AI returned ${response.status}: ${err}`);
-  }
+  for (const model of modelsToTry) {
+    try {
+      console.log(`[AI Chat] Attempting connection with model: ${model}`);
+      const response = await fetch(OPENROUTER_API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+          "X-Title": "AutoGenesis AI Builder",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemMsg },
+            ...messages,
+          ],
+          max_tokens: 12000,
+          temperature: 0.3,
+        }),
+      });
 
-  const data = await response.json();
-  const text = data.choices?.[0]?.message?.content;
-  if (!text) throw new Error("AI returned no content.");
-
-  try {
-    let cleaned = text.trim();
-    // 1. Try to extract json block wrapped in markdown tags
-    const markdownBlock = cleaned.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/i);
-    if (markdownBlock) {
-      cleaned = markdownBlock[1].trim();
-    } else {
-      // 2. Try to extract first brace to last brace
-      const braceBlock = cleaned.match(/(\{[\s\S]*\})/);
-      if (braceBlock) {
-        cleaned = braceBlock[1].trim();
+      if (!response.ok) {
+        const err = await response.text();
+        throw new Error(`HTTP ${response.status}: ${err}`);
       }
-    }
 
-    const parsed = JSON.parse(cleaned);
-    return {
-      message: parsed.message || "Changes applied.",
-      files: Array.isArray(parsed.files)
-        ? parsed.files
-            .filter((f) => f && f.path && f.content)
-            .map((f) => ({
-              path: f.path.replace(/^\/+/, ""),
-              content: f.content,
-              language: f.language || getLanguageFromPath(f.path),
-            }))
-        : [],
-    };
-  } catch (err) {
-    console.warn("JSON parsing failed, returning raw message:", err.message);
-    // If parsing completely failed, yield raw text with no files payload
-    return { message: text, files: [] };
+      const data = await response.json();
+      if (data.error) {
+        throw new Error(`API Error: ${data.error.message || JSON.stringify(data.error)}`);
+      }
+
+      const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
+      if (!text) {
+        throw new Error("Empty content returned from choices");
+      }
+
+      // If we got valid text content, parse and return it
+      try {
+        let cleaned = text.trim();
+        // 1. Try to extract json block wrapped in markdown tags
+        const markdownBlock = cleaned.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/i);
+        if (markdownBlock) {
+          cleaned = markdownBlock[1].trim();
+        } else {
+          // 2. Try to extract first brace to last brace
+          const braceBlock = cleaned.match(/(\{[\s\S]*\})/);
+          if (braceBlock) {
+            cleaned = braceBlock[1].trim();
+          }
+        }
+
+        const parsed = JSON.parse(cleaned);
+        return {
+          message: parsed.message || "Changes applied.",
+          files: Array.isArray(parsed.files)
+            ? parsed.files
+                .filter((f) => f && f.path && f.content)
+                .map((f) => ({
+                  path: f.path.replace(/^\/+/, ""),
+                  content: f.content,
+                  language: f.language || getLanguageFromPath(f.path),
+                }))
+            : [],
+        };
+      } catch (err) {
+        console.warn(`[AI Chat] JSON parsing failed for model ${model}, returning raw message:`, err.message);
+        // If parsing completely failed, return raw text with no files payload
+        return { message: text, files: [] };
+      }
+    } catch (err) {
+      console.error(`[AI Chat] Failed with model ${model}:`, err.message);
+      errorsReport.push(`${model}: ${err.message}`);
+      // Continue to next model in the fallback pool
+    }
   }
+
+  throw new Error(`All AI Chat models failed. Detailed report:\n- ${errorsReport.join("\n- ")}`);
 }
 
 /** Infer language from file extension */
