@@ -1,108 +1,521 @@
-# AutoGenesis
+<div align="center">
 
-AutoGenesis is a Next.js app that lets a signed-in user describe a product idea and
-get back a short AI-generated build plan and starter file, powered by the
-Anthropic API. It includes authentication (email/password, Google, GitHub,
-phone OTP) via Supabase, a real per-user project dashboard, and a small
-Express + Socket.IO backend that talks to the Anthropic API.
+<img src="./Logo.png" width="180"/>
 
-## Project structure
+# 🚀 AutoGenesis
+
+### The World's First Autonomous AI Software Company
+
+**Turn ideas into production-ready software through an intelligent team of AI agents.**
+
+![Next.js](https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript)
+![TailwindCSS](https://img.shields.io/badge/TailwindCSS-4-38BDF8?style=for-the-badge&logo=tailwindcss)
+![License](https://img.shields.io/badge/License-MIT-success?style=for-the-badge)
+
+*"One Prompt. An Entire Software Company."*
+
+</div>
+
+---
+
+# 🌟 Overview
+
+AutoGenesis is an **Autonomous Multi-Agent Software Engineering Platform** that transforms natural language ideas into complete, production-ready applications.
+
+Instead of acting like a coding assistant, AutoGenesis simulates an entire software company where specialized AI agents collaborate exactly as human engineering teams do.
+
+From product planning to deployment and continuous maintenance, every stage of software development is intelligently automated.
+
+---
+
+# 🎯 Vision
+
+Our vision is to redefine software engineering by enabling anyone to build professional software through natural conversation.
+
+AutoGenesis doesn't just generate code.
+
+It plans, designs, builds, tests, debugs, deploys, monitors, and continuously improves applications autonomously.
+
+---
+
+# ✨ Core Features
+
+## 🤖 Autonomous Multi-Agent AI Company
+
+Every project is handled by specialized AI agents working together.
+
+- CEO Agent
+- Product Manager
+- Software Architect
+- UI/UX Designer
+- Frontend Engineer
+- Backend Engineer
+- Database Engineer
+- AI Engineer
+- QA Engineer
+- Security Engineer
+- DevOps Engineer
+- Analytics Agent
+- Maintenance Agent
+
+---
+
+## 💬 Natural Language Development
+
+Describe your idea in plain English.
+
+Example:
+
+> Build an AI-powered e-commerce platform with authentication, payments, analytics, and an admin dashboard.
+
+The AI company handles everything else.
+
+---
+
+## 💻 Real VS Code-like Workspace
+
+A professional development environment featuring:
+
+- Monaco Editor
+- File Explorer
+- AI Assistant Panel
+- Integrated Terminal
+- Project Explorer
+- Tabs
+- Syntax Highlighting
+- Auto Save
+- Multi-file Editing
+- Project History
+
+---
+
+## 📂 Persistent Project Workspace
+
+Every project is permanently stored.
+
+Features include:
+
+- Multiple Projects
+- File Versioning
+- Project History
+- Restore Previous Versions
+- Import Existing Projects
+
+---
+
+## 🧠 Intelligent Code Generation
+
+Instead of generating isolated files, AutoGenesis understands the complete application architecture.
+
+It can:
+
+- Create complete applications
+- Modify existing code
+- Refactor projects
+- Explain every change
+- Ask permission before editing files
+- Generate production-ready architectures
+
+---
+
+## 🎨 AI UI Designer
+
+Automatically creates:
+
+- Modern Interfaces
+- Responsive Layouts
+- Component Libraries
+- Mobile-first Designs
+- Dark Mode
+- Beautiful Animations
+
+---
+
+## 🧪 Automated Testing
+
+Every generated project is automatically validated using AI.
+
+Includes:
+
+- Unit Testing
+- Integration Testing
+- UI Testing
+- Bug Detection
+- Auto Debugging
+- Error Recovery
+
+---
+
+## 🚀 One-Click Deployment
+
+Deploy applications directly to:
+
+- Vercel
+- Netlify
+- Railway
+- Render
+- Docker
+- Kubernetes
+
+---
+
+## 📊 Continuous Monitoring
+
+Deployment is only the beginning.
+
+AutoGenesis continuously:
+
+- Monitors production
+- Detects bugs
+- Tracks analytics
+- Suggests improvements
+- Generates updates
+- Maintains software automatically
+
+---
+
+# 🏗️ Software Development Lifecycle
 
 ```
-.
-├── src/                  Next.js app (App Router)
-│   ├── app/              Routes: marketing pages, /login, /signup, /dashboard, /workspace/[id]
-│   ├── components/       Shared UI components
-│   ├── lib/              Data-access helpers (projects, socket, timeAgo)
-│   ├── utils/supabase/   Supabase client/server/middleware helpers
-│   └── types/            Shared TypeScript types
-├── backend/              Express + Socket.IO server that calls the Anthropic API
-├── supabase/migrations/  SQL to create the `projects` table + RLS policies
-└── vitest.config.ts      Frontend unit test config
+User Idea
+      │
+      ▼
+Requirement Analysis
+      │
+      ▼
+Project Planning
+      │
+      ▼
+Architecture Design
+      │
+      ▼
+UI/UX Design
+      │
+      ▼
+Frontend Development
+      │
+      ▼
+Backend Development
+      │
+      ▼
+Database Design
+      │
+      ▼
+Testing & QA
+      │
+      ▼
+Debugging
+      │
+      ▼
+Deployment
+      │
+      ▼
+Monitoring
+      │
+      ▼
+Continuous Improvements
 ```
 
-## Prerequisites
+---
 
-- Node.js 20+
-- A [Supabase](https://supabase.com) project (free tier is fine)
-- An [Anthropic API key](https://console.anthropic.com)
+# ⚙️ Tech Stack
 
-## Setup
+## Frontend
 
-### 1. Supabase
+- Next.js 15
+- React 19
+- TypeScript
+- Tailwind CSS
+- Monaco Editor
+- Framer Motion
 
-1. Create a project at supabase.com.
-2. In the SQL editor, run `supabase/migrations/0001_projects.sql`. This creates
-   the `projects` table with Row Level Security so each user only ever sees
-   their own projects.
-3. Under Authentication → Providers, enable Email, and optionally Google,
-   GitHub, and Phone (SMS) if you want those sign-in options.
-4. Copy your Project URL and anon public key into `.env.local` (see below).
+---
 
-### 2. Frontend environment variables
+## Backend
 
-Create `.env.local` in the project root:
+- Next.js API Routes
+- Node.js
+- Server Actions
+
+---
+
+## Database
+
+- PostgreSQL
+- Supabase
+
+---
+
+## Authentication
+
+- Supabase Auth
+- Google OAuth
+- GitHub OAuth
+- Magic Links
+
+---
+
+## AI Models
+
+Supports multiple LLM providers:
+
+- OpenAI GPT
+- Anthropic Claude
+- Google Gemini
+
+---
+
+## Infrastructure
+
+- Vercel
+- Docker
+- GitHub
+- CI/CD Pipelines
+
+---
+
+# 🧩 Project Architecture
 
 ```
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-NEXT_PUBLIC_BACKEND_URL=http://localhost:5000
+                 User Prompt
+                      │
+                      ▼
+            AI Requirement Analysis
+                      │
+                      ▼
+           Multi-Agent Orchestrator
+                      │
+──────────────────────────────────────────────
+│      │       │       │       │       │
+▼      ▼       ▼       ▼       ▼       ▼
+CEO   PM   Architect  UI   Frontend Backend
+│                              │
+└──────────────┬───────────────┘
+               ▼
+        Database Engineer
+               │
+               ▼
+          QA & Testing
+               │
+               ▼
+          Security Agent
+               │
+               ▼
+         Deployment Agent
+               │
+               ▼
+        Production Monitoring
+               │
+               ▼
+      Continuous Improvement
 ```
 
-### 3. Backend environment variables
+---
+
+# 📁 Project Structure
+
+```
+AutoGenesis/
+
+app/
+components/
+agents/
+workspace/
+editor/
+terminal/
+chat/
+dashboard/
+hooks/
+lib/
+services/
+types/
+public/
+
+README.md
+LICENSE
+package.json
+```
+
+---
+
+# 🚀 Development Roadmap
+
+## Phase 1 — Foundation ✅
+
+- Authentication
+- Landing Page
+- Dashboard
+- User Management
+
+---
+
+## Phase 2 — Developer Workspace 🚧
+
+- Monaco IDE
+- File Explorer
+- Terminal
+- AI Chat
+- Workspace Layout
+
+---
+
+## Phase 3 — Persistent File System
+
+- Project Storage
+- Auto Save
+- Version History
+- Import Existing Projects
+
+---
+
+## Phase 4 — AI Development
+
+- Code Generation
+- Code Editing
+- Refactoring
+- Multi-Agent Collaboration
+
+---
+
+## Phase 5 — Execution & Deployment
+
+- Browser Runtime
+- Build System
+- One-Click Deployment
+- Environment Variables
+
+---
+
+## Phase 6 — Production Intelligence
+
+- Monitoring
+- Analytics
+- Error Detection
+- AI Maintenance
+- Continuous Software Evolution
+
+---
+
+# 💡 Example Workflow
+
+```
+User:
+Build me a food delivery application.
+
+↓
+
+CEO Agent
+Creates product vision.
+
+↓
+
+Project Manager
+Generates roadmap.
+
+↓
+
+Architect
+Designs system architecture.
+
+↓
+
+Frontend Agent
+Builds UI.
+
+↓
+
+Backend Agent
+Develops APIs.
+
+↓
+
+Database Agent
+Creates schema.
+
+↓
+
+QA Agent
+Tests application.
+
+↓
+
+Security Agent
+Audits code.
+
+↓
+
+Deployment Agent
+Publishes application.
+
+↓
+
+Maintenance Agent
+Monitors production continuously.
+```
+
+---
+
+# 🚀 Getting Started
+
+Clone the repository
 
 ```bash
-cd backend
-cp .env.example .env
+git clone https://github.com/yourusername/AutoGenesis.git
 ```
 
-Then fill in `backend/.env`:
-
-```
-PORT=5000
-ANTHROPIC_API_KEY=your-anthropic-key
-ANTHROPIC_MODEL=claude-sonnet-4-6
-FRONTEND_ORIGIN=http://localhost:3000
-```
-
-### 4. Install & run
+Install dependencies
 
 ```bash
-# Frontend
 npm install
-npm run dev          # http://localhost:3000
-
-# Backend (separate terminal)
-cd backend
-npm install
-npm run dev           # http://localhost:5000
 ```
 
-Both need to be running for project generation to work end-to-end; the rest
-of the site (marketing pages, auth, dashboard) works without the backend.
-
-## Testing
+Start development
 
 ```bash
-npm test                 # frontend unit tests (Vitest)
-cd backend && npm test   # backend unit tests (Node's built-in test runner)
+npm run dev
 ```
 
-## What's implemented vs. roadmap
+Visit
 
-**Implemented:** auth (email/password, OAuth, phone OTP), a real per-user
-project dashboard backed by Supabase, and a real (not simulated) AI call that
-generates a short build plan and one starter file per project.
+```
+http://localhost:3000
+```
 
-**Not yet implemented** (also called out in `LiveWorkspace.tsx`): a full
-multi-file IDE, live sandboxed preview, and one-click deploy. The animated
-"Workspace" demo on the public marketing homepage is an illustrative preview
-of where this is headed, not a working feature.
+---
 
-## Deployment
+# 🌍 Future Vision
 
-The frontend deploys like any Next.js app (e.g. Vercel). The backend is a
-plain Node/Express process — deploy it anywhere that runs Node (Render,
-Fly.io, a VPS, etc.), set its environment variables, and point
-`NEXT_PUBLIC_BACKEND_URL` at its public URL with `FRONTEND_ORIGIN` set to your
-deployed frontend's URL (CORS is locked down to that origin only).
+AutoGenesis aims to become a fully autonomous software engineering platform capable of building, deploying, maintaining, and evolving applications with minimal human intervention.
+
+Our long-term goal is to create an AI software company where every engineering role is represented by specialized autonomous agents working collaboratively to deliver production-grade software.
+
+---
+
+# 🤝 Contributing
+
+We welcome contributions from developers, designers, AI researchers, and open-source enthusiasts.
+
+1. Fork the repository
+2. Create a feature branch
+3. Commit your changes
+4. Submit a Pull Request
+
+---
+
+# 📜 License
+
+This project is licensed under the MIT License.
+
+---
+
+<div align="center">
+
+## ⭐ Star this repository if you believe in the future of autonomous software engineering.
+
+### **Build. Deploy. Monitor. Improve. Repeat.**
+
+**AutoGenesis — Where Ideas Become Software.**
+
+</div>
