@@ -5,15 +5,37 @@ export interface NewProjectInput {
   name: string;
   framework: string;
   prompt: string;
+  tags?: string[];
+  template_id?: string;
+}
+
+export interface ListProjectsOptions {
+  showArchived?: boolean;
+  showDeleted?: boolean;
+  includeArchived?: boolean;
 }
 
 export async function listProjects(
-  supabase: SupabaseClient
+  supabase: SupabaseClient,
+  options?: ListProjectsOptions
 ): Promise<Project[]> {
-  const { data, error } = await supabase
-    .from("projects")
-    .select("*")
-    .order("updated_at", { ascending: false });
+  let query = supabase.from("projects").select("*");
+
+  if (options?.showDeleted) {
+    query = query.not("deleted_at", "is", null);
+  } else {
+    query = query.is("deleted_at", null);
+  }
+
+  if (!options?.includeArchived) {
+    if (options?.showArchived) {
+      query = query.eq("is_archived", true);
+    } else {
+      query = query.eq("is_archived", false);
+    }
+  }
+
+  const { data, error } = await query.order("last_opened_at", { ascending: false });
 
   if (error) throw error;
   return data ?? [];
@@ -46,6 +68,9 @@ export async function createProject(
       framework: input.framework,
       prompt: input.prompt.trim() || null,
       status: "planning",
+      tags: input.tags || [],
+      template_id: input.template_id || null,
+      last_opened_at: new Date().toISOString(),
     })
     .select()
     .single();
@@ -179,3 +204,87 @@ export async function setDeployedUrl(
     .eq("id", id);
   if (error) throw error;
 }
+
+export async function touchProject(
+  supabase: SupabaseClient,
+  id: string
+): Promise<void> {
+  const { error } = await supabase
+    .from("projects")
+    .update({ last_opened_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function softDeleteProject(
+  supabase: SupabaseClient,
+  id: string
+): Promise<void> {
+  const { error } = await supabase
+    .from("projects")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function restoreProject(
+  supabase: SupabaseClient,
+  id: string
+): Promise<void> {
+  const { error } = await supabase
+    .from("projects")
+    .update({ deleted_at: null })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function updateProjectTags(
+  supabase: SupabaseClient,
+  id: string,
+  tags: string[]
+): Promise<void> {
+  const { error } = await supabase
+    .from("projects")
+    .update({ tags })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export interface BuildHistoryItem {
+  id: string;
+  project_id: string;
+  event: "generate" | "build" | "deploy" | "error";
+  status: "running" | "completed" | "failed";
+  metadata: Record<string, any>;
+  created_at: string;
+  projects?: {
+    name: string;
+  } | null;
+}
+
+export async function listBuildHistory(
+  supabase: SupabaseClient,
+  limit = 5
+): Promise<BuildHistoryItem[]> {
+  const { data, error } = await supabase
+    .from("build_history")
+    .select(`
+      id,
+      project_id,
+      event,
+      status,
+      metadata,
+      created_at,
+      projects:project_id (
+        name
+      )
+    `)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) throw error;
+  
+  // Cast since Supabase's auto-generated types may not know relation names
+  return (data as any) ?? [];
+}
+

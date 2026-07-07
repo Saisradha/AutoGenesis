@@ -1,28 +1,84 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, Suspense } from "react";
+import { useCallback, useEffect, useRef, useState, Suspense, useMemo } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { useRouter } from "next/navigation";
-import {
-  FilePlus, FolderOpen, GitBranch, Sparkles,
-  BookOpen, Code, Loader2,
-  Trash2, Edit2, Layers
-} from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { Loader2, Plus, Upload, FolderOpen } from "lucide-react";
+import JSZip from "jszip";
+
+// Client utils
 import {
   listProjects,
   createProject,
   deleteProject,
   renameProject,
+  starProject,
+  archiveProject,
+  duplicateProject,
+  touchProject,
+  softDeleteProject,
+  restoreProject,
+  updateProjectTags,
+  listBuildHistory,
+  type BuildHistoryItem,
 } from "@/lib/projects";
 import { batchUpsertFiles } from "@/lib/files";
-import { timeAgo } from "@/lib/timeAgo";
 import type { Project } from "@/types/project";
-import JSZip from "jszip";
+
+// Sub-components
+import DashboardHeader from "@/components/dashboard/DashboardHeader";
+import SearchFilterBar from "@/components/dashboard/SearchFilterBar";
+import ProjectCard from "@/components/dashboard/ProjectCard";
+import SidebarActivity from "@/components/dashboard/SidebarActivity";
+import NewProjectModal from "@/components/dashboard/NewProjectModal";
+import SettingsModal from "@/components/dashboard/SettingsModal";
+
+function parseError(err: any): string {
+  if (!err) return "Unknown error";
+  if (typeof err === "string") return err;
+  if (err instanceof Error) return err.message || err.toString();
+  
+  if (typeof err === "object") {
+    if (err.message) return String(err.message);
+    if (err.error_description) return String(err.error_description);
+    if (err.error) {
+      if (typeof err.error === "string") return err.error;
+      if (typeof err.error === "object" && err.error.message) return String(err.error.message);
+    }
+    const props = Object.getOwnPropertyNames(err);
+    for (const prop of props) {
+      if (prop.toLowerCase().includes("message") && err[prop]) {
+        return String(err[prop]);
+      }
+    }
+    for (const prop of props) {
+      if (prop.toLowerCase().includes("detail") && err[prop]) {
+        return String(err[prop]);
+      }
+    }
+    for (const prop of props) {
+      if (err[prop] && typeof err[prop] === "string") {
+        return err[prop];
+      }
+    }
+    try {
+      return JSON.stringify(err, props);
+    } catch {
+      return String(err);
+    }
+  }
+  return String(err);
+}
 
 export default function Dashboard() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#1e1e1e] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#00C896]" /></div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#1e1e1e] flex items-center justify-center">
+          <Loader2 className="w-8 h-8 animate-spin text-[#00C896]" />
+        </div>
+      }
+    >
       <DashboardContent />
     </Suspense>
   );
@@ -32,46 +88,75 @@ function DashboardContent() {
   const supabase = createClient();
   const router = useRouter();
 
+  // User state
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState<string | null>(null);
 
-
-  const [projects, setProjects] = useState<Project[]>([]);
+  // Projects store state (master array)
+  const [allWorkspaces, setAllWorkspaces] = useState<Project[]>([]);
+  const [buildHistory, setBuildHistory] = useState<BuildHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // New project state
+  // Filters & Sorting state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [frameworkFilter, setFrameworkFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("recent");
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"active" | "archived" | "trash">("active");
+
+  // Modals visibility state
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
-  const [newProjName, setNewProjName] = useState("");
-  const [newProjPrompt, setNewProjPrompt] = useState("");
-  const [newProjFramework, setNewProjFramework] = useState("auto");
-  const [nameError, setNameError] = useState<string | null>(null);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-
-  // Actions state
   const [editingProject, setEditingProject] = useState<Project | null>(null);
-  const [editName, setEditName] = useState("");
-  const [renaming, setRenaming] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
 
-  // ZIP import
+  // Pre-fill values for modal
+  const [modalInitialValues, setModalInitialValues] = useState<{
+    name: string;
+    framework: string;
+    prompt: string;
+    tags: string[];
+  } | undefined>(undefined);
+
+  // ZIP Import ref
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const loadProjects = useCallback(async () => {
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Primary loader function
+  const loadWorkspaces = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await listProjects(supabase);
-      setProjects(data);
-    } catch {
-      setLoadError("Failed to fetch projects.");
+      // Fetch all projects including archived/deleted to filter client-side
+      const data = await listProjects(supabase, { includeArchived: true, showDeleted: true });
+      setAllWorkspaces(data);
+
+      // Fetch recent project build history logs
+      const builds = await listBuildHistory(supabase);
+      setBuildHistory(builds);
+    } catch (err: unknown) {
+      let errorMsg = parseError(err);
+      console.error("Failed to fetch workspaces:", err);
+      console.error("Parsed error message:", errorMsg);
+      if (errorMsg.includes("column") && errorMsg.includes("does not exist")) {
+        errorMsg = `Database schema is out of sync. Please copy the contents of "supabase/migrations/0007_projects_phase2.sql" and run them in your Supabase SQL Editor. (Reason: ${errorMsg})`;
+      }
+      setLoadError(errorMsg);
     } finally {
       setLoading(false);
     }
   }, [supabase]);
 
+  // Init authentication & initial load
   useEffect(() => {
     async function init() {
       const { data } = await supabase.auth.getUser();
@@ -81,80 +166,275 @@ function DashboardContent() {
       }
       setUserId(data.user.id);
       setUserEmail(data.user.email ?? null);
-      await loadProjects();
+      
+      // Load display name from profile
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("display_name")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (profile) {
+        setDisplayName(profile.display_name);
+      }
+
+      await loadWorkspaces();
     }
     init();
-  }, [supabase, router, loadProjects]);
+  }, [supabase, router, loadWorkspaces]);
 
-  function showToast(message: string) {
-    setToast(message);
-    setTimeout(() => setToast(null), 3000);
-  }
+  // Statistics Computations
+  const stats = useMemo(() => {
+    const active = allWorkspaces.filter((p) => !p.deleted_at && !p.is_archived);
+    const starred = active.filter((p) => p.is_starred);
+    const archived = allWorkspaces.filter((p) => p.is_archived && !p.deleted_at);
+    return {
+      activeCount: active.length,
+      starredCount: starred.length,
+      archivedCount: archived.length,
+    };
+  }, [allWorkspaces]);
 
-  async function handleLogout() {
-    await supabase.auth.signOut();
-    router.push("/login");
-  }
+  // Available tags collection
+  const allTags = useMemo(() => {
+    const tagsSet = new Set<string>();
+    allWorkspaces.forEach((p) => {
+      if (!p.deleted_at && p.tags) {
+        p.tags.forEach((tag) => tagsSet.add(tag));
+      }
+    });
+    return Array.from(tagsSet);
+  }, [allWorkspaces]);
 
-  async function handleCreate() {
-    const trimmed = newProjName.trim();
-    if (!trimmed) {
-      setNameError("Please enter a workspace name.");
-      return;
+  // Client-side filtering & sorting processor
+  const filteredWorkspaces = useMemo(() => {
+    // 1. Filter by view mode (active, archived, trash)
+    let list = allWorkspaces.filter((p) => {
+      if (viewMode === "trash") {
+        return !!p.deleted_at;
+      }
+      if (viewMode === "archived") {
+        return !p.deleted_at && p.is_archived;
+      }
+      return !p.deleted_at && !p.is_archived;
+    });
+
+    // 2. Filter by Search Query
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.prompt && p.prompt.toLowerCase().includes(q)) ||
+          (p.description && p.description.toLowerCase().includes(q))
+      );
     }
+
+    // 3. Filter by Framework
+    if (frameworkFilter !== "all") {
+      list = list.filter((p) => p.framework === frameworkFilter);
+    }
+
+    // 4. Filter by Tag
+    if (selectedTag) {
+      list = list.filter((p) => p.tags && p.tags.includes(selectedTag));
+    }
+
+    // 5. Apply Sorting
+    return [...list].sort((a, b) => {
+      if (sortBy === "updated") {
+        return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+      }
+      if (sortBy === "name") {
+        return a.name.localeCompare(b.name);
+      }
+      if (sortBy === "starred") {
+        if (a.is_starred && !b.is_starred) return -1;
+        if (!a.is_starred && b.is_starred) return 1;
+      }
+      // default: last_opened_at desc
+      const aTime = a.last_opened_at ? new Date(a.last_opened_at).getTime() : 0;
+      const bTime = b.last_opened_at ? new Date(b.last_opened_at).getTime() : 0;
+      return bTime - aTime;
+    });
+  }, [allWorkspaces, viewMode, searchQuery, frameworkFilter, selectedTag, sortBy]);
+
+  // Pagination configuration
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 6;
+
+  // Reset pagination on filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, frameworkFilter, selectedTag, sortBy, viewMode]);
+
+  const visibleWorkspaces = useMemo(() => {
+    const startIndex = (currentPage - 1) * PAGE_SIZE;
+    return filteredWorkspaces.slice(startIndex, startIndex + PAGE_SIZE);
+  }, [filteredWorkspaces, currentPage]);
+
+  // Logout handler
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    window.location.href = "/login";
+  };
+
+  // Create Project handler
+  const handleCreateProject = async (
+    name: string,
+    framework: string,
+    prompt: string,
+    tags: string[]
+  ) => {
+    if (!userId) return;
     setCreating(true);
     try {
-      let uid = userId;
-      if (!uid) {
-        const { data } = await supabase.auth.getUser();
-        uid = data.user?.id ?? null;
-      }
-      if (!uid) return;
-
-      const project = await createProject(supabase, uid, {
-        name: trimmed,
-        framework: newProjFramework,
-        prompt: newProjPrompt.trim(),
+      const proj = await createProject(supabase, userId, {
+        name,
+        framework,
+        prompt,
+        tags,
       });
       setIsNewModalOpen(false);
-      setNewProjName("");
-      setNewProjPrompt("");
-      setNewProjFramework("auto");
-      router.push(`/workspace/${project.id}`);
-    } catch {
-      showToast("Could not create project workspace.");
+      setModalInitialValues(undefined);
+      router.push(`/workspace/${proj.id}`);
+    } catch (err: unknown) {
+      console.error("Workspace creation failed:", err);
+      const errorMsg = parseError(err);
+      showToast(errorMsg);
     } finally {
       setCreating(false);
     }
-  }
+  };
 
-  async function handleDelete(id: string) {
-    setDeletingId(id);
+  // Project item options CRUD actions
+  const handleStarToggle = async (id: string, starred: boolean) => {
+    try {
+      await starProject(supabase, id, starred);
+      setAllWorkspaces((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, is_starred: starred } : p))
+      );
+      showToast(starred ? "Workspace pinned." : "Workspace unpinned.");
+    } catch {
+      showToast("Operation failed.");
+    }
+  };
+
+  const handleArchiveToggle = async (id: string, archived: boolean) => {
+    try {
+      await archiveProject(supabase, id, archived);
+      setAllWorkspaces((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, is_archived: archived } : p))
+      );
+      showToast(archived ? "Workspace archived." : "Workspace restored.");
+    } catch {
+      showToast("Operation failed.");
+    }
+  };
+
+  const handleSoftDeleteToggle = async (id: string, isDeleted: boolean) => {
+    try {
+      if (isDeleted) {
+        await softDeleteProject(supabase, id);
+        setAllWorkspaces((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, deleted_at: new Date().toISOString() } : p))
+        );
+        showToast("Moved to Trash.");
+      } else {
+        await restoreProject(supabase, id);
+        setAllWorkspaces((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, deleted_at: null } : p))
+        );
+        showToast("Workspace restored.");
+      }
+    } catch {
+      showToast("Operation failed.");
+    }
+  };
+
+  const handleHardDelete = async (id: string) => {
+    if (!window.confirm("Permanently delete this workspace? This cannot be undone.")) return;
     try {
       await deleteProject(supabase, id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
-      showToast("Workspace deleted.");
+      setAllWorkspaces((prev) => prev.filter((p) => p.id !== id));
+      showToast("Workspace permanently deleted.");
     } catch {
       showToast("Delete failed.");
-    } finally {
-      setDeletingId(null);
     }
-  }
+  };
 
-  async function handleZipImport(event: React.ChangeEvent<HTMLInputElement>) {
+  const handleDuplicate = async (id: string) => {
+    if (!userId) return;
+    showToast("Duplicating workspace...");
+    try {
+      const dup = await duplicateProject(supabase, userId, id);
+      setAllWorkspaces((prev) => [dup, ...prev]);
+      showToast("Duplication successful.");
+    } catch {
+      showToast("Duplication failed.");
+    }
+  };
+
+  const handleRenameSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProject) return;
+    const trimmed = editingProject.name.trim();
+    if (!trimmed) return;
+
+    try {
+      await renameProject(supabase, editingProject.id, trimmed);
+      setAllWorkspaces((prev) =>
+        prev.map((p) => (p.id === editingProject.id ? { ...p, name: trimmed } : p))
+      );
+      setEditingProject(null);
+      showToast("Workspace renamed.");
+    } catch {
+      showToast("Rename failed.");
+    }
+  };
+
+  const handleTagsUpdate = async (id: string, tags: string[]) => {
+    try {
+      await updateProjectTags(supabase, id, tags);
+      setAllWorkspaces((prev) => prev.map((p) => (p.id === id ? { ...p, tags } : p)));
+    } catch {
+      showToast("Updating tags failed.");
+    }
+  };
+
+  // Open Template shortcut
+  const handleSelectTemplate = (
+    templateId: string,
+    name: string,
+    framework: string,
+    prompt: string
+  ) => {
+    setModalInitialValues({
+      name,
+      framework,
+      prompt,
+      tags: ["template", templateId],
+    });
+    setIsNewModalOpen(true);
+  };
+
+  // Open Workspace Action
+  const handleOpenWorkspace = async (id: string) => {
+    try {
+      await touchProject(supabase, id);
+    } catch {
+      // Ignored non-critical tracking fail
+    }
+    router.push(`/workspace/${id}`);
+  };
+
+  // ZIP Import handling
+  const handleZipImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file) return;
+    if (!file || !userId) return;
 
     setImporting(true);
-    showToast("Importing project files from ZIP...");
+    showToast("Parsing project files from ZIP...");
     try {
-      let uid = userId;
-      if (!uid) {
-        const { data } = await supabase.auth.getUser();
-        uid = data.user?.id ?? null;
-      }
-      if (!uid) return;
-
       const zip = await JSZip.loadAsync(file);
       const filePromises: Array<Promise<{ path: string; content: string }>> = [];
 
@@ -171,20 +451,21 @@ function DashboardContent() {
 
       const extractedFiles = await Promise.all(filePromises);
       if (extractedFiles.length === 0) {
-        throw new Error("No valid files in ZIP.");
+        throw new Error("No files in ZIP archive.");
       }
 
       const baseName = file.name.replace(/\.[^/.]+$/, "");
-      const newProj = await createProject(supabase, uid, {
+      const newProj = await createProject(supabase, userId, {
         name: baseName,
         framework: "React",
-        prompt: `ZIP Import: ${file.name}`,
+        prompt: `Imported ZIP: ${file.name}`,
+        tags: ["imported", "zip"],
       });
 
       await batchUpsertFiles(supabase, newProj.id, extractedFiles);
 
-      setProjects((prev) => [newProj, ...prev]);
-      showToast("Import successful.");
+      setAllWorkspaces((prev) => [newProj, ...prev]);
+      showToast("ZIP Import Successful.");
       router.push(`/workspace/${newProj.id}`);
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : "ZIP import failed.");
@@ -192,359 +473,279 @@ function DashboardContent() {
       setImporting(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
-  }
-
-  async function handleRenameSubmit() {
-    if (!editingProject) return;
-    const trimmed = editName.trim();
-    if (!trimmed) return;
-
-    setRenaming(true);
-    try {
-      await renameProject(supabase, editingProject.id, trimmed);
-      setProjects((prev) =>
-        prev.map((p) => (p.id === editingProject.id ? { ...p, name: trimmed } : p))
-      );
-      setEditingProject(null);
-      showToast("Workspace renamed.");
-    } catch {
-      showToast("Rename failed.");
-    } finally {
-      setRenaming(false);
-    }
-  }
+  };
 
   return (
-    <div className="min-h-screen text-[#cccccc] flex flex-col font-sans select-none" style={{ backgroundColor: "#1e1e1e" }}>
-      {/* Header bar */}
-      <header className="h-10 border-b border-[#2d2d2d] bg-[#1e1e1e] flex items-center justify-between px-4 shrink-0">
+    <div
+      className="min-h-screen text-[#cccccc] flex flex-col font-sans select-none pb-12"
+      style={{ backgroundColor: "#020a0e" }}
+    >
+      {/* Top Header bar */}
+      <header className="h-14 border-b border-white/[0.06] bg-[#020a0e] flex items-center justify-between px-6 shrink-0 z-35">
         <div className="flex items-center gap-3 text-xs">
-          <span className="text-[#00c896] font-bold tracking-wider">AutoGenesis AI</span>
+          <span className="text-[#00c896] font-black tracking-widest uppercase">
+            AutoGenesis AI
+          </span>
           <span className="text-white/20">|</span>
           <span className="text-white/40">Visual Studio Code Welcome</span>
         </div>
-        <div className="flex items-center gap-2">
-          {userEmail && (
-            <span className="text-[11px] text-white/40 mr-2">{userEmail}</span>
-          )}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsSettingsOpen(true)}
+            className="px-3 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-white/50 hover:text-white transition-all cursor-pointer flex items-center justify-center"
+          >
+            <span className="text-xs font-semibold">Settings</span>
+          </button>
           <button
             onClick={handleLogout}
-            className="px-2.5 py-1 rounded bg-[#2d2d2d] hover:bg-[#3d3d3d] text-white text-xs border border-white/5 transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-red-500/10 to-red-600/10 hover:from-red-500/20 hover:to-red-600/20 text-red-400 text-xs font-semibold border border-red-500/20 transition-all cursor-pointer"
           >
             Log Out
           </button>
         </div>
       </header>
 
-      {/* Main Start Screen Grid */}
-      <main className="flex-1 flex overflow-y-auto max-w-5xl w-full mx-auto p-12">
-        <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-16">
-          
-          {/* Left Column: Start & Recent */}
-          <div className="space-y-10">
-            <div>
-              <h1 className="text-white text-4xl font-light tracking-tight mb-1">Visual Studio Code</h1>
-              <p className="text-white/40 text-lg font-light">Editing evolved</p>
+      {/* Primary Dashboard Content Layout */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8 flex flex-col gap-8">
+        {/* User Stats Summary */}
+        <DashboardHeader
+          userEmail={userEmail}
+          displayName={displayName}
+          projectsCount={stats.activeCount}
+          starredCount={stats.starredCount}
+          archivedCount={stats.archivedCount}
+          onSettingsOpen={() => setIsSettingsOpen(true)}
+          onLogout={handleLogout}
+        />
+
+        {/* Quick Launch and Upload options */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div
+            onClick={() => {
+              setModalInitialValues(undefined);
+              setIsNewModalOpen(true);
+            }}
+            className="p-5 rounded-2xl bg-white/[0.02] border border-white/[0.05] hover:border-[#00C896]/30 hover:bg-white/[0.03] transition-all cursor-pointer group flex items-center justify-between"
+          >
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-white group-hover:text-[#00C896] transition-colors">
+                New Workspace
+              </h3>
+              <p className="text-[10px] text-white/35">Initialize project from prompt</p>
             </div>
+            <div className="w-8 h-8 rounded-lg bg-[#00C896]/10 border border-[#00C896]/20 flex items-center justify-center text-[#00C896]">
+              <Plus className="w-4 h-4" />
+            </div>
+          </div>
 
-            {/* Start Section */}
-            <div className="space-y-4">
-              <h2 className="text-white text-sm font-semibold tracking-wider uppercase opacity-80">Start</h2>
-              
-              <div className="space-y-2">
-                <button
-                  onClick={() => setIsNewModalOpen(true)}
-                  className="flex items-center gap-3 text-sm text-[#00c896] hover:text-[#00FF94] hover:underline bg-transparent border-none p-1 cursor-pointer transition-colors"
-                >
-                  <FilePlus className="w-4 h-4" />
-                  <span>New Workspace...</span>
-                </button>
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            className={`p-5 rounded-2xl bg-white/[0.02] border border-white/[0.05] hover:border-[#00C896]/30 hover:bg-white/[0.03] transition-all cursor-pointer group flex items-center justify-between ${
+              importing ? "pointer-events-none opacity-50" : ""
+            }`}
+          >
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-white group-hover:text-[#00C896] transition-colors">
+                Import ZIP folder
+              </h3>
+              <p className="text-[10px] text-white/35">Import existing local app files</p>
+            </div>
+            <div className="w-8 h-8 rounded-lg bg-[#00C896]/10 border border-[#00C896]/20 flex items-center justify-center text-[#00C896]">
+              <Upload className="w-4 h-4" />
+            </div>
+            <input
+              type="file"
+              accept=".zip"
+              ref={fileInputRef}
+              onChange={handleZipImport}
+              className="hidden"
+            />
+          </div>
 
-                <input
-                  type="file"
-                  accept=".zip"
-                  ref={fileInputRef}
-                  onChange={handleZipImport}
-                  className="hidden"
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={importing}
-                  className="flex items-center gap-3 text-sm text-[#00c896] hover:text-[#00FF94] hover:underline bg-transparent border-none p-1 cursor-pointer transition-colors"
-                >
-                  <FolderOpen className="w-4 h-4" />
-                  <span>Open Folder (ZIP Import)...</span>
-                </button>
+          <div className="p-5 rounded-2xl bg-white/[0.01] border border-white/[0.03] flex items-center justify-between opacity-50 cursor-not-allowed">
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-white/60">Import Git Repository</h3>
+              <p className="text-[10px] text-white/20">Clone project from Github</p>
+            </div>
+            <div className="w-8 h-8 rounded-lg bg-white/[0.03] border border-white/[0.06] flex items-center justify-center text-white/20">
+              <FolderOpen className="w-4 h-4" />
+            </div>
+          </div>
+        </div>
 
-                <div className="flex items-center gap-3 text-sm text-white/30 p-1">
-                  <GitBranch className="w-4 h-4" />
-                  <span>Clone Git Repository...</span>
-                </div>
+        {/* Search, Filter, and Projects layout grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
+          {/* Main Grid content list */}
+          <div className="lg:col-span-3 space-y-6">
+            <SearchFilterBar
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              frameworkFilter={frameworkFilter}
+              onFrameworkChange={setFrameworkFilter}
+              sortBy={sortBy}
+              onSortChange={setSortBy}
+              selectedTag={selectedTag}
+              onTagSelect={setSelectedTag}
+              allTags={allTags}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+            />
+
+            {/* Workspaces List container */}
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-20 gap-3">
+                <Loader2 className="w-8 h-8 animate-spin text-[#00C896]" />
+                <p className="text-xs text-white/30">Loading workspaces from Supabase...</p>
               </div>
-            </div>
-
-            {/* Recent Section */}
-            <div className="space-y-4">
-              <h2 className="text-white text-sm font-semibold tracking-wider uppercase opacity-80">Recent Workspaces</h2>
-              
-              {loading ? (
-                <div className="flex items-center gap-2 text-white/30 text-xs py-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#00c896]" /> Loading recent workspaces...
-                </div>
-              ) : loadError ? (
-                <div className="text-red-400 text-xs py-2">{loadError}</div>
-              ) : projects.length === 0 ? (
-                <div className="text-white/20 text-xs py-2">No recent workspaces. Create one above to get started.</div>
-              ) : (
-                <div className="space-y-2.5 max-h-60 overflow-y-auto custom-scrollbar pr-2">
-                  {projects.map((project) => (
-                    <div
+            ) : loadError ? (
+              <div className="p-6 rounded-xl bg-red-500/10 border border-red-500/20 text-center text-red-400 text-xs">
+                {loadError}
+              </div>
+            ) : filteredWorkspaces.length === 0 ? (
+              <div className="p-12 rounded-2xl border border-dashed border-white/[0.08] text-center space-y-3">
+                <p className="text-sm font-bold text-white/60">No workspaces found</p>
+                <p className="text-xs text-white/30 max-w-sm mx-auto leading-relaxed">
+                  {searchQuery
+                    ? "Adjust your search filters or clear tags search queries to locate workspaces."
+                    : "Create a new project workspace or select a template from the sidebar to launch."}
+                </p>
+                {!searchQuery && viewMode === "active" && (
+                  <button
+                    onClick={() => setIsNewModalOpen(true)}
+                    className="px-4 py-2 rounded-xl bg-[#00c896]/10 hover:bg-[#00c896]/20 border border-[#00c896]/20 text-[#00c896] text-xs font-semibold cursor-pointer transition-colors"
+                  >
+                    Create Workspace
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {visibleWorkspaces.map((project) => (
+                    <ProjectCard
                       key={project.id}
-                      className="group flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors cursor-pointer"
-                      onClick={() => router.push(`/workspace/${project.id}`)}
-                    >
-                      <div className="min-w-0 flex items-center gap-3">
-                        <div className="w-8 h-8 rounded bg-white/5 flex items-center justify-center border border-white/5 shrink-0">
-                          <Code className="w-4 h-4 text-white/40" />
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="text-sm font-semibold text-white/80 group-hover:text-[#00c896] truncate transition-colors">
-                            {project.name}
-                          </h3>
-                          <p className="text-[10px] text-white/30 truncate mt-0.5">
-                            C:\Workspace\{project.name.toLowerCase().replace(/\s+/g, "-")}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] text-white/20">{timeAgo(project.updated_at)}</span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingProject(project);
-                            setEditName(project.name);
-                          }}
-                          className="p-1 hover:bg-white/5 rounded text-white/30 hover:text-white transition-colors cursor-pointer"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDelete(project.id);
-                          }}
-                          disabled={deletingId === project.id}
-                          className="p-1 hover:bg-red-900/20 rounded text-white/30 hover:text-red-400 transition-colors cursor-pointer"
-                        >
-                          {deletingId === project.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    </div>
+                      project={project}
+                      onStarToggle={handleStarToggle}
+                      onRename={setEditingProject}
+                      onDuplicate={handleDuplicate}
+                      onArchiveToggle={handleArchiveToggle}
+                      onSoftDeleteToggle={handleSoftDeleteToggle}
+                      onHardDelete={handleHardDelete}
+                      onRestore={(id) => handleSoftDeleteToggle(id, false)}
+                      onTagsUpdate={handleTagsUpdate}
+                    />
                   ))}
                 </div>
-              )}
-            </div>
-          </div>
 
-          {/* Right Column: Walkthroughs & Docs */}
-          <div className="space-y-8">
-            <h2 className="text-white text-sm font-semibold tracking-wider uppercase opacity-80">Walkthroughs</h2>
-            
-            <div className="space-y-3">
-              {[
-                { title: "Get started with full-stack development", desc: "Initialize frontend, backend, and static file routers in one click.", icon: Layers, color: "text-[#00c896]" },
-                { title: "Learn the AutoGenesis Fundamentals", desc: "Discover how AI builds, tests, and compiles files autonomously.", icon: BookOpen, color: "text-blue-400" },
-                { title: "Modernize with Copilot agent", desc: "Modify local workspace files and apply prompt updates on the fly.", icon: Sparkles, color: "text-purple-400" }
-              ].map((wt, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 rounded-lg bg-white/[0.02] border border-white/5 hover:border-white/10 hover:bg-white/[0.04] transition-all cursor-pointer flex gap-4 group"
-                  onClick={() => setIsNewModalOpen(true)}
-                >
-                  <div className="shrink-0 mt-1">
-                    <wt.icon className={`w-5 h-5 ${wt.color}`} />
+                {/* Pagination Controls */}
+                {filteredWorkspaces.length > PAGE_SIZE && (
+                  <div className="flex items-center justify-between border-t border-white/[0.06] pt-4 select-none">
+                    <span className="text-xs text-white/35">
+                      Showing {(currentPage - 1) * PAGE_SIZE + 1}–
+                      {Math.min(currentPage * PAGE_SIZE, filteredWorkspaces.length)} of{" "}
+                      {filteredWorkspaces.length} workspaces
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                        disabled={currentPage === 1}
+                        className="px-3 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-white/50 hover:text-white disabled:opacity-40 disabled:hover:bg-white/[0.03] disabled:hover:text-white/50 text-xs font-semibold cursor-pointer transition-all"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        onClick={() =>
+                          setCurrentPage((prev) =>
+                            Math.min(prev + 1, Math.ceil(filteredWorkspaces.length / PAGE_SIZE))
+                          )
+                        }
+                        disabled={currentPage >= Math.ceil(filteredWorkspaces.length / PAGE_SIZE)}
+                        className="px-3 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-white/50 hover:text-white disabled:opacity-40 disabled:hover:bg-white/[0.03] disabled:hover:text-white/50 text-xs font-semibold cursor-pointer transition-all"
+                      >
+                        Next
+                      </button>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <h3 className="text-sm font-semibold text-white/80 group-hover:text-white transition-colors">{wt.title}</h3>
-                    <p className="text-xs text-white/40 leading-relaxed">{wt.desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-4 border-t border-white/5 text-xs text-white/30 flex justify-between items-center">
-              <span>AutoGenesis Engine v3.1</span>
-              <div className="flex gap-4">
-                <span className="hover:text-white cursor-pointer transition-colors">Documentation</span>
-                <span className="hover:text-white cursor-pointer transition-colors">Keyboard Shortcuts</span>
+                )}
               </div>
-            </div>
+            )}
           </div>
 
+          {/* Right Sidebar templates / activity feed */}
+          <div className="lg:col-span-1 border-t lg:border-t-0 lg:border-l border-white/[0.06] pt-8 lg:pt-0 lg:pl-8">
+            <SidebarActivity
+              buildHistory={buildHistory}
+              onSelectTemplate={handleSelectTemplate}
+              onOpenWorkspace={handleOpenWorkspace}
+            />
+          </div>
         </div>
       </main>
 
-      {/* New Workspace Creation Modal */}
-      <AnimatePresence>
-        {isNewModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-              onClick={() => setIsNewModalOpen(false)}
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.97, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 8 }}
-              className="relative w-full max-w-lg rounded-xl overflow-hidden border border-[#2d2d2d] bg-[#1e1e1e] flex flex-col p-6 space-y-5"
-              style={{ boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}
-            >
-              <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                <h2 className="text-white text-base font-semibold">Generate New Workspace</h2>
-                <button
-                  onClick={() => { setIsNewModalOpen(false); setNewProjFramework("auto"); }}
-                  className="p-1 rounded text-white/30 hover:text-white transition-colors bg-transparent border-none cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
+      {/* Creation Modal */}
+      <NewProjectModal
+        isOpen={isNewModalOpen}
+        onClose={() => {
+          setIsNewModalOpen(false);
+          setModalInitialValues(undefined);
+        }}
+        onCreate={handleCreateProject}
+        isCreating={creating}
+        initialValues={modalInitialValues}
+      />
 
-              <div className="space-y-4">
-                <div>
-                  <label htmlFor="new-proj-name" className="block text-xs font-semibold text-white/60 mb-1.5 uppercase tracking-wider">
-                    Workspace Name
-                  </label>
-                  <input
-                    id="new-proj-name"
-                    type="text"
-                    placeholder="e.g. portfolio-website"
-                    value={newProjName}
-                    onChange={(e) => { setNewProjName(e.target.value); setNameError(null); }}
-                    className="w-full text-sm px-3.5 py-2.5 rounded bg-[#252526] border border-white/5 text-white focus:outline-none focus:border-[#00c896]/50"
-                  />
-                  {nameError && <p className="text-xs text-red-400 mt-1.5">{nameError}</p>}
-                </div>
+      {/* Settings Modal */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        userEmail={userEmail}
+      />
 
-                {/* Framework Selector */}
-                <div>
-                  <label className="block text-xs font-semibold text-white/60 mb-2 uppercase tracking-wider">
-                    Framework
-                  </label>
-                  <div className="flex gap-2">
-                    {[
-                      { value: "auto", label: "🤖 Auto-detect" },
-                      { value: "React", label: "⚛️ React" },
-                      { value: "Next.js", label: "▲ Next.js" },
-                    ].map((opt) => (
-                      <button
-                        key={opt.value}
-                        onClick={() => setNewProjFramework(opt.value)}
-                        className={`flex-1 py-1.5 px-2 rounded text-xs font-medium border transition-all cursor-pointer ${
-                          newProjFramework === opt.value
-                            ? "bg-[#00c896]/15 border-[#00c896]/60 text-[#00c896]"
-                            : "bg-transparent border-white/10 text-white/40 hover:text-white/70 hover:border-white/20"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[10px] text-white/25 mt-1.5">
-                    {newProjFramework === "auto"
-                      ? "AI detects the best type from your prompt (HTML, Python, React, etc.)"
-                      : newProjFramework === "React"
-                      ? "Generates a React + Vite + TypeScript project"
-                      : "Generates a Next.js App Router + TypeScript project"}
-                  </p>
-                </div>
-
-                <div>
-                  <label htmlFor="new-proj-prompt" className="block text-xs font-semibold text-white/60 mb-1.5 uppercase tracking-wider">
-                    What should the workspace generate?
-                  </label>
-                  <textarea
-                    id="new-proj-prompt"
-                    placeholder="E.g. A sleek portfolio website with interactive filter tabs, a contact form, and full backend integrations..."
-                    value={newProjPrompt}
-                    onChange={(e) => setNewProjPrompt(e.target.value)}
-                    className="w-full text-sm px-3.5 py-2.5 rounded bg-[#252526] border border-white/5 text-white focus:outline-none focus:border-[#00c896]/50 h-28 resize-none"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-white/5">
-                <button
-                  onClick={() => setIsNewModalOpen(false)}
-                  className="px-4 py-2 rounded text-xs text-white/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleCreate}
-                  disabled={creating}
-                  className="px-5 py-2 rounded bg-[#00c896] hover:bg-[#00e0a7] text-black font-semibold text-xs transition-colors disabled:opacity-40 cursor-pointer flex items-center gap-1.5"
-                >
-                  {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  <span>Create Workspace</span>
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Rename Dialog Modal */}
-      <AnimatePresence>
-        {editingProject && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/60" onClick={() => setEditingProject(null)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.97 }}
-              className="relative w-full max-w-sm rounded-xl overflow-hidden bg-[#1e1e1e] border border-[#2d2d2d] p-6 space-y-4"
-            >
-              <h2 className="text-white text-sm font-semibold">Rename Workspace</h2>
+      {/* Rename dialog inline modal */}
+      {editingProject && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setEditingProject(null)} />
+          <div className="relative w-full max-w-sm rounded-2xl overflow-hidden bg-[#1e1e1f] border border-[#2d2d2d] p-6 space-y-4 shadow-2xl">
+            <h2 className="text-white text-xs font-bold uppercase tracking-wider">
+              Rename Workspace
+            </h2>
+            <form onSubmit={handleRenameSubmit} className="space-y-4">
               <input
                 type="text"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="w-full text-sm px-3 py-2 rounded bg-[#252526] border border-white/10 text-white focus:outline-none"
+                autoFocus
+                value={editingProject.name}
+                onChange={(e) =>
+                  setEditingProject({ ...editingProject, name: e.target.value })
+                }
+                className="w-full text-xs px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white focus:outline-none focus:border-[#00C896]/45"
               />
               <div className="flex justify-end gap-3">
-                <button onClick={() => setEditingProject(null)} className="px-3 py-1.5 text-xs text-white/40 hover:text-white cursor-pointer bg-transparent border-none">
+                <button
+                  type="button"
+                  onClick={() => setEditingProject(null)}
+                  className="px-3 py-1.5 text-xs text-white/40 hover:text-white cursor-pointer bg-transparent border-none"
+                >
                   Cancel
                 </button>
                 <button
-                  onClick={handleRenameSubmit}
-                  disabled={renaming || !editName.trim()}
-                  className="px-4 py-1.5 rounded bg-[#00c896] hover:bg-[#00e0a7] text-black font-semibold text-xs cursor-pointer"
+                  type="submit"
+                  disabled={!editingProject.name.trim()}
+                  className="px-4 py-1.5 rounded-xl bg-[#00c896] hover:bg-[#00e0a7] text-black font-semibold text-xs cursor-pointer disabled:opacity-40"
                 >
-                  {renaming && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />}
-                  Save
+                  Save Changes
                 </button>
               </div>
-            </motion.div>
+            </form>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
 
-      {/* Toast popup */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded bg-[#2d2d2d] border border-white/10 text-xs font-medium text-white/90 shadow-2xl"
-          >
-            {toast}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Toast Alert popup notification */}
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl bg-[#1a1a1b] border border-white/[0.08] text-xs font-medium text-white/95 shadow-2xl animate-bounce">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
