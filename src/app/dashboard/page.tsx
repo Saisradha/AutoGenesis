@@ -297,8 +297,20 @@ function DashboardContent() {
       setIsNewModalOpen(false);
       setModalInitialValues(undefined);
       router.push(`/workspace/${proj.id}`);
-    } catch (err: unknown) {
+    } catch (err: any) {
       console.error("Workspace creation failed:", err);
+      if (err && typeof err === "object") {
+        console.error("Workspace creation failed details:", {
+          message: err.message,
+          code: err.code,
+          details: err.details,
+          hint: err.hint,
+          status: err.status,
+          stack: err.stack,
+          keys: Object.keys(err),
+          ownProps: Object.getOwnPropertyNames(err)
+        });
+      }
       const errorMsg = parseError(err);
       showToast(errorMsg);
     } finally {
