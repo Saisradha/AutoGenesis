@@ -1,4 +1,3 @@
-const fetch = require("node-fetch");
 const { SYSTEM_PLANNER } = require("./prompts");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";

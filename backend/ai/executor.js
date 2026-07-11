@@ -1,4 +1,3 @@
-const fetch = require("node-fetch");
 const { SYSTEM_EXECUTOR } = require("./prompts");
 const { computeDiff } = require("./editor");
 
