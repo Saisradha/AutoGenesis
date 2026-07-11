@@ -21,9 +21,7 @@ export async function listProjects(
 ): Promise<Project[]> {
   let query = supabase.from("projects").select("*");
 
-  if (options?.showDeleted) {
-    query = query.not("deleted_at", "is", null);
-  } else {
+  if (!options?.showDeleted) {
     query = query.is("deleted_at", null);
   }
 

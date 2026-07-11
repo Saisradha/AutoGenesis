@@ -451,20 +451,64 @@ function DashboardContent() {
       const filePromises: Array<Promise<{ path: string; content: string }>> = [];
 
       zip.forEach((relativePath, zipEntry) => {
-        if (!zipEntry.dir) {
-          filePromises.push(
-            zipEntry.async("string").then((content) => ({
-              path: relativePath,
-              content,
-            }))
-          );
+        if (zipEntry.dir) return;
+
+        const name = zipEntry.name;
+        // Skip system/git/ide directories and metadata files
+        if (
+          name.includes("__MACOSX") ||
+          name.includes(".DS_Store") ||
+          name.includes(".git/") ||
+          name.includes(".github/") ||
+          name.includes(".vscode/") ||
+          name.includes(".idea/") ||
+          name.endsWith("Thumbs.db")
+        ) {
+          return;
         }
+
+        // Skip common large binaries or image files
+        const ext = name.split(".").pop()?.toLowerCase();
+        const binaryExtensions = [
+          "png", "jpg", "jpeg", "gif", "ico", "pdf", "zip", 
+          "tar", "gz", "exe", "dll", "so", "dylib", "woff", 
+          "woff2", "ttf", "eot", "mp4", "mp3", "wav"
+        ];
+        if (ext && binaryExtensions.includes(ext)) {
+          return;
+        }
+
+        filePromises.push(
+          zipEntry.async("string").then((content) => ({
+            path: relativePath.replace(/\\/g, "/"),
+            content,
+          }))
+        );
       });
 
       const extractedFiles = await Promise.all(filePromises);
       if (extractedFiles.length === 0) {
         throw new Error("No files in ZIP archive.");
       }
+
+      // Detect if there is a common root folder prefix
+      const paths = extractedFiles.map((f) => f.path);
+      let commonPrefix = "";
+      if (paths.length > 0) {
+        const firstParts = paths[0].split("/");
+        if (firstParts.length > 1) {
+          const candidate = firstParts[0] + "/";
+          if (paths.every((p) => p.startsWith(candidate))) {
+            commonPrefix = candidate;
+          }
+        }
+      }
+
+      // Trim the common prefix
+      const cleanedFiles = extractedFiles.map((f) => ({
+        path: commonPrefix ? f.path.substring(commonPrefix.length) : f.path,
+        content: f.content,
+      }));
 
       const baseName = file.name.replace(/\.[^/.]+$/, "");
       const newProj = await createProject(supabase, userId, {
@@ -474,7 +518,7 @@ function DashboardContent() {
         tags: ["imported", "zip"],
       });
 
-      await batchUpsertFiles(supabase, newProj.id, extractedFiles);
+      await batchUpsertFiles(supabase, newProj.id, cleanedFiles);
 
       setAllWorkspaces((prev) => [newProj, ...prev]);
       showToast("ZIP Import Successful.");
