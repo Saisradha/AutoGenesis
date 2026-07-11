@@ -7,7 +7,8 @@ import { listFiles, batchUpsertFiles, upsertFile, deleteFile, renameFile, duplic
 import { listChats, addChat } from "@/lib/chats";
 import { generateProject, chatWithAI } from "@/lib/generation";
 import { updateProjectStatus, setDeployedUrl } from "@/lib/projects";
-import { loadWorkspaceState, createDebouncedSaver, getDefaultState } from "@/lib/workspaceState";
+import { loadWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
+import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
 import type { Project } from "@/types/project";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
 import type { ChatMessage } from "@/types/chat";
@@ -27,7 +28,7 @@ import CommandPalette from "./workspace/CommandPalette";
 // Icons for Activity Bar
 import {
   Files, Search, GitBranch, Play, Grid,
-  Settings, Bot, Loader2, History, Terminal,
+  Settings, Bot, Loader2,
 } from "lucide-react";
 
 import JSZip from "jszip";
@@ -62,6 +63,23 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [pinnedTabs, setPinnedTabs] = useState<string[]>([]);
   const [dirtyFiles, setDirtyFiles] = useState<Set<string>>(new Set());
   const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "unsaved">("saved");
+
+  // Git integration state
+  const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
+  const [isSyncingGit, setIsSyncingGit] = useState(false);
+  const [remoteUrl, setRemoteUrl] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem(`git-remote-${project.id}`) || "";
+    }
+    return "";
+  });
+
+  const handleRemoteUrlChange = (url: string) => {
+    setRemoteUrl(url);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`git-remote-${project.id}`, url);
+    }
+  };
 
   // Chats state
   const [chats, setChats] = useState<ChatMessage[]>([]);
@@ -165,6 +183,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   function stopResize() {
     resizeRef.current.type = null;
     document.body.style.cursor = "";
@@ -194,6 +213,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       try {
         const fileList = await listFiles(supabase, project.id);
         setFiles(fileList);
+
+        // Fetch initial Git status
+        try {
+          const status = await fetchGitStatus(
+            project.id,
+            fileList.map((f) => ({ path: f.path, content: f.content }))
+          );
+          setGitStatus(status);
+        } catch (gitErr) {
+          console.error("Failed to load initial Git status:", gitErr);
+        }
 
         // Only set default open file if no saved state
         const savedState = loadWorkspaceState(project.id);
@@ -243,6 +273,59 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }, 0);
     return () => clearTimeout(timer);
   }, [addLog]);
+
+  // Helper to trigger Git sync (commit & push)
+  const triggerAutoSync = useCallback(
+    async (actionMessage: string, currentFiles: ProjectFile[]) => {
+      if (!project.id) return;
+      setIsSyncingGit(true);
+      try {
+        const payload = currentFiles.map((f) => ({
+          path: f.path,
+          content: f.content,
+        }));
+        const res = await syncGitRepository(project.id, payload, remoteUrl, actionMessage);
+        setGitStatus(res.status);
+
+        if (res.committed) {
+          addLog(`Git committed: "${actionMessage}"`, "success");
+        }
+        if (remoteUrl) {
+          if (res.pushStatus === "success") {
+            addLog("Git pushed changes to remote origin.", "success");
+          } else if (res.pushStatus === "failed") {
+            addLog(`Git remote push failed: ${res.pushError}`, "error");
+          }
+        }
+      } catch (err: any) {
+        console.error("Auto-sync Git error:", err.message);
+        addLog(`Git auto-sync failed: ${err.message}`, "error");
+      } finally {
+        setIsSyncingGit(false);
+      }
+    },
+    [project.id, remoteUrl, addLog]
+  );
+
+  const refreshGitStatus = useCallback(async () => {
+    if (!project.id) return;
+    setIsSyncingGit(true);
+    try {
+      const payload = files.map((f) => ({ path: f.path, content: f.content }));
+      const status = await fetchGitStatus(project.id, payload);
+      setGitStatus(status);
+    } catch (err: any) {
+      console.error("Failed to refresh Git status:", err.message);
+      addLog(`Failed to refresh Git status: ${err.message}`, "error");
+    } finally {
+      setIsSyncingGit(false);
+    }
+  }, [project.id, files, addLog]);
+
+  const handleCommitAndPush = async (message: string) => {
+    if (!message.trim()) return;
+    await triggerAutoSync(message, files);
+  };
 
   // ── Keyboard Shortcuts ──
   useEffect(() => {
@@ -353,6 +436,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         await updateProjectStatus(supabase, project.id, "completed");
         setProject((prev) => ({ ...prev, status: "completed" }));
         addLog("Workspace updated successfully.", "success");
+
+        // Sync & auto-commit AI generation
+        triggerAutoSync(`feat: AI generated project - ${trimmed}`, saved);
       }
     } catch (err: unknown) {
       console.error(err);
@@ -416,10 +502,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         addLog(`Applying patches to ${response.files.length} files...`, "info");
         const updated = await batchUpsertFiles(supabase, project.id, response.files);
 
+        let mergedFiles: ProjectFile[] = [];
         setFiles((prev) => {
           const map = new Map(prev.map((f) => [f.path, f]));
           updated.forEach((f) => map.set(f.path, f));
-          return Array.from(map.values());
+          mergedFiles = Array.from(map.values());
+          return mergedFiles;
         });
 
         if (updated.length > 0) {
@@ -430,6 +518,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           setActiveFilePath(firstPath);
         }
         addLog("Workspace patches applied successfully.", "success");
+
+        // Sync & auto-commit AI chat refactor
+        triggerAutoSync(`feat(ai): refactor files based on user instruction`, mergedFiles);
       }
     } catch (err: unknown) {
       console.error(err);
@@ -464,9 +555,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         return;
       }
       const newFile = await upsertFile(supabase, project.id, normalized, "", "");
-      setFiles((prev) => [...prev, newFile]);
+      
+      let updatedFiles: ProjectFile[] = [];
+      setFiles((prev) => {
+        updatedFiles = [...prev, newFile];
+        return updatedFiles;
+      });
       handleFileSelect(newFile.path);
       addLog(`Created: ${normalized}`, "success");
+
+      // Auto commit new file
+      triggerAutoSync(`feat: create file ${normalized}`, updatedFiles);
     } catch (err: unknown) {
       addLog(`Failed to create: ${err instanceof Error ? err.message : String(err)}`, "error");
     }
@@ -478,9 +577,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
     try {
       await deleteFile(supabase, fileId);
-      setFiles((prev) => prev.filter((f) => f.id !== fileId));
+      
+      let updatedFiles: ProjectFile[] = [];
+      setFiles((prev) => {
+        updatedFiles = prev.filter((f) => f.id !== fileId);
+        return updatedFiles;
+      });
       handleTabClose(targetFile.path);
       addLog(`Deleted: ${targetFile.path}`, "info");
+
+      // Auto commit file deletion
+      triggerAutoSync(`feat: delete file ${targetFile.path}`, updatedFiles);
     } catch (err: unknown) {
       addLog(`Delete failed: ${err instanceof Error ? err.message : String(err)}`, "error");
     }
@@ -494,9 +601,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       await renameFile(supabase, fileId, newPath);
       const oldPath = targetFile.path;
 
-      setFiles((prev) =>
-        prev.map((f) => (f.id === fileId ? { ...f, path: newPath } : f))
-      );
+      let updatedFiles: ProjectFile[] = [];
+      setFiles((prev) => {
+        updatedFiles = prev.map((f) => (f.id === fileId ? { ...f, path: newPath } : f));
+        return updatedFiles;
+      });
 
       // Update open tabs
       setOpenFilePaths((prev) => prev.map((p) => (p === oldPath ? newPath : p)));
@@ -504,6 +613,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       setPinnedTabs((prev) => prev.map((p) => (p === oldPath ? newPath : p)));
 
       addLog(`Renamed: ${oldPath} → ${newPath}`, "success");
+
+      // Auto commit rename
+      triggerAutoSync(`refactor: rename ${oldPath} to ${newPath}`, updatedFiles);
     } catch (err: unknown) {
       addLog(`Rename failed: ${err instanceof Error ? err.message : String(err)}`, "error");
     }
@@ -515,9 +627,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
     try {
       const newFile = await duplicateFile(supabase, project.id, targetFile);
-      setFiles((prev) => [...prev, newFile]);
+      
+      let updatedFiles: ProjectFile[] = [];
+      setFiles((prev) => {
+        updatedFiles = [...prev, newFile];
+        return updatedFiles;
+      });
       handleFileSelect(newFile.path);
       addLog(`Duplicated: ${targetFile.path}`, "success");
+
+      // Auto commit duplication
+      triggerAutoSync(`feat: duplicate file ${targetFile.path}`, updatedFiles);
     } catch (err: unknown) {
       addLog(`Duplicate failed: ${err instanceof Error ? err.message : String(err)}`, "error");
     }
@@ -525,9 +645,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
   async function handleContentChange(path: string, newContent: string) {
     setSaveStatus("saving");
-    setFiles((prev) =>
-      prev.map((f) => (f.path === path ? { ...f, content: newContent } : f))
-    );
+    let updatedFiles: ProjectFile[] = [];
+    setFiles((prev) => {
+      updatedFiles = prev.map((f) => (f.path === path ? { ...f, content: newContent } : f));
+      return updatedFiles;
+    });
 
     try {
       await upsertFile(supabase, project.id, path, newContent);
@@ -537,6 +659,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         return next;
       });
       setSaveStatus("saved");
+
+      // Auto commit save changes
+      triggerAutoSync(`fix: update content of ${path}`, updatedFiles);
     } catch (err: unknown) {
       console.error("Save failed:", err instanceof Error ? err.message : String(err));
       setSaveStatus("unsaved");
@@ -582,7 +707,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   // Search: open file at line
   function handleSearchOpenFile(path: string, line?: number) {
     handleFileSelect(path);
-    // TODO: scroll to line in Monaco
   }
 
   // Tab pinning
@@ -742,8 +866,13 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               )}
               {activeActivity === "git" && (
                 <SourceControlPanel
-                  files={files}
                   projectName={project.name}
+                  gitStatus={gitStatus}
+                  remoteUrl={remoteUrl}
+                  onRemoteUrlChange={handleRemoteUrlChange}
+                  onCommitAndPush={handleCommitAndPush}
+                  isSyncing={isSyncingGit}
+                  onRefresh={refreshGitStatus}
                 />
               )}
               {activeActivity === "debug" && (
@@ -853,6 +982,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         warningCount={0}
         projectId={project.id}
         saveStatus={saveStatus}
+        gitStatus={gitStatus}
       />
 
       {/* Deploy Modal */}

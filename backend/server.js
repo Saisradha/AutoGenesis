@@ -15,6 +15,8 @@ const {
   MAX_PROMPT_LENGTH,
 } = require("./services/generationService");
 
+const gitService = require("./services/gitService");
+
 // ── Environment validation ──────────────────────────────────────────────
 const REQUIRED_ENV_VARS = ["OPENROUTER_API_KEY"];
 const missing = REQUIRED_ENV_VARS.filter((key) => !process.env[key]);
@@ -129,6 +131,72 @@ app.post("/api/chat", async (req, res) => {
     res.json(result);
   } catch (error) {
     console.error("POST /api/chat failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/git/status ────────────────────────────────
+app.post("/api/git/status", async (req, res) => {
+  try {
+    const { projectId, files } = req.body;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required." });
+    }
+
+    // Sync files to workspace first to ensure Git repository is up to date
+    if (files && Array.isArray(files)) {
+      gitService.syncFilesToWorkspace(projectId, files);
+    }
+
+    const status = gitService.gitStatus(projectId);
+    res.json(status);
+  } catch (error) {
+    console.error("POST /api/git/status failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/git/sync ──────────────────────────────────
+app.post("/api/git/sync", async (req, res) => {
+  try {
+    const { projectId, files, remoteUrl, commitMessage } = req.body;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required." });
+    }
+    if (!files || !Array.isArray(files)) {
+      return res.status(400).json({ error: "files array is required." });
+    }
+
+    // 1. Mirror database files to disk
+    gitService.syncFilesToWorkspace(projectId, files);
+
+    // 2. Commit changes
+    const committed = gitService.gitCommit(projectId, commitMessage);
+
+    // 3. Push to remote if configured
+    let pushStatus = "idle";
+    let pushError = null;
+
+    if (remoteUrl) {
+      try {
+        pushStatus = gitService.gitPush(projectId, remoteUrl);
+      } catch (e) {
+        pushStatus = "failed";
+        pushError = e.message;
+      }
+    }
+
+    // 4. Retrieve refreshed Git status
+    const status = gitService.gitStatus(projectId);
+
+    res.json({
+      committed,
+      pushStatus,
+      pushError,
+      status,
+    });
+  } catch (error) {
+    console.error("POST /api/git/sync failed:", error.message);
     res.status(500).json({ error: error.message });
   }
 });

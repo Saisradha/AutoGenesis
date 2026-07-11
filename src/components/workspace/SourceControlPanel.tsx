@@ -1,30 +1,54 @@
 "use client";
 
+import { useState } from "react";
 import {
   GitBranch,
   GitCommit,
   RotateCcw,
   Plus,
-  Minus,
   CheckCircle2,
   Clock,
   FileCode,
+  Globe,
+  Loader2,
+  Check,
+  AlertTriangle,
 } from "lucide-react";
-import type { ProjectFile } from "@/types/file";
+import type { GitStatus } from "@/lib/git";
 
 interface SourceControlPanelProps {
-  files: ProjectFile[];
   projectName: string;
+  gitStatus: GitStatus | null;
+  remoteUrl: string;
+  onRemoteUrlChange: (url: string) => void;
+  onCommitAndPush: (message: string) => void;
+  isSyncing: boolean;
+  onRefresh: () => void;
 }
 
 export default function SourceControlPanel({
-  files,
   projectName,
+  gitStatus,
+  remoteUrl,
+  onRemoteUrlChange,
+  onCommitAndPush,
+  isSyncing,
+  onRefresh,
 }: SourceControlPanelProps) {
-  const modifiedFiles = files.slice(0, Math.min(files.length, 8));
+  const [commitMessage, setCommitMessage] = useState("");
+
+  const handleCommitSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSyncing) return;
+    onCommitAndPush(commitMessage.trim());
+    setCommitMessage("");
+  };
+
+  const pendingChanges = gitStatus?.pendingChanges || [];
+  const lastCommit = gitStatus?.lastCommit;
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex flex-col h-full overflow-hidden bg-[#252526]">
       {/* Header */}
       <div className="px-3 py-2 border-b border-white/5 flex items-center justify-between">
         <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest">
@@ -32,110 +56,174 @@ export default function SourceControlPanel({
         </span>
         <div className="flex gap-1">
           <button
-            className="p-1 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer"
-            title="Refresh"
+            onClick={onRefresh}
+            disabled={isSyncing}
+            className="p-1 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer disabled:opacity-30"
+            title="Refresh Git Status"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            className="p-1 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer"
-            title="Commit"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            {isSyncing ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RotateCcw className="w-3.5 h-3.5" />
+            )}
           </button>
         </div>
       </div>
 
-      {/* Commit message */}
-      <div className="px-3 py-2 border-b border-white/5">
+      {/* GitHub Repository Connection */}
+      <div className="px-3 py-2 border-b border-white/5 space-y-2">
+        <div className="flex items-center gap-1.5 text-[10px] text-white/40 font-bold uppercase tracking-wider">
+          <Globe className="w-3 h-3 text-[#00c896]" />
+          <span>GitHub Remote (Origin)</span>
+        </div>
         <input
-          placeholder="Message (Ctrl+Enter to commit)"
-          className="w-full text-xs px-2.5 py-1.5 rounded bg-[#3c3c3c] border border-white/10 text-white placeholder:text-white/25 focus:outline-none focus:border-[#007acc]"
+          value={remoteUrl}
+          onChange={(e) => onRemoteUrlChange(e.target.value)}
+          placeholder="https://github.com/user/repo.git"
+          className="w-full text-xs px-2.5 py-1.5 rounded bg-[#3c3c3c] border border-white/10 text-white placeholder:text-white/20 focus:outline-none focus:border-[#007acc]"
         />
       </div>
 
+      {/* Commit Input Form */}
+      <form onSubmit={handleCommitSubmit} className="px-3 py-2 border-b border-white/5 space-y-2">
+        <input
+          value={commitMessage}
+          onChange={(e) => setCommitMessage(e.target.value)}
+          placeholder="Message (Ctrl+Enter to Commit & Push)"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+              handleCommitSubmit(e);
+            }
+          }}
+          className="w-full text-xs px-2.5 py-1.5 rounded bg-[#3c3c3c] border border-white/10 text-white placeholder:text-white/25 focus:outline-none focus:border-[#007acc]"
+        />
+        <button
+          type="submit"
+          disabled={isSyncing || (!commitMessage.trim() && pendingChanges.length === 0)}
+          className="w-full py-1.5 rounded bg-[#007acc] hover:bg-[#0098ff] text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+        >
+          {isSyncing ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Syncing...
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="w-3.5 h-3.5" /> Commit & Push
+            </>
+          )}
+        </button>
+      </form>
+
       {/* Branch Info */}
-      <div className="px-3 py-2 border-b border-white/5">
-        <div className="flex items-center gap-2 text-xs">
+      <div className="px-3 py-2 border-b border-white/5 flex items-center justify-between text-xs">
+        <div className="flex items-center gap-2">
           <GitBranch className="w-3.5 h-3.5 text-[#00c896]" />
-          <span className="text-white/70 font-medium">main</span>
-          <span className="text-white/30 text-[10px]">• synced</span>
+          <span className="text-white/80 font-semibold">
+            {gitStatus?.branch || "main"}
+          </span>
+        </div>
+        <div className="flex items-center gap-1">
+          {gitStatus?.connected ? (
+            <span className="text-[10px] text-green-400 font-bold flex items-center gap-1">
+              <Check className="w-3 h-3" /> Connected
+            </span>
+          ) : (
+            <span className="text-[10px] text-white/30 font-semibold">
+              Local Only
+            </span>
+          )}
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         {/* Changes section */}
         <div className="py-1">
-          <div className="px-3 py-1.5 flex items-center justify-between text-xs text-white/50 hover:bg-white/5 cursor-pointer">
-            <span className="font-medium">Changes</span>
-            <span className="text-[10px] bg-white/10 px-1.5 rounded">
-              {modifiedFiles.length}
+          <div className="px-3 py-1.5 flex items-center justify-between text-xs text-white/50">
+            <span className="font-semibold">Changes</span>
+            <span className="text-[10px] bg-white/10 px-1.5 py-0.5 rounded-full font-bold">
+              {pendingChanges.length}
             </span>
           </div>
 
-          {modifiedFiles.map((file) => {
-            const fileName = file.path.split("/").pop() || file.path;
-            const dirPath = file.path.includes("/")
-              ? file.path.slice(0, file.path.lastIndexOf("/"))
-              : "";
-
-            return (
-              <div
-                key={file.id}
-                className="flex items-center gap-2 px-3 pl-6 py-1 text-xs text-white/60 hover:bg-white/5 cursor-pointer group"
-              >
-                <FileCode className="w-3.5 h-3.5 shrink-0 text-white/30" />
-                <span className="truncate flex-1">
-                  <span className="text-white/80">{fileName}</span>
-                  {dirPath && (
-                    <span className="text-white/25 ml-1.5">{dirPath}</span>
-                  )}
-                </span>
-                <span className="text-[10px] font-bold text-green-400 shrink-0">
-                  M
-                </span>
-                <div className="hidden group-hover:flex gap-0.5">
-                  <button className="p-0.5 hover:bg-white/10 rounded cursor-pointer" title="Stage">
-                    <Plus className="w-3 h-3 text-white/40" />
-                  </button>
-                  <button className="p-0.5 hover:bg-white/10 rounded cursor-pointer" title="Discard">
-                    <RotateCcw className="w-3 h-3 text-white/40" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Recent commits */}
-        <div className="border-t border-white/5 py-1">
-          <div className="px-3 py-1.5 text-xs text-white/50 font-medium">
-            Recent Commits
-          </div>
-
-          {[
-            { hash: "802eeb0", msg: "feat: add framework selector", time: "2h ago" },
-            { hash: "bba73d7", msg: "feat: smart project generation", time: "4h ago" },
-            { hash: "d39153e", msg: "fix: route API calls through proxy", time: "1d ago" },
-          ].map((commit) => (
-            <div
-              key={commit.hash}
-              className="flex items-center gap-2 px-3 pl-6 py-1.5 text-xs hover:bg-white/5 cursor-pointer"
-            >
-              <GitCommit className="w-3.5 h-3.5 text-[#00c896] shrink-0" />
-              <div className="flex-1 truncate">
-                <span className="text-white/70 font-mono text-[10px]">
-                  {commit.hash}
-                </span>
-                <span className="text-white/50 ml-1.5">{commit.msg}</span>
-              </div>
-              <span className="text-white/25 text-[10px] shrink-0 flex items-center gap-1">
-                <Clock className="w-2.5 h-2.5" />
-                {commit.time}
-              </span>
+          {pendingChanges.length === 0 ? (
+            <div className="px-6 py-4 text-center text-xs text-white/20 italic">
+              No unstaged changes in repository
             </div>
-          ))}
+          ) : (
+            pendingChanges.map((change, idx) => {
+              const fileName = change.path.split("/").pop() || change.path;
+              const dirPath = change.path.includes("/")
+                ? change.path.slice(0, change.path.lastIndexOf("/"))
+                : "";
+
+              // Map git porcelain statuses to colors/labels
+              let badgeColor = "text-green-400";
+              let badgeText = "A";
+              if (change.status === "M") {
+                badgeColor = "text-amber-400";
+                badgeText = "M";
+              } else if (change.status === "D") {
+                badgeColor = "text-red-400";
+                badgeText = "D";
+              } else if (change.status === "??") {
+                badgeColor = "text-green-400";
+                badgeText = "U";
+              }
+
+              return (
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 px-3 pl-6 py-1 text-xs hover:bg-white/[0.03] cursor-pointer group"
+                >
+                  <FileCode className="w-3.5 h-3.5 shrink-0 text-white/30" />
+                  <span className="truncate flex-1">
+                    <span className="text-white/80">{fileName}</span>
+                    {dirPath && (
+                      <span className="text-white/20 ml-1.5 text-[10px]">
+                        {dirPath}
+                      </span>
+                    )}
+                  </span>
+                  <span className={`text-[10px] font-bold ${badgeColor} shrink-0 w-4 text-center`}>
+                    {badgeText}
+                  </span>
+                </div>
+              );
+            })
+          )}
         </div>
+
+        {/* Last Commit details */}
+        {lastCommit && (
+          <div className="border-t border-white/5 py-2">
+            <div className="px-3 py-1.5 text-[10px] font-bold text-white/40 uppercase tracking-widest">
+              Last Commit
+            </div>
+            <div className="px-3 py-2 bg-white/[0.01] border border-white/5 rounded-md mx-3 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs">
+                <GitCommit className="w-3.5 h-3.5 text-[#00c896]" />
+                <span className="text-[#00c896] font-mono font-semibold">
+                  {lastCommit.hash}
+                </span>
+                <span className="text-white/70 truncate flex-1 font-medium">
+                  {lastCommit.message}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 text-[10px] text-white/30 pl-5">
+                <Clock className="w-2.5 h-2.5" />
+                <span>{lastCommit.time}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Sync / Error warnings */}
+        {gitStatus?.error && (
+          <div className="mx-3 mt-2 p-2.5 rounded bg-red-500/5 border border-red-500/10 text-red-400 text-[11px] leading-relaxed flex gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <div className="break-all">{gitStatus.error}</div>
+          </div>
+        )}
       </div>
     </div>
   );

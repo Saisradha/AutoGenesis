@@ -9,7 +9,9 @@ import {
   Sparkles,
   Save,
   Bell,
+  Check,
 } from "lucide-react";
+import type { GitStatus } from "@/lib/git";
 
 interface StatusBarProps {
   language: string;
@@ -24,6 +26,7 @@ interface StatusBarProps {
   warningCount: number;
   projectId: string;
   saveStatus: "saved" | "saving" | "unsaved";
+  gitStatus?: GitStatus | null;
 }
 
 export default function StatusBar({
@@ -39,7 +42,11 @@ export default function StatusBar({
   warningCount,
   projectId,
   saveStatus,
+  gitStatus,
 }: StatusBarProps) {
+  const currentBranch = gitStatus?.branch || gitBranch || "main";
+  const changesCount = gitStatus?.pendingChanges?.length || 0;
+
   return (
     <div
       className="h-[22px] flex items-center justify-between px-2.5 text-[11px] select-none shrink-0 border-t z-30"
@@ -51,10 +58,15 @@ export default function StatusBar({
     >
       {/* Left section */}
       <div className="flex items-center gap-3">
-        {/* Git Branch */}
+        {/* Git Branch & Changes */}
         <button className="flex items-center gap-1 hover:bg-white/10 px-1.5 py-0.5 rounded transition-colors cursor-pointer">
           <GitBranch className="w-3 h-3" />
-          <span>{gitBranch}</span>
+          <span>{currentBranch}</span>
+          {changesCount > 0 && (
+            <span className="ml-1 bg-yellow-400 text-black px-1 rounded-full text-[9px] font-bold">
+              {changesCount}
+            </span>
+          )}
         </button>
 
         {/* Errors & Warnings */}
