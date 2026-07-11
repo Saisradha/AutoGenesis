@@ -15,9 +15,14 @@ import {
   BookOpen,
   RefreshCw,
   Zap,
-  ChevronDown,
   FileCode,
   Cpu,
+  CheckCircle2,
+  Circle,
+  Play,
+  Brain,
+  History,
+  Plus,
 } from "lucide-react";
 import type { ChatMessage } from "@/types/chat";
 import type { ProjectFile } from "@/types/file";
@@ -28,12 +33,38 @@ export interface Attachment {
   content: string; // Base64 data URL for images, raw text for code/files
 }
 
+export interface PlanTask {
+  title: string;
+  description?: string;
+  status: "pending" | "running" | "completed" | "failed" | "cancelled";
+  filesToEdit?: string[];
+}
+
+export interface PlanInfo {
+  goal: string;
+  tasks: PlanTask[];
+}
+
+export interface MemoryItem {
+  key: string;
+  value: string;
+}
+
 interface AIChatProps {
   messages: ChatMessage[];
   onSendMessage: (content: string, attachments: Attachment[]) => void;
   isSending: boolean;
   files?: ProjectFile[];
+  
+  // Phase 4 Planning / Memory extensions
+  plan?: PlanInfo | null;
+  onStartExecution?: () => void;
+  isExecutingPlan?: boolean;
+  memories?: MemoryItem[];
+  onAddMemory?: (key: string, value: string) => void;
 }
+
+type TabType = "chat" | "plan" | "memory";
 
 const quickActions = [
   { id: "generate", label: "Generate", icon: Wand2, color: "#00c896" },
@@ -48,12 +79,22 @@ export default function AIChat({
   onSendMessage,
   isSending,
   files = [],
+  plan = null,
+  onStartExecution,
+  isExecutingPlan = false,
+  memories = [],
+  onAddMemory,
 }: AIChatProps) {
+  const [activeTab, setActiveTab] = useState<TabType>("chat");
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [showFilePicker, setShowFilePicker] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Custom Memory form state
+  const [newMemoryKey, setNewMemoryKey] = useState("");
+  const [newMemoryValue, setNewMemoryValue] = useState("");
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -127,18 +168,23 @@ export default function AIChat({
     const prompts: Record<string, string> = {
       generate: "Generate the code for this project based on the requirements.",
       fix: "Analyze the current code for bugs and fix any issues you find.",
-      explain:
-        "Explain how the current codebase works, including the architecture and key components.",
-      refactor:
-        "Refactor the current code to improve readability, maintainability, and follow best practices.",
-      optimize:
-        "Optimize the current code for better performance, smaller bundle size, and faster execution.",
+      explain: "Explain how the current codebase works, including the architecture and key components.",
+      refactor: "Refactor the current code to improve readability, maintainability, and follow best practices.",
+      optimize: "Optimize the current code for better performance, smaller bundle size, and faster execution.",
     };
 
     const prompt = prompts[actionId] || "";
     if (prompt) {
       onSendMessage(prompt, []);
     }
+  };
+
+  const handleAddMemorySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newMemoryKey.trim() || !newMemoryValue.trim() || !onAddMemory) return;
+    onAddMemory(newMemoryKey.trim(), newMemoryValue.trim());
+    setNewMemoryKey("");
+    setNewMemoryValue("");
   };
 
   // Simple markdown-like rendering for code blocks
@@ -186,108 +232,283 @@ export default function AIChat({
         </div>
       </div>
 
-      {/* Messages List */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar bg-[#1e1e1e]">
-        {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center p-4 gap-4">
-            <div className="w-12 h-12 rounded-xl bg-[#00c896]/10 border border-[#00c896]/20 flex items-center justify-center">
-              <Sparkles className="w-6 h-6 text-[#00c896]" />
-            </div>
-            <div>
-              <p className="text-xs text-white/50 font-medium mb-1">
-                AutoGenesis AI Assistant
-              </p>
-              <p className="text-[11px] text-white/25 max-w-[220px]">
-                Ask me to create features, fix bugs, or modify your code.
-                Changes are applied directly to your workspace.
-              </p>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="flex flex-wrap gap-1.5 justify-center">
-              {quickActions.map((action) => {
-                const Icon = action.icon;
-                return (
-                  <button
-                    key={action.id}
-                    onClick={() => handleQuickAction(action.id)}
-                    disabled={isSending}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[10px] font-medium border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] text-white/60 hover:text-white/80 transition-colors disabled:opacity-30 cursor-pointer"
-                  >
-                    <Icon className="w-3 h-3" style={{ color: action.color }} />
-                    {action.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          messages.map((msg) => {
-            const isAI = msg.role === "assistant";
-            return (
-              <div
-                key={msg.id}
-                className={`flex gap-2.5 ${
-                  isAI ? "self-start" : "ml-auto flex-row-reverse"
-                }`}
-                style={{ maxWidth: "90%" }}
-              >
-                <div
-                  className={`w-6 h-6 rounded-md shrink-0 flex items-center justify-center text-xs ${
-                    isAI
-                      ? "bg-[#00c896]/10 border border-[#00c896]/20 text-[#00c896]"
-                      : "bg-[#007acc]/20 border border-[#007acc]/30 text-[#007acc]"
-                  }`}
-                >
-                  {isAI ? (
-                    <Bot className="w-3.5 h-3.5" />
-                  ) : (
-                    <User className="w-3.5 h-3.5" />
-                  )}
-                </div>
-                <div
-                  className={`rounded-lg px-3 py-2 text-[12px] leading-relaxed ${
-                    isAI
-                      ? "bg-[#252526] border border-white/5 text-[#cccccc]"
-                      : "bg-[#007acc]/15 border border-[#007acc]/20 text-white/90"
-                  }`}
-                >
-                  {renderContent(msg.content)}
-                </div>
-              </div>
-            );
-          })
-        )}
-
-        {isSending && (
-          <div className="flex gap-2.5 self-start" style={{ maxWidth: "90%" }}>
-            <div className="w-6 h-6 rounded-md shrink-0 flex items-center justify-center text-xs bg-[#00c896]/10 border border-[#00c896]/20 text-[#00c896]">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            </div>
-            <div className="bg-[#252526] border border-white/5 rounded-lg px-3 py-2 text-[12px] text-white/40 flex items-center gap-2">
-              <div className="flex gap-1">
-                <div
-                  className="w-1.5 h-1.5 rounded-full bg-[#00c896] animate-bounce"
-                  style={{ animationDelay: "0ms" }}
-                />
-                <div
-                  className="w-1.5 h-1.5 rounded-full bg-[#00c896] animate-bounce"
-                  style={{ animationDelay: "150ms" }}
-                />
-                <div
-                  className="w-1.5 h-1.5 rounded-full bg-[#00c896] animate-bounce"
-                  style={{ animationDelay: "300ms" }}
-                />
-              </div>
-              <span>Analyzing and generating changes...</span>
-            </div>
-          </div>
-        )}
-        <div ref={messagesEndRef} />
+      {/* Tabs */}
+      <div className="h-[35px] bg-[#252526] border-b border-[#1e1e1e] flex items-center shrink-0">
+        <button
+          onClick={() => setActiveTab("chat")}
+          className={`flex-1 h-full flex items-center justify-center text-xs font-semibold border-b-2 cursor-pointer transition-colors ${
+            activeTab === "chat"
+              ? "text-white border-[#00c896]"
+              : "text-white/40 hover:text-white/60 border-transparent"
+          }`}
+        >
+          Chat
+        </button>
+        <button
+          onClick={() => setActiveTab("plan")}
+          className={`flex-1 h-full flex items-center justify-center text-xs font-semibold border-b-2 cursor-pointer transition-colors relative ${
+            activeTab === "plan"
+              ? "text-white border-[#00c896]"
+              : "text-white/40 hover:text-white/60 border-transparent"
+          }`}
+        >
+          Plan
+          {plan && plan.tasks.length > 0 && (
+            <span className="absolute right-3 w-1.5 h-1.5 rounded-full bg-[#00c896]" />
+          )}
+        </button>
+        <button
+          onClick={() => setActiveTab("memory")}
+          className={`flex-1 h-full flex items-center justify-center text-xs font-semibold border-b-2 cursor-pointer transition-colors ${
+            activeTab === "memory"
+              ? "text-white border-[#00c896]"
+              : "text-white/40 hover:text-white/60 border-transparent"
+          }`}
+        >
+          Memory
+        </button>
       </div>
 
-      {/* Quick Actions Bar (when messages exist) */}
-      {messages.length > 0 && (
+      {/* Content based on active tab */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#1e1e1e]">
+        {activeTab === "chat" && (
+          <div className="p-3 space-y-3">
+            {messages.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-4 gap-4 py-12">
+                <div className="w-12 h-12 rounded-xl bg-[#00c896]/10 border border-[#00c896]/20 flex items-center justify-center">
+                  <Sparkles className="w-6 h-6 text-[#00c896]" />
+                </div>
+                <div>
+                  <p className="text-xs text-white/50 font-medium mb-1">
+                    AutoGenesis AI Assistant
+                  </p>
+                  <p className="text-[11px] text-white/25 max-w-[220px]">
+                    Ask me to plan or build templates, write logic, or edit code.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 justify-center">
+                  {quickActions.map((action) => {
+                    const Icon = action.icon;
+                    return (
+                      <button
+                        key={action.id}
+                        onClick={() => handleQuickAction(action.id)}
+                        disabled={isSending}
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[10px] font-medium border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] text-white/60 hover:text-white/80 transition-colors disabled:opacity-30 cursor-pointer"
+                      >
+                        <Icon className="w-3 h-3" style={{ color: action.color }} />
+                        {action.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              messages.map((msg) => {
+                const isAI = msg.role === "assistant";
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex gap-2.5 ${
+                      isAI ? "self-start" : "ml-auto flex-row-reverse"
+                    }`}
+                    style={{ maxWidth: "90%" }}
+                  >
+                    <div
+                      className={`w-6 h-6 rounded-md shrink-0 flex items-center justify-center text-xs ${
+                        isAI
+                          ? "bg-[#00c896]/10 border border-[#00c896]/20 text-[#00c896]"
+                          : "bg-[#007acc]/20 border border-[#007acc]/30 text-[#007acc]"
+                      }`}
+                    >
+                      {isAI ? (
+                        <Bot className="w-3.5 h-3.5" />
+                      ) : (
+                        <User className="w-3.5 h-3.5" />
+                      )}
+                    </div>
+                    <div
+                      className={`rounded-lg px-3 py-2 text-[12px] leading-relaxed ${
+                        isAI
+                          ? "bg-[#252526] border border-white/5 text-[#cccccc]"
+                          : "bg-[#007acc]/15 border border-[#007acc]/20 text-white/90"
+                      }`}
+                    >
+                      {renderContent(msg.content)}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+
+            {isSending && (
+              <div className="flex gap-2.5 self-start" style={{ maxWidth: "90%" }}>
+                <div className="w-6 h-6 rounded-md shrink-0 flex items-center justify-center text-xs bg-[#00c896]/10 border border-[#00c896]/20 text-[#00c896]">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                </div>
+                <div className="bg-[#252526] border border-white/5 rounded-lg px-3 py-2 text-[12px] text-white/40 flex items-center gap-2">
+                  <div className="flex gap-1">
+                    <div className="w-1.5 h-1.5 rounded-full bg-[#00c896] animate-bounce" style={{ animationDelay: "0ms" }} />
+                    <div className="w-1.5 h-1.5 rounded-full bg-[#00c896] animate-bounce" style={{ animationDelay: "150ms" }} />
+                    <div className="w-1.5 h-1.5 rounded-full bg-[#00c896] animate-bounce" style={{ animationDelay: "300ms" }} />
+                  </div>
+                  <span>Thinking...</span>
+                </div>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+        )}
+
+        {activeTab === "plan" && (
+          <div className="p-4 space-y-4">
+            {plan ? (
+              <div className="space-y-4">
+                <div className="p-3 bg-white/[0.02] border border-white/5 rounded-lg">
+                  <h4 className="text-xs font-bold text-white/40 uppercase tracking-wider mb-1">Goal</h4>
+                  <p className="text-sm text-white/80 font-medium leading-relaxed">{plan.goal}</p>
+                </div>
+
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold text-white/40 uppercase tracking-wider mb-2">Tasks Checklist</h4>
+                  
+                  {plan.tasks.map((task, index) => {
+                    const isCompleted = task.status === "completed";
+                    const isRunning = task.status === "running";
+                    const isFailed = task.status === "failed";
+
+                    return (
+                      <div
+                        key={index}
+                        className={`flex gap-3 p-3 rounded-lg border transition-colors ${
+                          isRunning
+                            ? "bg-[#007acc]/5 border-[#007acc]/20 text-white"
+                            : isCompleted
+                            ? "bg-white/[0.01] border-white/5 text-white/40"
+                            : isFailed
+                            ? "bg-red-500/5 border-red-500/10 text-red-400"
+                            : "bg-transparent border-white/5 text-white/60"
+                        }`}
+                      >
+                        <div className="shrink-0 mt-0.5">
+                          {isCompleted ? (
+                            <CheckCircle2 className="w-4 h-4 text-[#00c896]" />
+                          ) : isRunning ? (
+                            <Loader2 className="w-4 h-4 text-[#007acc] animate-spin" />
+                          ) : isFailed ? (
+                            <X className="w-4 h-4 text-red-400" />
+                          ) : (
+                            <Circle className="w-4 h-4 text-white/20" />
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <span className={`text-xs font-semibold ${isCompleted ? "line-through" : ""}`}>
+                            {task.title}
+                          </span>
+                          {task.description && (
+                            <p className="text-[10px] text-white/30 leading-normal">{task.description}</p>
+                          )}
+                          {task.filesToEdit && task.filesToEdit.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {task.filesToEdit.map((f, idx) => (
+                                <span key={idx} className="text-[9px] font-mono bg-white/5 px-1.5 py-0.5 rounded text-white/40">
+                                  {f}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {onStartExecution && (
+                  <button
+                    onClick={onStartExecution}
+                    disabled={isExecutingPlan || plan.tasks.every(t => t.status === "completed")}
+                    className="btn-aurora-primary w-full py-2.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {isExecutingPlan ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Executing Plan Tasks...
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-4 h-4" /> Start Implementation
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="py-12 text-center text-xs text-white/20 italic space-y-2">
+                <History className="w-8 h-8 mx-auto text-white/10" />
+                <p>No active execution plan.</p>
+                <p className="text-[10px] text-white/10 max-w-[200px] mx-auto leading-normal">
+                  Describe what you want to build in the prompt input to compile a plan.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "memory" && (
+          <div className="p-4 space-y-4">
+            {/* Memory Form */}
+            {onAddMemory && (
+              <form onSubmit={handleAddMemorySubmit} className="space-y-2.5 p-3 rounded-lg bg-white/[0.01] border border-white/5">
+                <h4 className="text-[10px] font-bold text-white/40 uppercase tracking-widest flex items-center gap-1">
+                  <Brain className="w-3.5 h-3.5 text-[#00c896]" /> Add Project Memory
+                </h4>
+                <div className="space-y-1.5">
+                  <input
+                    value={newMemoryKey}
+                    onChange={(e) => setNewMemoryKey(e.target.value)}
+                    placeholder="Key (e.g. naming-style)"
+                    className="w-full text-xs px-2.5 py-1.5 rounded bg-[#3c3c3c] border border-white/10 text-white focus:outline-none focus:border-[#007acc]"
+                  />
+                  <input
+                    value={newMemoryValue}
+                    onChange={(e) => setNewMemoryValue(e.target.value)}
+                    placeholder="Value (e.g. camelCase, functional)"
+                    className="w-full text-xs px-2.5 py-1.5 rounded bg-[#3c3c3c] border border-white/10 text-white focus:outline-none focus:border-[#007acc]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={!newMemoryKey.trim() || !newMemoryValue.trim()}
+                  className="w-full py-1.5 rounded bg-[#00c896] hover:bg-[#00e0a7] text-black font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Save Memory Item
+                </button>
+              </form>
+            )}
+
+            {/* List memories */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-white/40 uppercase tracking-wider mb-2">Memory Catalog</h4>
+              
+              {memories.length === 0 ? (
+                <p className="text-xs text-white/20 italic">No persistent memory items configured.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {memories.map((m, idx) => (
+                    <div key={idx} className="flex justify-between items-center p-2 rounded bg-white/[0.02] border border-white/[0.03]">
+                      <span className="text-[11px] font-mono text-[#00c896] font-bold">{m.key}</span>
+                      <span className="text-xs text-white/70 font-semibold">{m.value}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Quick Actions (messages present and active Tab is chat) */}
+      {activeTab === "chat" && messages.length > 0 && (
         <div className="px-3 py-1.5 border-t border-white/5 flex gap-1 overflow-x-auto shrink-0 bg-[#252526]">
           {quickActions.map((action) => {
             const Icon = action.icon;
@@ -306,8 +527,8 @@ export default function AIChat({
         </div>
       )}
 
-      {/* Workspace File Picker */}
-      {showFilePicker && (
+      {/* File Picker */}
+      {activeTab === "chat" && showFilePicker && (
         <div className="px-3 py-2 border-t border-white/5 bg-[#252526] max-h-[150px] overflow-y-auto custom-scrollbar shrink-0">
           <div className="text-[10px] text-white/40 mb-1.5 font-medium">
             Attach Workspace File
@@ -337,8 +558,8 @@ export default function AIChat({
         </div>
       )}
 
-      {/* Attachment Previews */}
-      {attachments.length > 0 && (
+      {/* Attachment previews */}
+      {activeTab === "chat" && attachments.length > 0 && (
         <div className="px-3 py-1.5 border-t border-white/5 bg-[#252526] flex flex-wrap gap-1.5 shrink-0">
           {attachments.map((att, idx) => (
             <div
@@ -368,22 +589,21 @@ export default function AIChat({
         </div>
       )}
 
-      {/* Input Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="p-2.5 border-t border-[#2d2d2d] bg-[#252526] shrink-0"
-      >
-        <div className="flex gap-1.5 items-center">
-          <input
-            type="file"
-            multiple
-            ref={fileInputRef}
-            onChange={handleFileAttach}
-            className="hidden"
-          />
+      {/* Chat Input Form */}
+      {activeTab === "chat" && (
+        <form
+          onSubmit={handleSubmit}
+          className="p-2.5 border-t border-[#2d2d2d] bg-[#252526] shrink-0"
+        >
+          <div className="flex gap-1.5 items-center">
+            <input
+              type="file"
+              multiple
+              ref={fileInputRef}
+              onChange={handleFileAttach}
+              className="hidden"
+            />
 
-          {/* Attach dropdown */}
-          <div className="relative">
             <button
               type="button"
               onClick={() => setShowFilePicker(!showFilePicker)}
@@ -392,25 +612,25 @@ export default function AIChat({
             >
               <Paperclip className="w-4 h-4" />
             </button>
-          </div>
 
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={isSending}
-            placeholder="Ask AI to modify your code..."
-            className="flex-1 rounded-md px-3 py-[6px] text-xs bg-[#3c3c3c] border border-white/10 focus:outline-none focus:border-[#007acc] disabled:opacity-50 text-white placeholder:text-white/20"
-          />
-          <button
-            type="submit"
-            disabled={(!input.trim() && attachments.length === 0) || isSending}
-            className="p-1.5 rounded bg-[#00c896] hover:bg-[#00e0a7] text-black transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
-          >
-            <Send className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </form>
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={isSending}
+              placeholder="Ask AI to modify your code..."
+              className="flex-1 rounded-md px-3 py-[6px] text-xs bg-[#3c3c3c] border border-white/10 focus:outline-none focus:border-[#007acc] disabled:opacity-50 text-white placeholder:text-white/20"
+            />
+            <button
+              type="submit"
+              disabled={(!input.trim() && attachments.length === 0) || isSending}
+              className="p-1.5 rounded bg-[#00c896] hover:bg-[#00e0a7] text-black transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

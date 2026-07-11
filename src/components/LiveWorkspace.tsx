@@ -9,6 +9,8 @@ import { generateProject, chatWithAI } from "@/lib/generation";
 import { updateProjectStatus, setDeployedUrl } from "@/lib/projects";
 import { loadWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
 import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
+import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, type ExecutionResultFile } from "@/lib/ai";
+
 import type { Project } from "@/types/project";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
 import type { ChatMessage } from "@/types/chat";
@@ -17,13 +19,14 @@ import TopBar from "./workspace/TopBar";
 import FileExplorer from "./workspace/FileExplorer";
 import CodeEditor from "./workspace/CodeEditor";
 import TerminalPanel from "./workspace/TerminalPanel";
-import AIChat, { Attachment } from "./workspace/AIChat";
+import AIChat, { Attachment, PlanInfo, MemoryItem } from "./workspace/AIChat";
 import DeployModal from "./workspace/DeployModal";
 import StatusBar from "./workspace/StatusBar";
 import SearchPanel from "./workspace/SearchPanel";
 import SourceControlPanel from "./workspace/SourceControlPanel";
 import ExtensionsPanel from "./workspace/ExtensionsPanel";
 import CommandPalette from "./workspace/CommandPalette";
+import DiffViewer, { type DiffLine } from "./workspace/DiffViewer";
 
 // Icons for Activity Bar
 import {
@@ -80,6 +83,19 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       localStorage.setItem(`git-remote-${project.id}`, url);
     }
   };
+
+  // Phase 4 Planning / Memory states
+  const [plan, setPlan] = useState<PlanInfo | null>(null);
+  const [isExecutingPlan, setIsExecutingPlan] = useState(false);
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+
+  // Diff states
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [diffFilePath, setDiffFilePath] = useState("");
+  const [diffLines, setDiffLines] = useState<DiffLine[]>([]);
+  const [pendingDiffResolve, setPendingDiffResolve] = useState<{
+    resolve: (accept: boolean) => void;
+  } | null>(null);
 
   // Chats state
   const [chats, setChats] = useState<ChatMessage[]>([]);
@@ -157,6 +173,20 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       terminalTab,
     });
   }, [openFilePaths, activeFilePath, pinnedTabs, explorerWidth, rightPanelWidth, terminalHeight, isSidebarOpen, isTerminalOpen, activeActivity, expandedDirs, terminalTab]);
+
+  // Load project memories
+  useEffect(() => {
+    async function loadMemories() {
+      if (!project.id) return;
+      try {
+        const mems = await fetchMemory(project.id);
+        setMemories(mems);
+      } catch (err) {
+        console.error("Failed to load project memories:", err);
+      }
+    }
+    loadMemories();
+  }, [project.id]);
 
   // Resize Drag Tracking refs
   const resizeRef = useRef<{
@@ -327,6 +357,16 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     await triggerAutoSync(message, files);
   };
 
+  const handleAddMemoryItem = async (key: string, value: string) => {
+    try {
+      const newItem = await addMemory(project.id, key, value);
+      setMemories((prev) => [...prev.filter((m) => m.key !== key), newItem]);
+      addLog(`Memory added: ${key} = ${value}`, "success");
+    } catch (err: any) {
+      addLog(`Failed to add memory: ${err.message}`, "error");
+    }
+  };
+
   // ── Keyboard Shortcuts ──
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -453,6 +493,41 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   // Handle follow-up AI edit requests
   async function handleSendChatMessage(content: string, attachments: Attachment[]) {
     if ((!content.trim() && attachments.length === 0) || isChatSending) return;
+
+    // Detect complex build / planning requests
+    const isPlanRequest = content.toLowerCase().startsWith("/plan") ||
+                          content.toLowerCase().startsWith("plan ") ||
+                          content.toLowerCase().startsWith("build ") ||
+                          content.toLowerCase().startsWith("implement ") ||
+                          content.toLowerCase().startsWith("create ");
+
+    if (isPlanRequest) {
+      setIsChatSending(true);
+      addLog("Analyzing project context to generate execution plan...", "info");
+      try {
+        await indexWorkspace(project.id);
+        const cleanPrompt = content.replace(/^\/plan\s*/i, "");
+        const planData = await generatePlan(project.id, cleanPrompt);
+
+        const formattedPlan = {
+          goal: planData.goal,
+          tasks: planData.tasks.map((t: any) => ({
+            ...t,
+            status: "pending" as const,
+          })),
+        };
+
+        setPlan(formattedPlan);
+        setActiveActivity("copilot");
+        addLog("Plan generated successfully. Review and start it in the 'Plan' tab.", "success");
+      } catch (err: any) {
+        addLog(`Plan generation failed: ${err.message}`, "error");
+      } finally {
+        setIsChatSending(false);
+      }
+      return;
+    }
+
     setIsChatSending(true);
 
     try {
@@ -529,6 +604,108 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       setIsChatSending(false);
     }
   }
+
+  // Phase 4 Planning Execution Loop
+  const startPlanExecution = async () => {
+    if (!plan || isExecutingPlan) return;
+    setIsExecutingPlan(true);
+    addLog("Starting plan execution...", "info");
+
+    const updatedTasks = [...plan.tasks];
+
+    for (let i = 0; i < updatedTasks.length; i++) {
+      const task = updatedTasks[i];
+      if (task.status === "completed") continue;
+
+      updatedTasks[i] = { ...task, status: "running" };
+      setPlan({ ...plan, tasks: [...updatedTasks] });
+      addLog(`Running: ${task.title}...`, "info");
+
+      try {
+        const res = await executeTask(project.id, {
+          title: task.title,
+          description: task.description || "",
+          filesToEdit: task.filesToEdit || [],
+          planGoal: plan.goal,
+        });
+
+        if (res.status === "success" && res.files && res.files.length > 0) {
+          let allAccepted = true;
+
+          for (const resFile of res.files) {
+            // Wait for Accept/Reject User Action on DiffViewer
+            const userChoice = await new Promise<boolean>((resolve) => {
+              setDiffFilePath(resFile.path);
+              setDiffLines(resFile.diff);
+              setDiffOpen(true);
+              setPendingDiffResolve({ resolve });
+            });
+
+            setDiffOpen(false);
+
+            if (userChoice) {
+              await handleFileMerge(resFile);
+            } else {
+              allAccepted = false;
+            }
+          }
+
+          if (allAccepted) {
+            updatedTasks[i] = { ...task, status: "completed" };
+            addLog(`Completed: ${task.title}`, "success");
+
+            // Mandatory Conventional Commit + Push immediately for this completed step
+            const commitMessage = `feat(ai): implement ${task.title.toLowerCase()}`;
+            addLog(`Auto-committing completed task to Git...`, "info");
+            const payload = files.map((f) => ({ path: f.path, content: f.content }));
+            await syncGitRepository(project.id, payload, remoteUrl, commitMessage);
+            await refreshGitStatus();
+          } else {
+            updatedTasks[i] = { ...task, status: "failed" };
+            addLog(`Task rejected by user: ${task.title}`, "error");
+            break;
+          }
+        } else if (res.status === "failed") {
+          updatedTasks[i] = { ...task, status: "failed" };
+          addLog(`Task failed: ${res.error}`, "error");
+          break;
+        }
+      } catch (err: any) {
+        updatedTasks[i] = { ...task, status: "failed" };
+        addLog(`Task encountered error: ${err.message}`, "error");
+        break;
+      }
+
+      setPlan({ ...plan, tasks: [...updatedTasks] });
+    }
+
+    setIsExecutingPlan(false);
+    addLog("Plan execution finished.", "info");
+  };
+
+  const handleFileMerge = async (resFile: ExecutionResultFile) => {
+    if (resFile.action === "delete") {
+      const target = files.find((f) => f.path === resFile.path);
+      if (target) {
+        await deleteFile(supabase, target.id);
+        setFiles((prev) => prev.filter((f) => f.id !== target.id));
+        handleTabClose(resFile.path);
+        addLog(`Deleted file: ${resFile.path}`, "info");
+      }
+    } else {
+      const target = files.find((f) => f.path === resFile.path);
+      if (target) {
+        await upsertFile(supabase, project.id, resFile.path, resFile.content);
+        setFiles((prev) => prev.map((f) => f.path === resFile.path ? { ...f, content: resFile.content } : f));
+        addLog(`Updated file: ${resFile.path}`, "success");
+      } else {
+        const newFile = await upsertFile(supabase, project.id, resFile.path, resFile.content, "");
+        setFiles((prev) => [...prev, newFile]);
+        handleFileSelect(newFile.path);
+        addLog(`Created file: ${resFile.path}`, "success");
+      }
+    }
+  };
 
   // Explorer operations handlers
   function handleFileSelect(path: string) {
@@ -889,6 +1066,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                   onSendMessage={handleSendChatMessage}
                   isSending={isChatSending}
                   files={files}
+                  plan={plan}
+                  onStartExecution={startPlanExecution}
+                  isExecutingPlan={isExecutingPlan}
+                  memories={memories}
+                  onAddMemory={handleAddMemoryItem}
                 />
               )}
             </div>
@@ -964,6 +1146,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             onSendMessage={handleSendChatMessage}
             isSending={isChatSending}
             files={files}
+            plan={plan}
+            onStartExecution={startPlanExecution}
+            isExecutingPlan={isExecutingPlan}
+            memories={memories}
+            onAddMemory={handleAddMemoryItem}
           />
         </div>
       </div>
@@ -1003,6 +1190,16 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           handleFileSelect(path);
           setIsCommandPaletteOpen(false);
         }}
+      />
+
+      {/* Diff Viewer Dialog */}
+      <DiffViewer
+        isOpen={diffOpen}
+        onClose={() => pendingDiffResolve?.resolve(false)}
+        filePath={diffFilePath}
+        diffLines={diffLines}
+        onAccept={() => pendingDiffResolve?.resolve(true)}
+        onReject={() => pendingDiffResolve?.resolve(false)}
       />
     </div>
   );
