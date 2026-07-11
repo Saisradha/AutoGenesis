@@ -1,8 +1,17 @@
 "use client";
 
-import { useRef, useCallback } from "react";
+import { useRef, useCallback, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { X, Loader2 } from "lucide-react";
+import {
+  X,
+  Loader2,
+  Pin,
+  PinOff,
+  MoreHorizontal,
+  Keyboard,
+  FileCode,
+  Command,
+} from "lucide-react";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
@@ -21,6 +30,14 @@ interface CodeEditorProps {
   onTabClose: (path: string) => void;
   onContentChange: (path: string, content: string) => void;
   readOnly?: boolean;
+  pinnedTabs?: string[];
+  onPinTab?: (path: string) => void;
+  onUnpinTab?: (path: string) => void;
+  onCursorChange?: (line: number, column: number) => void;
+  dirtyFiles?: Set<string>;
+  minimapEnabled?: boolean;
+  wordWrap?: boolean;
+  editorTheme?: string;
 }
 
 function getMonacoLanguage(language: string): string {
@@ -36,6 +53,11 @@ function getMonacoLanguage(language: string): string {
     xml: "xml",
     yaml: "yaml",
     plaintext: "plaintext",
+    python: "python",
+    java: "java",
+    go: "go",
+    php: "php",
+    sql: "sql",
   };
   return map[language] || "plaintext";
 }
@@ -58,6 +80,12 @@ function getFileIconColor(path: string): string {
       return "rgba(255,255,255,0.4)";
     case "html":
       return "#f97316";
+    case "py":
+      return "#3b82f6";
+    case "go":
+      return "#06b6d4";
+    case "java":
+      return "#ef4444";
     default:
       return "rgba(255,255,255,0.3)";
   }
@@ -70,45 +98,92 @@ export default function CodeEditor({
   onTabClose,
   onContentChange,
   readOnly = false,
+  pinnedTabs = [],
+  onPinTab,
+  onUnpinTab,
+  onCursorChange,
+  dirtyFiles,
+  minimapEnabled = true,
+  wordWrap = true,
+  editorTheme = "autogenesis-dark",
 }: CodeEditorProps) {
   const editorRef = useRef<unknown>(null);
+  const monacoRef = useRef<unknown>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [tabContextMenu, setTabContextMenu] = useState<{
+    x: number;
+    y: number;
+    path: string;
+  } | null>(null);
+  const [draggedTab, setDraggedTab] = useState<string | null>(null);
 
   const activeFile = openFiles.find((f) => f.path === activeFilePath);
 
-  const handleEditorDidMount = useCallback((editor: unknown, monaco: unknown) => {
-    editorRef.current = editor;
-    const m = monaco as {
-      editor: {
-        defineTheme: (name: string, themeData: unknown) => void;
-        setTheme: (name: string) => void;
+  // Sort tabs: pinned first, then unpinned
+  const sortedFiles = [...openFiles].sort((a, b) => {
+    const aPin = pinnedTabs.includes(a.path) ? 0 : 1;
+    const bPin = pinnedTabs.includes(b.path) ? 0 : 1;
+    return aPin - bPin;
+  });
+
+  const handleEditorDidMount = useCallback(
+    (editor: unknown, monaco: unknown) => {
+      editorRef.current = editor;
+      monacoRef.current = monaco;
+
+      const m = monaco as {
+        editor: {
+          defineTheme: (name: string, themeData: unknown) => void;
+          setTheme: (name: string) => void;
+        };
       };
-    };
 
-    // Custom deep green space theme for AutoGenesis
-    m.editor.defineTheme("autogenesis-dark", {
-      base: "vs-dark",
-      inherit: true,
-      rules: [
-        { token: "comment", foreground: "6a737d", fontStyle: "italic" },
-        { token: "keyword", foreground: "00C896", fontStyle: "bold" },
-        { token: "string", foreground: "6EFFC4" },
-        { token: "number", foreground: "7C4DFF" },
-        { token: "type", foreground: "6EFFC4" },
-      ],
-      colors: {
-        "editor.background": "#060f09",
-        "editor.foreground": "#e1e4e8",
-        "editor.lineHighlightBackground": "#071510",
-        "editorLineNumber.foreground": "rgba(255,255,255,0.15)",
-        "editorLineNumber.activeForeground": "#00C896",
-        "editor.selectionBackground": "rgba(0,200,150,0.18)",
-        "editorCursor.foreground": "#00C896",
-      },
-    });
+      // Custom deep green space theme for AutoGenesis
+      m.editor.defineTheme("autogenesis-dark", {
+        base: "vs-dark",
+        inherit: true,
+        rules: [
+          { token: "comment", foreground: "6a737d", fontStyle: "italic" },
+          { token: "keyword", foreground: "569cd6", fontStyle: "bold" },
+          { token: "string", foreground: "ce9178" },
+          { token: "number", foreground: "b5cea8" },
+          { token: "type", foreground: "4ec9b0" },
+          { token: "function", foreground: "dcdcaa" },
+          { token: "variable", foreground: "9cdcfe" },
+          { token: "constant", foreground: "4fc1ff" },
+        ],
+        colors: {
+          "editor.background": "#1e1e1e",
+          "editor.foreground": "#d4d4d4",
+          "editor.lineHighlightBackground": "#2a2d2e",
+          "editorLineNumber.foreground": "#858585",
+          "editorLineNumber.activeForeground": "#c6c6c6",
+          "editor.selectionBackground": "#264f78",
+          "editorCursor.foreground": "#aeafad",
+          "editor.findMatchBackground": "#515c6a",
+          "editor.findMatchHighlightBackground": "#ea5c0055",
+          "editorBracketMatch.background": "#0064001a",
+          "editorBracketMatch.border": "#888888",
+        },
+      });
 
-    m.editor.setTheme("autogenesis-dark");
-  }, []);
+      m.editor.setTheme(editorTheme);
+
+      // Track cursor position
+      const ed = editor as {
+        onDidChangeCursorPosition: (
+          cb: (e: { position: { lineNumber: number; column: number } }) => void
+        ) => void;
+      };
+
+      ed.onDidChangeCursorPosition((e) => {
+        if (onCursorChange) {
+          onCursorChange(e.position.lineNumber, e.position.column);
+        }
+      });
+    },
+    [editorTheme, onCursorChange]
+  );
 
   const handleEditorChange = useCallback(
     (value: string | undefined) => {
@@ -123,47 +198,159 @@ export default function CodeEditor({
     [activeFilePath, onContentChange]
   );
 
+  // Close context menu on click outside
+  useEffect(() => {
+    if (!tabContextMenu) return;
+    function handleClick() {
+      setTabContextMenu(null);
+    }
+    document.addEventListener("click", handleClick);
+    return () => document.removeEventListener("click", handleClick);
+  }, [tabContextMenu]);
+
+  // Tab drag and drop handlers
+  const handleTabDragStart = (e: React.DragEvent, path: string) => {
+    setDraggedTab(path);
+    e.dataTransfer.effectAllowed = "move";
+  };
+
+  const handleTabDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+  };
+
+  const handleTabDrop = (e: React.DragEvent, targetPath: string) => {
+    e.preventDefault();
+    setDraggedTab(null);
+    // Tab reordering would require parent state management
+    // For now the drag visual feedback is shown
+  };
+
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-[#060f09]">
+    <div className="flex-1 flex flex-col min-w-0 bg-[#1e1e1e]">
       {/* Tabs */}
-      <div className="h-10 bg-[#071510] border-b border-white/5 flex items-center overflow-x-auto custom-scrollbar">
-        {openFiles.map((file) => {
+      <div className="h-[35px] bg-[#252526] border-b border-[#1e1e1e] flex items-center overflow-x-auto custom-scrollbar shrink-0">
+        {sortedFiles.map((file) => {
           const isActive = file.path === activeFilePath;
           const fileName = file.path.split("/").pop() || file.path;
+          const isPinned = pinnedTabs.includes(file.path);
+          const isDirty = dirtyFiles?.has(file.path);
+
           return (
             <div
               key={file.path}
-              className={`h-full px-4 flex items-center gap-2 text-xs font-medium border-r border-white/5 cursor-pointer shrink-0 ${
-                isActive ? "bg-[#060f09]" : "text-white/40 hover:text-white/60 hover:bg-white/[0.02]"
-              }`}
-              style={
+              draggable
+              className={`h-full px-3 flex items-center gap-1.5 text-[13px] cursor-pointer shrink-0 border-r border-[#252526] group ${
                 isActive
-                  ? {
-                      color: "#00C896",
-                      borderTop: "2px solid #00C896",
-                    }
-                  : { borderTop: "2px solid transparent" }
-              }
+                  ? "bg-[#1e1e1e] text-white/90"
+                  : "bg-[#2d2d2d] text-white/50 hover:text-white/70"
+              }`}
+              style={{
+                borderTop: isActive
+                  ? "1px solid #007acc"
+                  : "1px solid transparent",
+              }}
               onClick={() => onTabSelect(file.path)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setTabContextMenu({ x: e.clientX, y: e.clientY, path: file.path });
+              }}
+              onDragStart={(e) => handleTabDragStart(e, file.path)}
+              onDragOver={handleTabDragOver}
+              onDrop={(e) => handleTabDrop(e, file.path)}
             >
+              {isPinned && (
+                <Pin className="w-2.5 h-2.5 text-white/30 shrink-0" />
+              )}
               <div
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ background: getFileIconColor(file.path) }}
               />
               <span className="truncate max-w-[120px]">{fileName}</span>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTabClose(file.path);
-                }}
-                className="ml-1 opacity-30 hover:opacity-100 transition-opacity"
-              >
-                <X className="w-3 h-3" />
-              </button>
+              {isDirty && (
+                <div className="w-2 h-2 rounded-full bg-white/60 shrink-0" />
+              )}
+              {!isPinned && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTabClose(file.path);
+                  }}
+                  className="ml-0.5 opacity-0 group-hover:opacity-100 hover:bg-white/10 rounded p-0.5 transition-opacity cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
           );
         })}
       </div>
+
+      {/* Tab Context Menu */}
+      {tabContextMenu && (
+        <div
+          className="fixed z-[100] rounded-md py-1 text-xs"
+          style={{
+            left: tabContextMenu.x,
+            top: tabContextMenu.y,
+            backgroundColor: "#252526",
+            border: "1px solid #454545",
+            boxShadow: "0 6px 20px rgba(0,0,0,0.5)",
+            minWidth: 160,
+          }}
+        >
+          {pinnedTabs.includes(tabContextMenu.path) ? (
+            <button
+              onClick={() => {
+                onUnpinTab?.(tabContextMenu.path);
+                setTabContextMenu(null);
+              }}
+              className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+            >
+              <PinOff className="w-3.5 h-3.5 text-white/40" /> Unpin Tab
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                onPinTab?.(tabContextMenu.path);
+                setTabContextMenu(null);
+              }}
+              className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+            >
+              <Pin className="w-3.5 h-3.5 text-white/40" /> Pin Tab
+            </button>
+          )}
+          <button
+            onClick={() => {
+              onTabClose(tabContextMenu.path);
+              setTabContextMenu(null);
+            }}
+            className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5 text-white/40" /> Close
+          </button>
+          <button
+            onClick={() => {
+              openFiles.forEach((f) => {
+                if (f.path !== tabContextMenu.path) onTabClose(f.path);
+              });
+              setTabContextMenu(null);
+            }}
+            className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5 text-white/40" /> Close Others
+          </button>
+          <button
+            onClick={() => {
+              openFiles.forEach((f) => onTabClose(f.path));
+              setTabContextMenu(null);
+            }}
+            className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5 text-white/40" /> Close All
+          </button>
+        </div>
+      )}
 
       {/* Editor */}
       <div className="flex-1 relative">
@@ -174,41 +361,94 @@ export default function CodeEditor({
             value={activeFile.content}
             onChange={handleEditorChange}
             onMount={handleEditorDidMount}
-            theme="autogenesis-dark"
+            theme={editorTheme}
             options={{
               readOnly,
-              minimap: { enabled: false },
+              minimap: { enabled: minimapEnabled },
               fontSize: 13,
               lineNumbers: "on",
-              wordWrap: "on",
+              wordWrap: wordWrap ? "on" : "off",
               tabSize: 2,
               scrollBeyondLastLine: false,
               renderWhitespace: "selection",
               bracketPairColorization: { enabled: true },
               automaticLayout: true,
               padding: { top: 12, bottom: 12 },
-              fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
+              fontFamily:
+                "'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace",
               fontLigatures: true,
               smoothScrolling: true,
               cursorBlinking: "smooth",
               cursorSmoothCaretAnimation: "on",
+              folding: true,
+              foldingStrategy: "indentation",
+              showFoldingControls: "mouseover",
+              formatOnPaste: true,
+              formatOnType: false,
+              suggestOnTriggerCharacters: true,
+              acceptSuggestionOnCommitCharacter: true,
+              snippetSuggestions: "inline",
+              quickSuggestions: true,
+              renderLineHighlight: "line",
+              scrollbar: {
+                verticalScrollbarSize: 10,
+                horizontalScrollbarSize: 10,
+              },
+              overviewRulerBorder: false,
+              hideCursorInOverviewRuler: true,
+              guides: {
+                bracketPairs: true,
+                indentation: true,
+              },
             }}
           />
         ) : (
-          <div className="flex-1 h-full flex flex-col items-center justify-center text-white/20 text-sm gap-3">
-            <div
-              className="w-16 h-16 rounded-2xl flex items-center justify-center"
-              style={{
-                background: "rgba(255,255,255,0.03)",
-                border: "1px solid rgba(255,255,255,0.06)",
-              }}
-            >
-              <span className="text-2xl">📝</span>
+          // Welcome screen
+          <div className="flex-1 h-full flex flex-col items-center justify-center text-white/20 text-sm gap-6">
+            <div className="text-center space-y-3">
+              <div
+                className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto"
+                style={{
+                  background: "rgba(255,255,255,0.03)",
+                  border: "1px solid rgba(255,255,255,0.06)",
+                }}
+              >
+                <FileCode className="w-7 h-7 text-white/15" />
+              </div>
+              <h3 className="text-base text-white/30 font-medium">
+                AutoGenesis Workspace
+              </h3>
+              <p className="text-xs text-white/15 max-w-xs">
+                Open a file from the explorer or use keyboard shortcuts
+              </p>
             </div>
-            <p>Select a file to edit</p>
-            <p className="text-xs text-white/10">
-              or generate a project from a prompt
-            </p>
+
+            <div className="space-y-2 text-xs text-white/15">
+              <div className="flex items-center gap-3">
+                <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-white/30 text-[10px]">
+                  Ctrl+P
+                </kbd>
+                <span>Quick Open File</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-white/30 text-[10px]">
+                  Ctrl+Shift+F
+                </kbd>
+                <span>Search in Project</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-white/30 text-[10px]">
+                  Ctrl+B
+                </kbd>
+                <span>Toggle Sidebar</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-white/30 text-[10px]">
+                  Ctrl+`
+                </kbd>
+                <span>Toggle Terminal</span>
+              </div>
+            </div>
           </div>
         )}
       </div>

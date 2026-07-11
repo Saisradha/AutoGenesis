@@ -1,10 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, Sparkles, Loader2, Download,
-  Share2, MoreHorizontal,
+  ArrowLeft,
+  Sparkles,
+  Loader2,
+  Download,
+  Share2,
+  MoreHorizontal,
+  GitBranch,
+  Play,
+  Bell,
+  Settings,
+  User,
+  Save,
+  Rocket,
+  Bot,
+  Check,
 } from "lucide-react";
 import type { Project } from "@/types/project";
 
@@ -17,6 +30,8 @@ interface TopBarProps {
   onDeploy: () => void;
   isGenerating: boolean;
   hasFiles: boolean;
+  saveStatus?: "saved" | "saving" | "unsaved";
+  isChatSending?: boolean;
 }
 
 export default function TopBar({
@@ -28,50 +43,82 @@ export default function TopBar({
   onDeploy,
   isGenerating,
   hasFiles,
+  saveStatus = "saved",
+  isChatSending = false,
 }: TopBarProps) {
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
+  const [notifications] = useState(0);
 
   return (
     <div
-      className="h-10 border-b border-[#2d2d2d] flex items-center justify-between px-3 z-30 shrink-0 select-none text-[#cccccc]"
+      className="h-[38px] border-b border-[#191919] flex items-center justify-between px-2 z-30 shrink-0 select-none"
       style={{
-        background: "#1e1e1e",
+        background: "#323233",
+        color: "#cccccc",
       }}
     >
-      {/* Left: Breadcrumbs / Path */}
-      <div className="flex items-center gap-2 min-w-0">
+      {/* Left: Navigation & Project Info */}
+      <div className="flex items-center gap-1.5 min-w-0">
         <button
           onClick={() => router.push("/dashboard")}
           aria-label="Back to dashboard"
-          className="p-1 rounded hover:bg-white/5 transition-colors text-white/50 hover:text-white shrink-0 cursor-pointer"
+          className="p-1.5 rounded hover:bg-white/10 transition-colors text-white/50 hover:text-white shrink-0 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
         </button>
-        <div className="flex items-center gap-1.5 text-xs text-white/40 min-w-0">
-          <span className="text-white/70 hover:text-white truncate cursor-pointer transition-colors font-medium">
-            {project.name.toLowerCase().replace(/\s+/g, "-")}
-          </span>
-          <span>&gt;</span>
-          <span className="truncate">workspace</span>
+
+        {/* Project name */}
+        <span className="text-xs font-semibold text-white/80 truncate max-w-[140px]">
+          {project.name}
+        </span>
+
+        <span className="text-white/20 text-xs">—</span>
+
+        {/* Git branch */}
+        <div className="flex items-center gap-1 text-xs text-white/40">
+          <GitBranch className="w-3 h-3" />
+          <span>main</span>
+        </div>
+
+        {/* Save status */}
+        <div className="flex items-center gap-1 text-xs ml-1">
+          {saveStatus === "saving" && (
+            <span className="text-yellow-400/70 flex items-center gap-1">
+              <Loader2 className="w-2.5 h-2.5 animate-spin" />
+              Saving
+            </span>
+          )}
+          {saveStatus === "saved" && (
+            <span className="text-white/30 flex items-center gap-1">
+              <Check className="w-2.5 h-2.5" />
+              Saved
+            </span>
+          )}
+          {saveStatus === "unsaved" && (
+            <span className="text-amber-400/70 flex items-center gap-1">
+              <div className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+              Unsaved
+            </span>
+          )}
         </div>
       </div>
 
       {/* Center: AI Generation Bar */}
-      <div className="flex-1 max-w-xl mx-4 relative flex items-center">
-        <div className="absolute left-3 flex items-center pointer-events-none z-10">
+      <div className="flex-1 max-w-xl mx-3 relative flex items-center">
+        <div className="absolute left-2.5 flex items-center pointer-events-none z-10">
           <Sparkles
-            className="w-3.5 h-3.5 animate-pulse"
-            style={{ color: "#00C896" }}
+            className="w-3.5 h-3.5"
+            style={{ color: isGenerating ? "#f59e0b" : "#00C896" }}
           />
         </div>
         <input
           type="text"
-          placeholder="Describe what you want to build or modify in the workspace..."
-          className="w-full rounded-md py-1 pl-9 pr-20 text-xs text-white/80 placeholder:text-white/20 focus:outline-none transition-all disabled:opacity-50"
+          placeholder="Describe what you want to build or modify..."
+          className="w-full rounded-md py-[5px] pl-8 pr-24 text-xs text-white/80 placeholder:text-white/20 focus:outline-none transition-all disabled:opacity-50"
           style={{
-            background: "#252526",
-            border: "1px solid #3c3c3c",
+            background: "#3c3c3c",
+            border: "1px solid #5a5a5a",
           }}
           value={prompt}
           onChange={(e) => onPromptChange(e.target.value)}
@@ -82,15 +129,15 @@ export default function TopBar({
             }
           }}
         />
-        <div className="absolute right-2 flex items-center gap-1.5">
+        <div className="absolute right-1.5 flex items-center gap-1">
           <button
             onClick={onGenerate}
             disabled={isGenerating || !prompt.trim()}
-            className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#00c896] hover:bg-[#00e0a7] text-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            className="px-2.5 py-[3px] rounded text-[10px] font-semibold bg-[#00c896] hover:bg-[#00e0a7] text-black transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
           >
             {isGenerating ? (
               <span className="flex items-center gap-1">
-                <Loader2 className="w-2.5 h-2.5 animate-spin" /> Generating...
+                <Loader2 className="w-2.5 h-2.5 animate-spin" /> Generating
               </span>
             ) : hasFiles ? (
               "Regenerate"
@@ -101,33 +148,70 @@ export default function TopBar({
         </div>
       </div>
 
-      {/* Right: Window Controls / Actions */}
-      <div className="flex items-center gap-1.5">
+      {/* Right: Actions */}
+      <div className="flex items-center gap-0.5">
+        {/* AI Status */}
+        <div className="flex items-center gap-1 px-2 py-1 rounded text-[10px] text-white/40 mr-1">
+          <Bot className="w-3 h-3 text-[#00c896]" />
+          <span className="hidden lg:inline">
+            {isGenerating || isChatSending ? "Working..." : "AI Ready"}
+          </span>
+          <div
+            className={`w-1.5 h-1.5 rounded-full ${
+              isGenerating || isChatSending
+                ? "bg-amber-400 animate-pulse"
+                : "bg-[#00c896]"
+            }`}
+          />
+        </div>
+
+        {/* Run */}
+        <button
+          title="Run Project"
+          className="p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-green-400 transition-colors cursor-pointer"
+        >
+          <Play className="w-3.5 h-3.5" />
+        </button>
+
+        {/* Deploy */}
         {hasFiles && (
-          <>
-            <button
-              onClick={onDownloadZip}
-              title="Download Project ZIP"
-              className="p-1.5 rounded hover:bg-white/5 text-white/40 hover:text-white transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={onDeploy}
-              title="Deploy Site"
-              className="p-1.5 rounded hover:bg-white/5 text-white/40 hover:text-white transition-colors cursor-pointer"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-            </button>
-          </>
+          <button
+            onClick={onDeploy}
+            title="Deploy"
+            className="p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer"
+          >
+            <Rocket className="w-3.5 h-3.5" />
+          </button>
         )}
 
+        {/* Download */}
+        {hasFiles && (
+          <button
+            onClick={onDownloadZip}
+            title="Download ZIP"
+            className="p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {/* Notifications */}
+        <button className="p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer relative">
+          <Bell className="w-3.5 h-3.5" />
+          {notifications > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#007acc] text-[8px] flex items-center justify-center text-white font-bold">
+              {notifications}
+            </span>
+          )}
+        </button>
+
+        {/* Settings dropdown */}
         <div className="relative">
           <button
             onClick={() => setShowSettings(!showSettings)}
-            className="p-1.5 rounded hover:bg-white/5 text-white/40 hover:text-white transition-colors cursor-pointer"
+            className="p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer"
           >
-            <MoreHorizontal className="w-3.5 h-3.5" />
+            <Settings className="w-3.5 h-3.5" />
           </button>
           {showSettings && (
             <>
@@ -136,10 +220,10 @@ export default function TopBar({
                 onClick={() => setShowSettings(false)}
               />
               <div
-                className="absolute right-0 mt-1 w-44 rounded overflow-hidden z-50 text-xs"
+                className="absolute right-0 mt-1 w-48 rounded-md overflow-hidden z-50 text-xs py-1"
                 style={{
                   background: "#252526",
-                  border: "1px solid #3c3c3c",
+                  border: "1px solid #454545",
                   boxShadow: "0 10px 25px rgba(0,0,0,0.5)",
                 }}
               >
@@ -148,7 +232,7 @@ export default function TopBar({
                     setShowSettings(false);
                     router.push("/dashboard");
                   }}
-                  className="w-full px-3 py-2 text-left hover:bg-white/5 text-white/60 hover:text-white transition-colors cursor-pointer"
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-white/70 hover:text-white transition-colors cursor-pointer"
                 >
                   Close Workspace
                 </button>
@@ -158,7 +242,7 @@ export default function TopBar({
                     onDownloadZip();
                   }}
                   disabled={!hasFiles}
-                  className="w-full px-3 py-2 text-left hover:bg-white/5 text-white/60 hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-white/70 hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                 >
                   Download ZIP
                 </button>
@@ -168,7 +252,7 @@ export default function TopBar({
                     onDeploy();
                   }}
                   disabled={!hasFiles}
-                  className="w-full px-3 py-2 text-left hover:bg-white/5 text-white/60 hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-white/70 hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                 >
                   Deploy
                 </button>
@@ -176,6 +260,11 @@ export default function TopBar({
             </>
           )}
         </div>
+
+        {/* User Avatar */}
+        <button className="ml-1 w-6 h-6 rounded-full bg-[#00c896]/20 border border-[#00c896]/30 flex items-center justify-center text-[#00c896] hover:bg-[#00c896]/30 transition-colors cursor-pointer">
+          <User className="w-3 h-3" />
+        </button>
       </div>
     </div>
   );

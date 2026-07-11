@@ -108,7 +108,32 @@ export async function deleteAllProjectFiles(
   if (error) throw error;
 }
 
-function getLanguageFromPath(filePath: string): string {
+export async function duplicateFile(
+  supabase: SupabaseClient,
+  projectId: string,
+  sourceFile: ProjectFile
+): Promise<ProjectFile> {
+  const ext = sourceFile.path.lastIndexOf(".");
+  const newPath =
+    ext > 0
+      ? `${sourceFile.path.slice(0, ext)} (copy)${sourceFile.path.slice(ext)}`
+      : `${sourceFile.path} (copy)`;
+  return upsertFile(supabase, projectId, newPath, sourceFile.content, sourceFile.language || undefined);
+}
+
+export async function moveFile(
+  supabase: SupabaseClient,
+  fileId: string,
+  newPath: string
+): Promise<void> {
+  const { error } = await supabase
+    .from("files")
+    .update({ path: newPath, language: getLanguageFromPath(newPath) })
+    .eq("id", fileId);
+  if (error) throw error;
+}
+
+export function getLanguageFromPath(filePath: string): string {
   const ext = filePath.split(".").pop()?.toLowerCase();
   const map: Record<string, string> = {
     ts: "typescript",
@@ -116,12 +141,22 @@ function getLanguageFromPath(filePath: string): string {
     js: "javascript",
     jsx: "javascriptreact",
     css: "css",
+    scss: "css",
     html: "html",
     json: "json",
     md: "markdown",
     svg: "xml",
+    xml: "xml",
     yaml: "yaml",
     yml: "yaml",
+    py: "python",
+    java: "java",
+    go: "go",
+    php: "php",
+    sql: "sql",
+    env: "plaintext",
+    txt: "plaintext",
+    gitignore: "plaintext",
   };
   return map[ext ?? ""] || "plaintext";
 }
