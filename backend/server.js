@@ -17,6 +17,15 @@ const {
 
 const gitService = require("./services/gitService");
 
+// Workspace & AI engines
+const workspaceScanner = require("./workspace/scanner");
+const workspaceIndexer = require("./workspace/indexer");
+const workspaceWatcher = require("./workspace/watcher");
+const aiPlanner = require("./ai/planner");
+const aiExecutor = require("./ai/executor");
+const aiMemory = require("./ai/memory");
+const aiContext = require("./ai/context");
+
 // ── Environment validation ──────────────────────────────────────────────
 const REQUIRED_ENV_VARS = ["OPENROUTER_API_KEY"];
 const missing = REQUIRED_ENV_VARS.filter((key) => !process.env[key]);
@@ -197,6 +206,128 @@ app.post("/api/git/sync", async (req, res) => {
     });
   } catch (error) {
     console.error("POST /api/git/sync failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/workspace/scan ─────────────────────────────
+app.post("/api/workspace/scan", (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId is required" });
+
+    const workspacePath = path.join(__dirname, "workspaces", projectId);
+    const scanData = workspaceScanner.scanWorkspace(workspacePath);
+    res.json(scanData || { error: "Workspace not found" });
+  } catch (error) {
+    console.error("POST /api/workspace/scan failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/workspace/index ────────────────────────────
+app.post("/api/workspace/index", (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId is required" });
+
+    const workspacePath = path.join(__dirname, "workspaces", projectId);
+    const indexData = workspaceIndexer.indexWorkspace(projectId, workspacePath);
+    
+    // Start watching the workspace filesystem
+    workspaceWatcher.watchWorkspace(projectId, workspacePath);
+
+    res.json({ success: true, index: indexData });
+  } catch (error) {
+    console.error("POST /api/workspace/index failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/ai/plan ────────────────────────────────────
+app.post("/api/ai/plan", async (req, res) => {
+  try {
+    const { projectId, prompt } = req.body;
+    if (!projectId || !prompt) {
+      return res.status(400).json({ error: "projectId and prompt are required" });
+    }
+
+    const workspacePath = path.join(__dirname, "workspaces", projectId);
+    
+    // Index if not already indexed
+    let index = workspaceIndexer.getProjectIndex(projectId);
+    if (!index) {
+      index = workspaceIndexer.indexWorkspace(projectId, workspacePath);
+    }
+
+    // 1. Gather compressed context
+    const context = aiContext.getCompressedContext(projectId, workspacePath, prompt);
+
+    // 2. Generate plan
+    const plan = await aiPlanner.generateExecutionPlan(prompt, context);
+    res.json(plan);
+  } catch (error) {
+    console.error("POST /api/ai/plan failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/ai/execute-task ────────────────────────────
+app.post("/api/ai/execute-task", async (req, res) => {
+  try {
+    const { projectId, task } = req.body;
+    if (!projectId || !task) {
+      return res.status(400).json({ error: "projectId and task object are required" });
+    }
+
+    const workspacePath = path.join(__dirname, "workspaces", projectId);
+
+    // 1. Fetch memory items
+    const memoryItems = aiMemory.loadMemory(projectId);
+
+    // 2. Index workspace & compile compressed context
+    let index = workspaceIndexer.getProjectIndex(projectId);
+    if (!index) {
+      index = workspaceIndexer.indexWorkspace(projectId, workspacePath);
+    }
+
+    const context = aiContext.getCompressedContext(projectId, workspacePath, task.description);
+
+    // 3. Run execution
+    const executionResult = await aiExecutor.executePlanTask(projectId, task, context);
+    res.json(executionResult);
+  } catch (error) {
+    console.error("POST /api/ai/execute-task failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: GET /api/ai/memory ───────────────────────────────────
+app.get("/api/ai/memory", (req, res) => {
+  try {
+    const { projectId } = req.query;
+    if (!projectId) return res.status(400).json({ error: "projectId is required" });
+
+    const memory = aiMemory.loadMemory(projectId);
+    res.json(memory);
+  } catch (error) {
+    console.error("GET /api/ai/memory failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/ai/memory ──────────────────────────────────
+app.post("/api/ai/memory", (req, res) => {
+  try {
+    const { projectId, key, value } = req.body;
+    if (!projectId || !key || !value) {
+      return res.status(400).json({ error: "projectId, key, and value are required" });
+    }
+
+    const newItem = aiMemory.addMemoryItem(projectId, key, value);
+    res.json(newItem);
+  } catch (error) {
+    console.error("POST /api/ai/memory failed:", error.message);
     res.status(500).json({ error: error.message });
   }
 });
