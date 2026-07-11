@@ -32,6 +32,7 @@ interface TopBarProps {
   hasFiles: boolean;
   saveStatus?: "saved" | "saving" | "unsaved";
   isChatSending?: boolean;
+  onRun?: () => void;
 }
 
 export default function TopBar({
@@ -45,6 +46,7 @@ export default function TopBar({
   hasFiles,
   saveStatus = "saved",
   isChatSending = false,
+  onRun,
 }: TopBarProps) {
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
@@ -167,6 +169,7 @@ export default function TopBar({
 
         {/* Run */}
         <button
+          onClick={onRun}
           title="Run Project"
           className="p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-green-400 transition-colors cursor-pointer"
         >

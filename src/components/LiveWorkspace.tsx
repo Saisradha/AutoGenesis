@@ -724,6 +724,23 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
+  async function handleRunProject() {
+    addLog("Synchronizing workspace files to disk for run...", "info");
+    try {
+      const payload = files.map((f) => ({ path: f.path, content: f.content }));
+      // Sync to disk
+      await syncGitRepository(project.id, payload, remoteUrl, "Auto-sync before run");
+      
+      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+      const runUrl = `${backendUrl.replace(/\/$/, "")}/workspaces/${project.id}/index.html`;
+      
+      addLog(`Project running! Opening preview window...`, "success");
+      window.open(runUrl, "_blank");
+    } catch (err: any) {
+      addLog(`Failed to run project: ${err.message}`, "error");
+    }
+  }
+
   async function handleFileCreate(path: string) {
     try {
       const normalized = path.trim().replace(/^\/+/, "");
@@ -936,6 +953,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         hasFiles={files.length > 0}
         saveStatus={saveStatus}
         isChatSending={isChatSending}
+        onRun={handleRunProject}
       />
 
       {/* Main workspace frame */}

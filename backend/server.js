@@ -7,6 +7,7 @@ const express = require("express");
 const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
+const path = require("path");
 
 const {
   generateProject,
@@ -46,6 +47,7 @@ const app = express();
 
 app.use(cors({ origin: ALLOWED_ORIGINS }));
 app.use(express.json({ limit: "256kb" }));
+app.use("/workspaces", express.static(path.join(__dirname, "workspaces")));
 
 const server = http.createServer(app);
 
