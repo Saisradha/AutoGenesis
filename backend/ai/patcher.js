@@ -161,9 +161,55 @@ function generateCommitMessage(prompt, mode, filesChanged) {
   return `${prefix}(ai): ${shortPrompt} (${fileCount} file${fileCount !== 1 ? "s" : ""})`;
 }
 
+const { exec } = require("child_process");
+
+/**
+ * Validate a specific file inside the workspace using typescript compiler execution.
+ * Filters out external dependency resolution warnings.
+ */
+function validateWorkspaceFile(projectId, filePath) {
+  return new Promise((resolve) => {
+    const workspacePath = path.join(WORKSPACES_DIR, projectId);
+    const targetFileNormalized = path.normalize(filePath).replace(/\\/g, "/");
+
+    // Check if tsconfig exists
+    const hasTsconfig = fs.existsSync(path.join(workspacePath, "tsconfig.json"));
+    if (!hasTsconfig) {
+      return resolve({ valid: true, errors: [] });
+    }
+
+    exec("npx tsc --noEmit", { cwd: workspacePath }, (error, stdout, stderr) => {
+      const output = (stdout || "") + (stderr || "");
+      const lines = output.split("\n");
+      
+      const fileErrors = lines.filter(line => {
+        const normalizedLine = line.replace(/\\/g, "/");
+        if (!normalizedLine.includes(targetFileNormalized)) return false;
+        if (line.includes("Cannot find module")) return false;
+        if (line.includes("has no exported member")) return false;
+        return true;
+      }).map(l => l.trim()).filter(Boolean);
+
+      if (fileErrors.length > 0) {
+        resolve({
+          valid: false,
+          errors: fileErrors,
+        });
+      } else {
+        resolve({
+          valid: true,
+          errors: [],
+        });
+      }
+    });
+  });
+}
+
 module.exports = {
   applyChangesToDisk,
   createSnapshot,
   restoreFromSnapshot,
   generateCommitMessage,
+  validateWorkspaceFile,
 };
+

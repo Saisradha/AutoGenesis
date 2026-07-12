@@ -618,7 +618,38 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
-  // Phase 5: Permission Confirmation Handlers
+  // Helper to generate descriptive commit messages for single files
+  function generateSingleFileCommitMessage(change: any, goal: string): string {
+    const shortGoal = goal.length > 40 ? goal.slice(0, 37) + "..." : goal;
+    const filename = change.path.split("/").pop() || change.path;
+    const nameWithoutExt = filename.split(".")[0];
+    
+    if (change.path.includes("package.json")) return `chore: update dependencies for ${shortGoal}`;
+    if (change.path.includes("tsconfig")) return `build: update tsconfig configurations`;
+    if (change.path.includes("next.config")) return `build: update Next.js configuration`;
+    if (change.path.includes(".env")) return `chore: update environment configurations`;
+    if (change.path.toLowerCase().includes("readme.md")) return `docs: update README`;
+    
+    // Check if it looks like a react page/route or api route
+    if (change.path.includes("app/api/") || change.path.includes("pages/api/")) {
+      return `feat: add API route for ${nameWithoutExt.toLowerCase()}`;
+    }
+    if (change.path.includes("app/") && filename.includes("page")) {
+      return `feat: create ${change.path.split("/").slice(-2, -1)[0] || "dashboard"} page`;
+    }
+    if (change.path.includes("components/")) {
+      return `feat: add ${nameWithoutExt.toLowerCase()} component`;
+    }
+    if (change.path.includes("hooks/")) {
+      return `refactor: simplify ${nameWithoutExt.toLowerCase()} hook`;
+    }
+    
+    // Generic fallback based on action
+    const prefix = change.action === "create" ? "feat" : change.action === "delete" ? "refactor" : "fix";
+    return `${prefix}: ${change.action === "create" ? "create" : change.action === "delete" ? "delete" : "update"} ${change.path}`;
+  }
+
+  // Phase 5: Permission Confirmation Handlers (Incremental Commit Pipeline)
   async function handleApproveChanges(selectedPaths: string[]) {
     if (selectedPaths.length === 0) {
       handleRejectChanges();
@@ -627,74 +658,147 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
     setPermissionOpen(false);
     setIsChatSending(true);
-    updateStep("validating", "running", "Applying approved file updates...", 30);
-    addLog(`Applying ${selectedPaths.length} approved file changes...`, "info");
+    addLog(`Starting incremental commit pipeline for ${selectedPaths.length} files...`, "info");
+
+    // Initialize progress panel to reflect validation/commit phase
+    const baseSteps: ProgressStep[] = [
+      { id: "analyzing", label: "Project Analysis", status: "completed", progressPercent: 100 },
+      { id: "planning", label: "Planning", status: "completed", progressPercent: 100 },
+      { id: "generating", label: "Generating", status: "completed", progressPercent: 100 },
+      { id: "validating", label: "Writing Files", status: "running", progressPercent: 20 },
+      { id: "commit", label: "Git Commit", status: "pending", progressPercent: 0 },
+    ];
+    setProgressSteps(baseSteps);
+
+    const approvedChanges = pendingChanges.filter((c) => selectedPaths.includes(c.path));
+    let appliedSuccessfullyCount = 0;
+    let allFiles = [...files];
 
     try {
-      const approvedChanges = pendingChanges.filter((c) => selectedPaths.includes(c.path));
-      
-      const commitMessage = `feat(ai): implement ${pendingGoal.toLowerCase()}`;
-      
-      const applyRes = await applyChanges(
-        project.id,
-        pendingTaskId,
-        approvedChanges,
-        commitMessage,
-        remoteUrl
-      );
+      for (let i = 0; i < approvedChanges.length; i++) {
+        const change = approvedChanges[i];
+        const singleCommitMsg = generateSingleFileCommitMessage(change, pendingGoal);
 
-      if (applyRes.success) {
-        updateStep("validating", "completed", "Files written successfully", 100);
-        updateStep("commit", "running", "Creating Git auto-commit...", 40);
+        addLog(`[${i + 1}/${approvedChanges.length}] Processing ${change.path}...`, "info");
+        updateStep("validating", "running", `Writing and validating: ${change.path}`, Math.round(((i) / approvedChanges.length) * 100));
 
-        // Update local files state with modified or created contents
-        let allFiles = [...files];
-        for (const change of approvedChanges) {
-          if (change.action === "delete") {
-            allFiles = allFiles.filter((f) => f.path !== change.path);
-            handleTabClose(change.path);
-          } else {
-            const existing = allFiles.find((f) => f.path === change.path);
-            if (existing) {
-              existing.content = change.afterContent || "";
+        // 1. Call apply-changes API with ONLY this single change
+        let applyRes = await applyChanges(
+          project.id,
+          null, // Don't complete the task in Supabase yet
+          [change],
+          singleCommitMsg,
+          remoteUrl
+        );
+
+        // 2. Failure Recovery & Fix Loop
+        let validated = applyRes.success;
+        let attempts = 0;
+        let finalContent = change.afterContent;
+
+        while (!validated && applyRes.error === "validation_failed" && attempts < 2) {
+          attempts++;
+          addLog(`Validation failed for ${change.path}. Attempting automatic repair (attempt ${attempts}/2)...`, "reasoning");
+          updateStep("validating", "running", `Repairing compiler errors in ${change.path}...`, Math.round(((i + 0.5) / approvedChanges.length) * 100));
+
+          const fixPrompt = `The file ${change.path} has compile errors:\n${applyRes.errors.join("\n")}\n\nPlease fix the TypeScript syntax or imports in the code.`;
+          
+          try {
+            const fixResult = await executeTask(project.id, {
+              title: `Fix syntax errors in ${change.path}`,
+              description: fixPrompt,
+              filesToEdit: [change.path],
+              planGoal: "Repair compile error"
+            });
+
+            if (fixResult.status === "success" && fixResult.files && fixResult.files.length > 0) {
+              const fixedFile = fixResult.files[0];
+              finalContent = fixedFile.content;
+              
+              // Retry apply with repaired content
+              applyRes = await applyChanges(
+                project.id,
+                null,
+                [{ ...change, afterContent: finalContent }],
+                singleCommitMsg,
+                remoteUrl
+              );
+              validated = applyRes.success;
             } else {
-              // Add a mockup file details to list (the file explorer loads complete details from files)
-              allFiles.push({
-                id: Math.random().toString(),
-                project_id: project.id,
-                path: change.path,
-                content: change.afterContent || "",
-                language: change.path.split(".").pop() || "plaintext",
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              });
+              break;
             }
-          }
-        }
-        setFiles(allFiles);
-
-        // Trigger open active tab
-        if (approvedChanges.length > 0) {
-          const firstFile = approvedChanges[0];
-          if (firstFile.action !== "delete") {
-            handleFileSelect(firstFile.path);
+          } catch (fixErr) {
+            console.error("AI fix loop error:", fixErr);
+            break;
           }
         }
 
-        // Commit message logs
-        updateStep("commit", "completed", `Committed: ${commitMessage}`, 100);
-        addLog(`Git auto-commit created: "${commitMessage}"`, "success");
+        if (!validated) {
+          addLog(`❌ Failed to validate ${change.path}. Skipping this commit to maintain build health.`, "error");
+          continue;
+        }
+
+        // 3. Update local state
+        if (change.action === "delete") {
+          allFiles = allFiles.filter((f) => f.path !== change.path);
+          handleTabClose(change.path);
+        } else {
+          const existing = allFiles.find((f) => f.path === change.path);
+          if (existing) {
+            existing.content = finalContent || "";
+          } else {
+            allFiles.push({
+              id: Math.random().toString(),
+              project_id: project.id,
+              path: change.path,
+              content: finalContent || "",
+              language: change.path.split(".").pop() || "plaintext",
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            });
+          }
+        }
+        setFiles([...allFiles]);
+
+        // Select the file in editor
+        if (change.action !== "delete") {
+          handleFileSelect(change.path);
+        }
+
+        // 4. Update progress and log success
+        appliedSuccessfullyCount++;
+        updateStep("commit", "running", `Committed and pushed: ${change.path}`, Math.round(((i + 1) / approvedChanges.length) * 100));
+        addLog(`✓ Modified ${change.path}`, "success");
+        addLog(`✓ Validated`, "success");
+        addLog(`✓ Committed: "${singleCommitMsg}"`, "success");
         if (remoteUrl && applyRes.pushStatus === "success") {
-          addLog("Git pushed changes to remote origin.", "success");
+          addLog(`✓ Pushed to remote origin`, "success");
         }
-
-        // Reload history
-        const updatedTasks = await fetchTaskHistory(project.id);
-        setHistoryTasks(updatedTasks);
       }
+
+      // Complete execution step
+      updateStep("validating", "completed", "All files written", 100);
+      updateStep("commit", "completed", `Committed ${appliedSuccessfullyCount} changes`, 100);
+      addLog(`Incremental pipeline finished. Successfully committed ${appliedSuccessfullyCount} changes.`, "success");
+
+      // 5. Finally, complete the main task history record in Supabase
+      if (pendingTaskId) {
+        await supabase
+          .from("ai_task_history")
+          .update({
+            status: appliedSuccessfullyCount > 0 ? "completed" : "failed",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", pendingTaskId);
+      }
+
+      // Reload task history
+      const updatedTasks = await fetchTaskHistory(project.id);
+      setHistoryTasks(updatedTasks);
+
     } catch (err: any) {
       console.error(err);
-      addLog(`Failed to apply changes: ${err.message}`, "error");
+      addLog(`Pipeline error: ${err.message}`, "error");
       updateStep("commit", "error", err.message);
     } finally {
       setIsChatSending(false);

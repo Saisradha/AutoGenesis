@@ -398,11 +398,30 @@ app.post("/api/ai/apply-changes", async (req, res) => {
       console.warn("Some disk modifications had errors:", diskResult.errors);
     }
 
-    // 2. Refresh Git mirror index with actual changed files
+    // 2. Validate code files
+    const validationErrors = [];
+    for (const change of changes) {
+      if (change.action !== "delete") {
+        const valRes = await aiPatcher.validateWorkspaceFile(projectId, change.path);
+        if (!valRes.valid) {
+          validationErrors.push(...valRes.errors);
+        }
+      }
+    }
+
+    if (validationErrors.length > 0) {
+      return res.json({
+        success: false,
+        error: "validation_failed",
+        errors: validationErrors
+      });
+    }
+
+    // 3. Refresh Git mirror index with actual changed files
     const payload = changes.map(c => ({ path: c.path, content: c.afterContent || "" }));
     gitService.syncFilesToWorkspace(projectId, payload);
 
-    // 3. Commit changes
+    // 4. Commit changes
     const msg = commitMessage || "feat(ai): apply generated modifications";
     const committed = gitService.gitCommit(projectId, msg);
 

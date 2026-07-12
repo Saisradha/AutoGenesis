@@ -56,6 +56,10 @@ export async function POST(request: Request) {
 
     const resData = await response.json();
 
+    if (resData.success === false && resData.error === "validation_failed") {
+      return NextResponse.json(resData);
+    }
+
     // 2. Persist to Supabase Virtual Filesystem (files table)
     for (const change of changes) {
       if (change.action === "delete") {
