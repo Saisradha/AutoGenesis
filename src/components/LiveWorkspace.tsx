@@ -9,7 +9,7 @@ import { generateProject, chatWithAI } from "@/lib/generation";
 import { updateProjectStatus, setDeployedUrl } from "@/lib/projects";
 import { loadWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
 import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
-import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, type ExecutionResultFile } from "@/lib/ai";
+import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
 
 import type { Project } from "@/types/project";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
@@ -27,6 +27,9 @@ import SourceControlPanel from "./workspace/SourceControlPanel";
 import ExtensionsPanel from "./workspace/ExtensionsPanel";
 import CommandPalette from "./workspace/CommandPalette";
 import DiffViewer, { type DiffLine } from "./workspace/DiffViewer";
+import PermissionDialog from "./workspace/PermissionDialog";
+import { type ProgressStep } from "./workspace/AIProgressPanel";
+import { type TaskHistoryItem } from "./workspace/TaskHistory";
 
 // Icons for Activity Bar
 import {
@@ -96,6 +99,38 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [pendingDiffResolve, setPendingDiffResolve] = useState<{
     resolve: (accept: boolean) => void;
   } | null>(null);
+
+  // Phase 5 Autonomous AI Engineering States
+  const [progressSteps, setProgressSteps] = useState<ProgressStep[]>([]);
+  const [historyTasks, setHistoryTasks] = useState<TaskHistoryItem[]>([]);
+  const [permissionOpen, setPermissionOpen] = useState(false);
+  const [pendingChanges, setPendingChanges] = useState<ExecutionResultFile[]>([]);
+  const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
+  const [pendingGoal, setPendingGoal] = useState("");
+  const [pendingExplanation, setPendingExplanation] = useState("");
+
+  const updateStep = useCallback((stepId: string, status: ProgressStep["status"], message?: string, percent?: number) => {
+    setProgressSteps((prev) =>
+      prev.map((step) => {
+        if (step.id === stepId) {
+          return {
+            ...step,
+            status,
+            message: message || step.message,
+            progressPercent: percent !== undefined ? percent : step.progressPercent,
+          };
+        }
+        if (status === "running") {
+          const runningIndex = prev.findIndex((s) => s.id === stepId);
+          const thisIndex = prev.findIndex((s) => s.id === step.id);
+          if (thisIndex < runningIndex && step.status !== "completed") {
+            return { ...step, status: "completed" as const, progressPercent: 100 };
+          }
+        }
+        return step;
+      })
+    );
+  }, []);
 
   // Chats state
   const [chats, setChats] = useState<ChatMessage[]>([]);
@@ -186,6 +221,20 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       }
     }
     loadMemories();
+  }, [project.id]);
+
+  // Load project task history
+  useEffect(() => {
+    async function loadHistory() {
+      if (!project.id) return;
+      try {
+        const tasks = await fetchTaskHistory(project.id);
+        setHistoryTasks(tasks);
+      } catch (err) {
+        console.error("Failed to load project task history:", err);
+      }
+    }
+    loadHistory();
   }, [project.id]);
 
   // Resize Drag Tracking refs
@@ -490,51 +539,26 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
-  // Handle follow-up AI edit requests
+  // Handle follow-up AI edit requests (Phase 5 Autonomous Orchestrator Flow)
   async function handleSendChatMessage(content: string, attachments: Attachment[]) {
     if ((!content.trim() && attachments.length === 0) || isChatSending) return;
 
-    // Detect complex build / planning requests
-    const isPlanRequest = content.toLowerCase().startsWith("/plan") ||
-                          content.toLowerCase().startsWith("plan ") ||
-                          content.toLowerCase().startsWith("build ") ||
-                          content.toLowerCase().startsWith("implement ") ||
-                          content.toLowerCase().startsWith("create ");
-
-    if (isPlanRequest) {
-      setIsChatSending(true);
-      addLog("Analyzing project context to generate execution plan...", "info");
-      try {
-        await indexWorkspace(project.id);
-        const cleanPrompt = content.replace(/^\/plan\s*/i, "");
-        const planData = await generatePlan(project.id, cleanPrompt);
-
-        const formattedPlan = {
-          goal: planData.goal,
-          tasks: planData.tasks.map((t: any) => ({
-            ...t,
-            status: "pending" as const,
-          })),
-        };
-
-        setPlan(formattedPlan);
-        setActiveActivity("copilot");
-        addLog("Plan generated successfully. Review and start it in the 'Plan' tab.", "success");
-      } catch (err: any) {
-        addLog(`Plan generation failed: ${err.message}`, "error");
-      } finally {
-        setIsChatSending(false);
-      }
-      return;
-    }
-
     setIsChatSending(true);
+    addLog(`AI autonomous orchestration started.`, "info");
+
+    // Initialize progress steps
+    const initialSteps: ProgressStep[] = [
+      { id: "analyzing", label: "Project Analysis", status: "pending", progressPercent: 0 },
+      { id: "planning", label: "Planning", status: "pending", progressPercent: 0 },
+      { id: "generating", label: "Generating", status: "pending", progressPercent: 0 },
+      { id: "validating", label: "Writing Files", status: "pending", progressPercent: 0 },
+      { id: "commit", label: "Git Commit", status: "pending", progressPercent: 0 },
+    ];
+    setProgressSteps(initialSteps);
 
     try {
       let promptContent = content;
       const textFiles = attachments.filter((a) => a.type === "file");
-      const images = attachments.filter((a) => a.type === "image");
-
       if (textFiles.length > 0) {
         promptContent += "\n\n[Context Files Attached by User]:";
         textFiles.forEach((file) => {
@@ -542,67 +566,206 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         });
       }
 
-      const displayContent =
-        content + (attachments.length > 0 ? ` (Attached ${attachments.length} files)` : "");
+      const displayContent = content + (attachments.length > 0 ? ` (Attached ${attachments.length} files)` : "");
       const userMsg = await addChat(supabase, project.id, "user", displayContent);
       setChats((prev) => [...prev, userMsg]);
-      addLog(`AI instruction received.`, "info");
-      addLog("Analyzing workspace...", "reasoning");
 
-      let userPayloadContent:
-        | string
-        | { type: string; text?: string; image_url?: { url: string } }[] = promptContent;
-      if (images.length > 0) {
-        userPayloadContent = [
-          { type: "text", text: promptContent },
-          ...images.map((img) => ({
-            type: "image_url",
-            image_url: { url: img.content },
-          })),
-        ];
-      }
+      // Call streaming orchestrator API
+      const result = await streamOrchestrate(project.id, promptContent, (step, message) => {
+        const stepMap: Record<string, string> = {
+          analyzing: "analyzing",
+          planning: "planning",
+          generating: "generating",
+          validating: "validating",
+        };
+        const mappedStep = stepMap[step] || "generating";
+        updateStep(mappedStep, "running", message, 50);
+      });
 
-      const contextMessages: { role: string; content: unknown }[] = [
-        ...chats.map((c) => ({ role: c.role, content: c.content })),
-        { role: "user", content: userPayloadContent },
-      ];
+      // Complete all steps except git commit
+      updateStep("analyzing", "completed", "Done", 100);
+      updateStep("planning", "completed", "Done", 100);
+      updateStep("generating", "completed", "Done", 100);
 
-      const currentFiles = files.map((f) => ({ path: f.path, content: f.content }));
-      const response = await chatWithAI(contextMessages, currentFiles);
-
-      const assistantMsg = await addChat(supabase, project.id, "assistant", response.message);
+      // Append assistant summary message in chat
+      const summaryMsg = `**Mode**: ${result.mode.toUpperCase()}\n\n${result.explanation}`;
+      const assistantMsg = await addChat(supabase, project.id, "assistant", summaryMsg);
       setChats((prev) => [...prev, assistantMsg]);
 
-      if (response.files && response.files.length > 0) {
-        addLog(`Applying patches to ${response.files.length} files...`, "info");
-        const updated = await batchUpsertFiles(supabase, project.id, response.files);
-
-        let mergedFiles: ProjectFile[] = [];
-        setFiles((prev) => {
-          const map = new Map(prev.map((f) => [f.path, f]));
-          updated.forEach((f) => map.set(f.path, f));
-          mergedFiles = Array.from(map.values());
-          return mergedFiles;
-        });
-
-        if (updated.length > 0) {
-          const firstPath = updated[0].path;
-          if (!openFilePaths.includes(firstPath)) {
-            setOpenFilePaths((prev) => [...prev, firstPath]);
-          }
-          setActiveFilePath(firstPath);
-        }
-        addLog("Workspace patches applied successfully.", "success");
-
-        // Sync & auto-commit AI chat refactor
-        triggerAutoSync(`feat(ai): refactor files based on user instruction`, mergedFiles);
+      if (result.files && result.files.length > 0) {
+        setPendingChanges(result.files);
+        setPendingGoal(result.goal || "Apply AI modifications");
+        setPendingExplanation(result.explanation || "");
+        setPendingTaskId(result.taskId || null);
+        
+        // Open the permission dialog modal
+        setPermissionOpen(true);
+        addLog(`AI generated patches for ${result.files.length} files. Waiting for approval...`, "info");
+      } else {
+        // No changes to apply (e.g. explain mode)
+        setProgressSteps([]);
+        addLog(`AI explanation completed successfully.`, "success");
       }
-    } catch (err: unknown) {
+    } catch (err: any) {
       console.error(err);
-      addLog(`Chat failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+      addLog(`AI orchestration failed: ${err.message}`, "error");
+      // Mark active step as error
+      setProgressSteps((prev) =>
+        prev.map((step) => (step.status === "running" ? { ...step, status: "error" as const, message: err.message } : step))
+      );
     } finally {
       setIsChatSending(false);
     }
+  }
+
+  // Phase 5: Permission Confirmation Handlers
+  async function handleApproveChanges(selectedPaths: string[]) {
+    if (selectedPaths.length === 0) {
+      handleRejectChanges();
+      return;
+    }
+
+    setPermissionOpen(false);
+    setIsChatSending(true);
+    updateStep("validating", "running", "Applying approved file updates...", 30);
+    addLog(`Applying ${selectedPaths.length} approved file changes...`, "info");
+
+    try {
+      const approvedChanges = pendingChanges.filter((c) => selectedPaths.includes(c.path));
+      
+      const commitMessage = `feat(ai): implement ${pendingGoal.toLowerCase()}`;
+      
+      const applyRes = await applyChanges(
+        project.id,
+        pendingTaskId,
+        approvedChanges,
+        commitMessage,
+        remoteUrl
+      );
+
+      if (applyRes.success) {
+        updateStep("validating", "completed", "Files written successfully", 100);
+        updateStep("commit", "running", "Creating Git auto-commit...", 40);
+
+        // Update local files state with modified or created contents
+        let allFiles = [...files];
+        for (const change of approvedChanges) {
+          if (change.action === "delete") {
+            allFiles = allFiles.filter((f) => f.path !== change.path);
+            handleTabClose(change.path);
+          } else {
+            const existing = allFiles.find((f) => f.path === change.path);
+            if (existing) {
+              existing.content = change.afterContent || "";
+            } else {
+              // Add a mockup file details to list (the file explorer loads complete details from files)
+              allFiles.push({
+                id: Math.random().toString(),
+                project_id: project.id,
+                path: change.path,
+                content: change.afterContent || "",
+                language: change.path.split(".").pop() || "plaintext",
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              });
+            }
+          }
+        }
+        setFiles(allFiles);
+
+        // Trigger open active tab
+        if (approvedChanges.length > 0) {
+          const firstFile = approvedChanges[0];
+          if (firstFile.action !== "delete") {
+            handleFileSelect(firstFile.path);
+          }
+        }
+
+        // Commit message logs
+        updateStep("commit", "completed", `Committed: ${commitMessage}`, 100);
+        addLog(`Git auto-commit created: "${commitMessage}"`, "success");
+        if (remoteUrl && applyRes.pushStatus === "success") {
+          addLog("Git pushed changes to remote origin.", "success");
+        }
+
+        // Reload history
+        const updatedTasks = await fetchTaskHistory(project.id);
+        setHistoryTasks(updatedTasks);
+      }
+    } catch (err: any) {
+      console.error(err);
+      addLog(`Failed to apply changes: ${err.message}`, "error");
+      updateStep("commit", "error", err.message);
+    } finally {
+      setIsChatSending(false);
+      setProgressSteps([]);
+      resetPendingChanges();
+    }
+  }
+
+  async function handleRejectChanges() {
+    setPermissionOpen(false);
+    addLog("AI modifications rejected by user.", "info");
+    
+    if (pendingTaskId) {
+      try {
+        await supabase
+          .from("ai_task_history")
+          .update({ status: "failed", updated_at: new Date().toISOString() })
+          .eq("id", pendingTaskId);
+      } catch (err) {
+        console.error("Failed to mark rejected task status:", err);
+      }
+    }
+    
+    setProgressSteps([]);
+    resetPendingChanges();
+  }
+
+  function resetPendingChanges() {
+    setPendingChanges([]);
+    setPendingGoal("");
+    setPendingExplanation("");
+    setPendingTaskId(null);
+  }
+
+  // Handle undo/rollback of a completed task
+  async function handleUndoTask(taskId: string) {
+    addLog("Initiating rollback of AI task change...", "info");
+    try {
+      const res = await undoLastChange(project.id, taskId, remoteUrl);
+      if (res.success) {
+        addLog(`Rollback complete. Restored ${res.restoredCount} files to snapshot.`, "success");
+        
+        // Reload files list
+        const fileList = await listFiles(supabase, project.id);
+        setFiles(fileList);
+
+        // Reload task history
+        const tasks = await fetchTaskHistory(project.id);
+        setHistoryTasks(tasks);
+
+        // Update git status
+        if (res.gitStatus) {
+          setGitStatus(res.gitStatus);
+        }
+      }
+    } catch (err: any) {
+      console.error(err);
+      addLog(`Rollback failed: ${err.message}`, "error");
+    }
+  }
+
+  function handleReviewFile(file: ExecutionResultFile) {
+    setDiffFilePath(file.path);
+    setDiffLines(file.diff);
+    setDiffOpen(true);
+    setPendingDiffResolve({
+      resolve: (accept) => {
+        setDiffOpen(false);
+        // Do nothing on choice, they confirm via permission dialog Approve button
+      }
+    });
   }
 
   // Phase 4 Planning Execution Loop
@@ -1089,6 +1252,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                   isExecutingPlan={isExecutingPlan}
                   memories={memories}
                   onAddMemory={handleAddMemoryItem}
+                  progressSteps={progressSteps}
+                  historyTasks={historyTasks}
+                  onUndoTask={handleUndoTask}
                 />
               )}
             </div>
@@ -1169,6 +1335,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             isExecutingPlan={isExecutingPlan}
             memories={memories}
             onAddMemory={handleAddMemoryItem}
+            progressSteps={progressSteps}
+            historyTasks={historyTasks}
+            onUndoTask={handleUndoTask}
           />
         </div>
       </div>
@@ -1218,6 +1387,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         diffLines={diffLines}
         onAccept={() => pendingDiffResolve?.resolve(true)}
         onReject={() => pendingDiffResolve?.resolve(false)}
+      />
+
+      {/* Permission Confirmation Modal */}
+      <PermissionDialog
+        isOpen={permissionOpen}
+        onClose={handleRejectChanges}
+        files={pendingChanges}
+        goal={pendingGoal}
+        onApprove={handleApproveChanges}
+        onReject={handleRejectChanges}
+        onReviewFile={handleReviewFile}
       />
     </div>
   );

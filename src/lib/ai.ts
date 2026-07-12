@@ -1,5 +1,141 @@
 import type { PlanInfo, MemoryItem } from "@/components/workspace/AIChat";
 
+// Re-export original interfaces for compatibility
+export interface ExecutionResultFile {
+  path: string;
+  content: string;
+  action: "create" | "edit" | "delete";
+  diff: Array<{ type: "added" | "removed" | "unchanged"; content: string }>;
+  stats?: {
+    linesAdded: number;
+    linesRemoved: number;
+    linesUnchanged: number;
+  };
+  beforeContent?: string;
+  afterContent?: string;
+}
+
+export interface ExecutionResult {
+  status: "success" | "failed";
+  explanation?: string;
+  files?: ExecutionResultFile[];
+  error?: string;
+}
+
+// Phase 5 Orchestrator & Undo APIs
+export async function streamOrchestrate(
+  projectId: string,
+  prompt: string,
+  onProgress: (step: string, message: string) => void
+): Promise<{ mode: string; goal: string; explanation: string; files: ExecutionResultFile[]; taskId?: string }> {
+  const response = await fetch("/api/ai/orchestrate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ projectId, prompt }),
+  });
+
+  if (!response.ok) {
+    const errorMsg = await response.text();
+    throw new Error(errorMsg || "Failed to start orchestration");
+  }
+
+  const reader = response.body?.getReader();
+  const decoder = new TextDecoder();
+  let textBuffer = "";
+  let finalResult: any = null;
+  let taskId: string | undefined = undefined;
+
+  if (reader) {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      textBuffer += decoder.decode(value, { stream: true });
+      const lines = textBuffer.split("\n\n");
+      textBuffer = lines.pop() || "";
+
+      for (const line of lines) {
+        if (line.startsWith("data: ")) {
+          const jsonStr = line.slice(6).trim();
+          if (jsonStr === "[DONE]") continue;
+          try {
+            const event = JSON.parse(jsonStr);
+            if (event.type === "progress") {
+              onProgress(event.step, event.message);
+            } else if (event.type === "complete") {
+              finalResult = event.result;
+            } else if (event.type === "meta") {
+              taskId = event.taskId;
+            } else if (event.type === "error") {
+              throw new Error(event.message || "Orchestration failed");
+            }
+          } catch {
+            // Heartbeat or malformed partial json chunk
+          }
+        }
+      }
+    }
+  }
+
+  if (!finalResult) {
+    throw new Error("Orchestration completed without result");
+  }
+
+  return { ...finalResult, taskId };
+}
+
+export async function applyChanges(
+  projectId: string,
+  taskId: string | null,
+  changes: any[],
+  commitMessage?: string,
+  remoteUrl?: string
+): Promise<any> {
+  const response = await fetch("/api/ai/apply-changes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ projectId, taskId, changes, commitMessage, remoteUrl }),
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || "Failed to apply changes");
+  }
+
+  return response.json();
+}
+
+export async function undoLastChange(
+  projectId: string,
+  taskId: string,
+  remoteUrl?: string
+): Promise<any> {
+  const response = await fetch("/api/ai/undo", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ projectId, taskId, remoteUrl }),
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || "Failed to undo last change");
+  }
+
+  return response.json();
+}
+
+export async function fetchTaskHistory(projectId: string): Promise<any[]> {
+  const response = await fetch(`/api/ai/task-history?projectId=${projectId}`);
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || "Failed to load task history");
+  }
+
+  return response.json();
+}
+
+// ── Legacy Functions (kept for backward compatibility) ────────────────
 export async function generatePlan(projectId: string, prompt: string): Promise<PlanInfo> {
   const response = await fetch("/api/ai/plan", {
     method: "POST",
@@ -13,20 +149,6 @@ export async function generatePlan(projectId: string, prompt: string): Promise<P
   }
 
   return response.json();
-}
-
-export interface ExecutionResultFile {
-  path: string;
-  content: string;
-  action: "create" | "edit" | "delete";
-  diff: Array<{ type: "added" | "removed" | "unchanged"; content: string }>;
-}
-
-export interface ExecutionResult {
-  status: "success" | "failed";
-  explanation?: string;
-  files?: ExecutionResultFile[];
-  error?: string;
 }
 
 export async function executeTask(projectId: string, task: any): Promise<ExecutionResult> {

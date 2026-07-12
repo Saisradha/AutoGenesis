@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import type { ChatMessage } from "@/types/chat";
 import type { ProjectFile } from "@/types/file";
+import AIProgressPanel, { type ProgressStep } from "./AIProgressPanel";
+import TaskHistory, { type TaskHistoryItem } from "./TaskHistory";
 
 export interface Attachment {
   name: string;
@@ -62,12 +64,17 @@ interface AIChatProps {
   isExecutingPlan?: boolean;
   memories?: MemoryItem[];
   onAddMemory?: (key: string, value: string) => void;
+
+  // Phase 5 Autonomous Additions
+  progressSteps?: ProgressStep[];
+  historyTasks?: TaskHistoryItem[];
+  onUndoTask?: (taskId: string) => Promise<void>;
 }
 
-type TabType = "chat" | "plan" | "memory";
+type TabType = "chat" | "plan" | "history" | "memory";
 
 const quickActions = [
-  { id: "generate", label: "Generate", icon: Wand2, color: "#00c896" },
+  { id: "generate", label: "Create", icon: Wand2, color: "#00c896" },
   { id: "fix", label: "Fix Bugs", icon: Bug, color: "#f14c4c" },
   { id: "explain", label: "Explain", icon: BookOpen, color: "#3b82f6" },
   { id: "refactor", label: "Refactor", icon: RefreshCw, color: "#a855f7" },
@@ -84,6 +91,9 @@ export default function AIChat({
   isExecutingPlan = false,
   memories = [],
   onAddMemory,
+  progressSteps = [],
+  historyTasks = [],
+  onUndoTask,
 }: AIChatProps) {
   const [activeTab, setActiveTab] = useState<TabType>("chat");
   const [input, setInput] = useState("");
@@ -98,7 +108,7 @@ export default function AIChat({
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isSending]);
+  }, [messages, isSending, progressSteps]);
 
   const handleFileAttach = (e: React.ChangeEvent<HTMLInputElement>) => {
     const uploadedFiles = e.target.files;
@@ -166,16 +176,16 @@ export default function AIChat({
 
   const handleQuickAction = (actionId: string) => {
     const prompts: Record<string, string> = {
-      generate: "Generate the code for this project based on the requirements.",
-      fix: "Analyze the current code for bugs and fix any issues you find.",
-      explain: "Explain how the current codebase works, including the architecture and key components.",
-      refactor: "Refactor the current code to improve readability, maintainability, and follow best practices.",
-      optimize: "Optimize the current code for better performance, smaller bundle size, and faster execution.",
+      generate: "Create a new page/component with functional design",
+      fix: "Fix compiling errors or typescript mismatch",
+      explain: "Explain selected source file or layout logic",
+      refactor: "Refactor duplicate definitions or layout components",
+      optimize: "Optimize performance hooks and bundle imports",
     };
 
     const prompt = prompts[actionId] || "";
     if (prompt) {
-      onSendMessage(prompt, []);
+      setInput(prompt);
     }
   };
 
@@ -187,7 +197,6 @@ export default function AIChat({
     setNewMemoryValue("");
   };
 
-  // Simple markdown-like rendering for code blocks
   function renderContent(content: string) {
     const parts = content.split(/(```[\s\S]*?```)/g);
     return parts.map((part, i) => {
@@ -200,19 +209,19 @@ export default function AIChat({
         return (
           <pre
             key={i}
-            className="bg-[#1e1e1e] rounded-md p-3 my-2 overflow-x-auto text-[11px] font-mono border border-white/5"
+            className="bg-[#18181b] rounded-md p-3 my-2 overflow-x-auto text-[11px] font-mono border border-zinc-800/60"
           >
             {lang && (
-              <div className="text-[9px] text-white/30 uppercase mb-1.5 font-bold">
+              <div className="text-[9px] text-[#00c896] uppercase mb-1.5 font-bold">
                 {lang}
               </div>
             )}
-            <code className="text-white/80">{codeBody}</code>
+            <code className="text-zinc-300">{codeBody}</code>
           </pre>
         );
       }
       return (
-        <span key={i} style={{ whiteSpace: "pre-wrap" }}>
+        <span key={i} className="whitespace-pre-wrap">
           {part}
         </span>
       );
@@ -228,7 +237,7 @@ export default function AIChat({
         </span>
         <div className="flex items-center gap-1 text-[10px] text-white/30">
           <Cpu className="w-3 h-3" />
-          <span>AutoGenesis-4</span>
+          <span>AutoGenesis-v5</span>
         </div>
       </div>
 
@@ -258,6 +267,21 @@ export default function AIChat({
           )}
         </button>
         <button
+          onClick={() => setActiveTab("history")}
+          className={`flex-1 h-full flex items-center justify-center text-xs font-semibold border-b-2 cursor-pointer transition-colors relative ${
+            activeTab === "history"
+              ? "text-white border-[#00c896]"
+              : "text-white/40 hover:text-white/60 border-transparent"
+          }`}
+        >
+          History
+          {historyTasks && historyTasks.length > 0 && (
+            <span className="absolute right-2 text-[9px] bg-zinc-800 text-zinc-400 px-1 rounded">
+              {historyTasks.length}
+            </span>
+          )}
+        </button>
+        <button
           onClick={() => setActiveTab("memory")}
           className={`flex-1 h-full flex items-center justify-center text-xs font-semibold border-b-2 cursor-pointer transition-colors ${
             activeTab === "memory"
@@ -270,9 +294,9 @@ export default function AIChat({
       </div>
 
       {/* Content based on active tab */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#1e1e1e]">
+      <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#1e1e1e] flex flex-col">
         {activeTab === "chat" && (
-          <div className="p-3 space-y-3">
+          <div className="p-3 space-y-3 flex-1 overflow-y-auto">
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-4 gap-4 py-12">
                 <div className="w-12 h-12 rounded-xl bg-[#00c896]/10 border border-[#00c896]/20 flex items-center justify-center">
@@ -280,10 +304,10 @@ export default function AIChat({
                 </div>
                 <div>
                   <p className="text-xs text-white/50 font-medium mb-1">
-                    AutoGenesis AI Assistant
+                    AutoGenesis Autonomous AI Engine
                   </p>
                   <p className="text-[11px] text-white/25 max-w-[220px]">
-                    Ask me to plan or build templates, write logic, or edit code.
+                    Describe your feature. The AI will plan, verify, and ask permission before modifying files.
                   </p>
                 </div>
 
@@ -342,7 +366,14 @@ export default function AIChat({
               })
             )}
 
-            {isSending && (
+            {/* Live Progress Display */}
+            {isSending && progressSteps && progressSteps.length > 0 && (
+              <div className="py-2">
+                <AIProgressPanel steps={progressSteps} />
+              </div>
+            )}
+
+            {isSending && (!progressSteps || progressSteps.length === 0) && (
               <div className="flex gap-2.5 self-start" style={{ maxWidth: "90%" }}>
                 <div className="w-6 h-6 rounded-md shrink-0 flex items-center justify-center text-xs bg-[#00c896]/10 border border-[#00c896]/20 text-[#00c896]">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -353,7 +384,7 @@ export default function AIChat({
                     <div className="w-1.5 h-1.5 rounded-full bg-[#00c896] animate-bounce" style={{ animationDelay: "150ms" }} />
                     <div className="w-1.5 h-1.5 rounded-full bg-[#00c896] animate-bounce" style={{ animationDelay: "300ms" }} />
                   </div>
-                  <span>Thinking...</span>
+                  <span>Orchestrating...</span>
                 </div>
               </div>
             )}
@@ -362,7 +393,7 @@ export default function AIChat({
         )}
 
         {activeTab === "plan" && (
-          <div className="p-4 space-y-4">
+          <div className="p-4 space-y-4 flex-1 overflow-y-auto">
             {plan ? (
               <div className="space-y-4">
                 <div className="p-3 bg-white/[0.02] border border-white/5 rounded-lg">
@@ -454,8 +485,14 @@ export default function AIChat({
           </div>
         )}
 
+        {activeTab === "history" && onUndoTask && (
+          <div className="flex-1 flex flex-col overflow-hidden bg-[#1a1a1e]">
+            <TaskHistory tasks={historyTasks} onUndo={onUndoTask} />
+          </div>
+        )}
+
         {activeTab === "memory" && (
-          <div className="p-4 space-y-4">
+          <div className="p-4 space-y-4 flex-1 overflow-y-auto">
             {/* Memory Form */}
             {onAddMemory && (
               <form onSubmit={handleAddMemorySubmit} className="space-y-2.5 p-3 rounded-lg bg-white/[0.01] border border-white/5">
@@ -472,7 +509,7 @@ export default function AIChat({
                   <input
                     value={newMemoryValue}
                     onChange={(e) => setNewMemoryValue(e.target.value)}
-                    placeholder="Value (e.g. camelCase, functional)"
+                    placeholder="Value (e.g. functional, camelCase)"
                     className="w-full text-xs px-2.5 py-1.5 rounded bg-[#3c3c3c] border border-white/10 text-white focus:outline-none focus:border-[#007acc]"
                   />
                 </div>

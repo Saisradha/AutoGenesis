@@ -26,6 +26,9 @@ const aiPlanner = require("./ai/planner");
 const aiExecutor = require("./ai/executor");
 const aiMemory = require("./ai/memory");
 const aiContext = require("./ai/context");
+const aiOrchestrator = require("./ai/orchestrator");
+const aiPatcher = require("./ai/patcher");
+
 
 // ── Environment validation ──────────────────────────────────────────────
 const REQUIRED_ENV_VARS = ["OPENROUTER_API_KEY"];
@@ -333,6 +336,161 @@ app.post("/api/ai/memory", (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+
+// ── REST API: POST /api/ai/orchestrate (Phase 5 SSE) ───────────────
+app.post("/api/ai/orchestrate", async (req, res) => {
+  try {
+    const { projectId, prompt } = req.body;
+    if (!projectId || !prompt) {
+      return res.status(400).json({ error: "projectId and prompt are required" });
+    }
+
+    // Set up SSE headers
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+
+    const sendEvent = (step, message) => {
+      res.write(`data: ${JSON.stringify({ type: "progress", step, message })}\n\n`);
+    };
+
+    // Keep-alive heartbeat
+    const heartbeat = setInterval(() => {
+      res.write(":\n\n");
+    }, 10000);
+
+    try {
+      const result = await aiOrchestrator.orchestrate(projectId, prompt, sendEvent);
+      res.write(`data: ${JSON.stringify({ type: "complete", result })}\n\n`);
+    } catch (err) {
+      console.error("Orchestration step failed:", err.message);
+      res.write(`data: ${JSON.stringify({ type: "error", message: err.message })}\n\n`);
+    } finally {
+      clearInterval(heartbeat);
+      res.write("data: [DONE]\n\n");
+      res.end();
+    }
+  } catch (error) {
+    console.error("POST /api/ai/orchestrate failed:", error.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: error.message });
+    } else {
+      res.write(`data: ${JSON.stringify({ type: "error", message: error.message })}\n\n`);
+      res.end();
+    }
+  }
+});
+
+// ── REST API: POST /api/ai/apply-changes (Phase 5) ─────────────────
+app.post("/api/ai/apply-changes", async (req, res) => {
+  try {
+    const { projectId, changes, commitMessage, remoteUrl } = req.body;
+    if (!projectId || !Array.isArray(changes)) {
+      return res.status(400).json({ error: "projectId and changes array are required" });
+    }
+
+    // 1. Write changes to workspace disk
+    const diskResult = aiPatcher.applyChangesToDisk(projectId, changes);
+    if (diskResult.errors.length > 0) {
+      console.warn("Some disk modifications had errors:", diskResult.errors);
+    }
+
+    // 2. Refresh Git mirror index with actual changed files
+    const payload = changes.map(c => ({ path: c.path, content: c.afterContent || "" }));
+    gitService.syncFilesToWorkspace(projectId, payload);
+
+    // 3. Commit changes
+    const msg = commitMessage || "feat(ai): apply generated modifications";
+    const committed = gitService.gitCommit(projectId, msg);
+
+    // 4. Push changes if remote exists
+    let pushStatus = "idle";
+    let pushError = null;
+    if (remoteUrl) {
+      try {
+        pushStatus = gitService.gitPush(projectId, remoteUrl);
+      } catch (e) {
+        pushStatus = "failed";
+        pushError = e.message;
+      }
+    }
+
+    // 5. Get updated status
+    const status = gitService.gitStatus(projectId);
+
+    res.json({
+      success: true,
+      appliedCount: diskResult.applied,
+      errors: diskResult.errors,
+      committed,
+      pushStatus,
+      pushError,
+      gitStatus: status,
+    });
+  } catch (error) {
+    console.error("POST /api/ai/apply-changes failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/ai/undo (Phase 5) ──────────────────────────
+app.post("/api/ai/undo", async (req, res) => {
+  try {
+    const { projectId, snapshot, commitHash, remoteUrl } = req.body;
+    if (!projectId || !Array.isArray(snapshot)) {
+      return res.status(400).json({ error: "projectId and snapshot array are required" });
+    }
+
+    // 1. Restore previous files to disk
+    const restoreResult = aiPatcher.restoreFromSnapshot(projectId, snapshot);
+    if (restoreResult.errors.length > 0) {
+      console.warn("Some rollback file restorations had errors:", restoreResult.errors);
+    }
+
+    // 2. Perform git revert / soft reset or commit rollback
+    let rollbackCommitted = false;
+    try {
+      // Create a revert commit or soft reset
+      const payload = snapshot.map(c => ({ path: c.path, content: c.content || "" }));
+      gitService.syncFilesToWorkspace(projectId, payload);
+      rollbackCommitted = gitService.gitCommit(projectId, `revert: rollback changes to previous snapshot`);
+    } catch (e) {
+      console.error("Git commit rollback failed:", e.message);
+    }
+
+    // 3. Push rollback to remote if configured
+    let pushStatus = "idle";
+    let pushError = null;
+    if (remoteUrl) {
+      try {
+        pushStatus = gitService.gitPush(projectId, remoteUrl);
+      } catch (e) {
+        pushStatus = "failed";
+        pushError = e.message;
+      }
+    }
+
+    // 4. Refreshed status
+    const status = gitService.gitStatus(projectId);
+
+    res.json({
+      success: true,
+      restoredCount: restoreResult.restored,
+      errors: restoreResult.errors,
+      committed: rollbackCommitted,
+      pushStatus,
+      pushError,
+      gitStatus: status,
+    });
+  } catch (error) {
+    console.error("POST /api/ai/undo failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 
 // ── Socket.io (kept for real-time status updates) ─────────────────
 io.on("connection", (socket) => {

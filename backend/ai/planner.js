@@ -4,11 +4,14 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.AI_MODEL || "openrouter/free";
 
 /**
- * Creates a task execution plan for a user prompt.
+ * Phase 5 — Mode-aware execution plan generator.
+ * Creates a detailed, ordered task plan based on user prompt and workspace context.
  */
-async function generateExecutionPlan(prompt, workspaceContext) {
+async function generateExecutionPlan(prompt, workspaceContext, mode = "edit") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
+
+  const modeHint = `\n\nOPERATING MODE: ${mode.toUpperCase()}\nGenerate tasks appropriate for "${mode}" mode.`;
 
   try {
     const response = await fetch(OPENROUTER_API_URL, {
@@ -23,7 +26,10 @@ async function generateExecutionPlan(prompt, workspaceContext) {
         model: MODEL,
         messages: [
           { role: "system", content: SYSTEM_PLANNER },
-          { role: "user", content: `CONTEXT:\n${workspaceContext}\n\nUSER PROMPT: ${prompt}` },
+          {
+            role: "user",
+            content: `CONTEXT:\n${workspaceContext}${modeHint}\n\nUSER PROMPT: ${prompt}`,
+          },
         ],
         max_tokens: 4000,
         temperature: 0.2,
@@ -50,7 +56,7 @@ async function generateExecutionPlan(prompt, workspaceContext) {
     return parsed;
   } catch (error) {
     console.error("AI Planner error:", error.message);
-    // Return a default simple single-task plan fallback
+    // Return a default single-task plan fallback
     return {
       goal: "Implement user requirement",
       tasks: [
@@ -58,6 +64,7 @@ async function generateExecutionPlan(prompt, workspaceContext) {
           title: "Implement requirements",
           description: `Direct implementation of: ${prompt}`,
           filesToEdit: [],
+          action: mode === "create" ? "create" : "edit",
         },
       ],
     };

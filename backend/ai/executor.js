@@ -1,31 +1,49 @@
-const { SYSTEM_EXECUTOR } = require("./prompts");
-const { computeDiff } = require("./editor");
+const { getSystemPromptForMode } = require("./prompts");
+const { computeDiff, computeDiffStats } = require("./editor");
+const { readFileContent } = require("./context");
+const path = require("path");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.AI_MODEL || "openrouter/free";
 
 /**
- * Execute a single task step from the planned execution list.
- * Includes error recovery loops and automatic retries.
+ * Phase 5 — Enhanced executor with before/after tracking and patch output.
+ * Reads existing file content before generation to compute accurate diffs.
  */
-async function executePlanTask(projectId, task, compressedContext, maxRetries = 2) {
+async function executePlanTask(projectId, task, compressedContext, mode = "edit", maxRetries = 2) {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
+
+  const workspacePath = path.join(__dirname, "..", "workspaces", projectId);
+  const systemPrompt = getSystemPromptForMode(mode);
 
   let attempts = 0;
   let lastError = null;
 
   while (attempts <= maxRetries) {
     try {
-      console.log(`[AI Task Executor] Executing task: "${task.title}" (Attempt ${attempts + 1}/${maxRetries + 1})`);
-      
+      console.log(`[AI Executor] "${task.title}" (Attempt ${attempts + 1}/${maxRetries + 1}, Mode: ${mode})`);
+
+      // Build file content context for files being edited
+      let fileContentsContext = "";
+      if (task.filesToEdit && task.filesToEdit.length > 0) {
+        task.filesToEdit.forEach((fp) => {
+          const content = readFileContent(workspacePath, fp);
+          if (content !== null) {
+            fileContentsContext += `\n--- Current Content of: ${fp} ---\n${content}\n`;
+          }
+        });
+      }
+
       const promptContent = `
 PLAN GOAL: ${task.planGoal || "Implement feature"}
 CURRENT TASK: ${task.title}
 TASK DESCRIPTION: ${task.description}
-TARGET FILES TO WORK ON: ${JSON.stringify(task.filesToEdit || [])}
+TARGET FILES: ${JSON.stringify(task.filesToEdit || [])}
 
-${lastError ? `[RETRY WARNING - PREVIOUS ATTEMPT FAILED WITH ERROR]: ${lastError.message}\nPlease analyze this failure, fix the bugs/schema errors, and produce a corrected code output.` : ""}
+${fileContentsContext ? `=== CURRENT FILE CONTENTS ===\n${fileContentsContext}` : ""}
+
+${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the issue and produce corrected output.` : ""}
 `;
 
       const response = await fetch(OPENROUTER_API_URL, {
@@ -39,8 +57,11 @@ ${lastError ? `[RETRY WARNING - PREVIOUS ATTEMPT FAILED WITH ERROR]: ${lastError
         body: JSON.stringify({
           model: MODEL,
           messages: [
-            { role: "system", content: SYSTEM_EXECUTOR },
-            { role: "user", content: `CONTEXT:\n${compressedContext}\n\nINSTRUCTION:\n${promptContent}` },
+            { role: "system", content: systemPrompt },
+            {
+              role: "user",
+              content: `WORKSPACE CONTEXT:\n${compressedContext}\n\nINSTRUCTION:\n${promptContent}`,
+            },
           ],
           max_tokens: 12000,
           temperature: 0.3,
@@ -56,48 +77,50 @@ ${lastError ? `[RETRY WARNING - PREVIOUS ATTEMPT FAILED WITH ERROR]: ${lastError
       const data = await response.json();
       const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
       if (!text) {
-        throw new Error("Empty execution choices content returned");
+        throw new Error("Empty execution response");
       }
 
       const parsed = JSON.parse(text.trim());
       if (!parsed.explanation || !Array.isArray(parsed.files)) {
-        throw new Error("Invalid executor payload format (missing explanation or files array)");
+        throw new Error("Invalid executor payload (missing explanation or files array)");
       }
 
-      // Compute diffs for edits
-      const updatedFiles = parsed.files.map((file) => {
-        // Find existing context content to build diffs if editing
-        let beforeContent = "";
-        
-        // Match path inside context or look on disk
-        // For simplicity, editor can calculate it when merging.
+      // Build file changes with before/after content and diffs
+      const fileChanges = parsed.files.map((file) => {
+        const beforeContent = readFileContent(workspacePath, file.path) || "";
+        const afterContent = file.action === "delete" ? "" : (file.content || "");
+        const diff = computeDiff(beforeContent, afterContent);
+        const stats = computeDiffStats(diff);
+
         return {
-          ...file,
-          diff: computeDiff(beforeContent, file.content),
+          path: file.path,
+          action: file.action || "edit",
+          beforeContent,
+          afterContent,
+          diff,
+          stats,
         };
       });
 
       return {
         status: "success",
         explanation: parsed.explanation,
-        files: updatedFiles,
+        files: fileChanges,
       };
-
     } catch (error) {
-      console.warn(`[AI Task Executor] Attempt ${attempts + 1} failed:`, error.message);
+      console.warn(`[AI Executor] Attempt ${attempts + 1} failed:`, error.message);
       lastError = error;
       attempts++;
-      // Wait before retrying
       if (attempts <= maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
     }
   }
 
-  // All retries failed
   return {
     status: "failed",
     error: lastError ? lastError.message : "Execution failed after maximum retries",
+    files: [],
   };
 }
 
