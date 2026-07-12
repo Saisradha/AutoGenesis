@@ -1197,9 +1197,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
   if (!mounted) {
     return (
-      <div className="h-screen flex items-center justify-center text-white" style={{ backgroundColor: "#1e1e1e" }}>
+      <div className="h-screen flex items-center justify-center text-white" style={{ backgroundColor: "#020e08" }}>
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-[#007acc]" />
+          <Loader2 className="w-8 h-8 animate-spin text-[#00C896]" />
           <span className="text-xs text-white/40">Loading workspace...</span>
         </div>
       </div>
@@ -1207,7 +1207,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   return (
-    <div className="h-screen flex flex-col select-none text-white overflow-hidden" style={{ backgroundColor: "#1e1e1e" }}>
+    <div className="h-screen flex flex-col select-none text-white overflow-hidden" style={{ backgroundColor: "#020e08" }}>
       {/* Top Bar */}
       <TopBar
         project={project}
@@ -1227,7 +1227,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       <div className="flex-1 flex overflow-hidden">
 
         {/* Activity Bar (Far Left, 48px) */}
-        <div className="w-12 bg-[#333333] border-r border-[#252526] flex flex-col justify-between items-center py-1 shrink-0">
+        <div className="w-12 bg-[#020e08] border-r border-teal-950/30 flex flex-col justify-between items-center py-1 shrink-0">
           <div className="space-y-1">
             {([
               { key: "explorer", icon: Files, title: "Explorer" },
@@ -1247,13 +1247,13 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                 }}
                 className={`p-2.5 cursor-pointer transition-colors block relative ${
                   activeActivity === key && isSidebarOpen
-                    ? "text-white"
+                    ? "text-[#00C896]"
                     : "text-white/40 hover:text-white/70"
                 }`}
                 title={title}
               >
                 {activeActivity === key && isSidebarOpen && (
-                  <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-white rounded-r" />
+                  <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-[#00C896] rounded-r" />
                 )}
                 <Icon className="w-5 h-5" />
               </button>
@@ -1270,13 +1270,13 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               }}
               className={`p-2.5 cursor-pointer transition-colors block relative ${
                 activeActivity === "copilot" && isSidebarOpen
-                  ? "text-white"
-                  : "text-white/40 hover:text-white/70"
+                  ? "text-[#00C896]"
+                  : "text-white/40 hover:text-[#00C896]"
               }`}
               title="AI Assistant"
             >
               {activeActivity === "copilot" && isSidebarOpen && (
-                <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-white rounded-r" />
+                <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-[#00C896] rounded-r" />
               )}
               <Bot className="w-5 h-5" />
             </button>
@@ -1289,11 +1289,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         {/* Sidebar Panel */}
         {isSidebarOpen && (
           <div
-            className="border-r border-[#252526] bg-[#252526] flex flex-col shrink-0 overflow-hidden"
+            className="border-r border-teal-950/30 bg-[#06180f]/95 backdrop-blur-md flex flex-col shrink-0 overflow-hidden"
             style={{ width: explorerWidth }}
           >
             {/* Sidebar Title */}
-            <div className="h-[35px] px-4 border-b border-[#1e1e1e] flex items-center shrink-0 bg-[#252526]">
+            <div className="h-[35px] px-4 border-b border-teal-950/20 flex items-center shrink-0 bg-[#06180f]">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
                 {activeActivity === "explorer" && "Explorer"}
                 {activeActivity === "search" && "Search"}
@@ -1365,48 +1365,48 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           </div>
         )}
 
-        {/* Sidebar resize handle */}
-        {isSidebarOpen && (
+      {/* Sidebar resize handle */}
+      {isSidebarOpen && (
+        <div
+          onMouseDown={(e) => startResize(e, "explorer")}
+          className="w-[3px] hover:bg-[#00C896] bg-transparent cursor-col-resize shrink-0 transition-colors z-20"
+        />
+      )}
+
+      {/* Main Editor & Terminal Block */}
+      <div className="flex-1 flex flex-col min-w-0">
+
+        {/* Editor */}
+        <div className="flex-1 min-h-0 flex flex-col bg-[#020e08]">
+          <CodeEditor
+            openFiles={editorOpenFiles}
+            activeFilePath={activeFilePath}
+            onTabSelect={handleFileSelect}
+            onTabClose={handleTabClose}
+            onContentChange={handleContentChange}
+            readOnly={isGenerating}
+            pinnedTabs={pinnedTabs}
+            onPinTab={handlePinTab}
+            onUnpinTab={handleUnpinTab}
+            onCursorChange={(line, col) => {
+              setCursorLine(line);
+              setCursorColumn(col);
+            }}
+            dirtyFiles={dirtyFiles}
+          />
+        </div>
+
+        {/* Terminal resize handle */}
+        {isTerminalOpen && (
           <div
-            onMouseDown={(e) => startResize(e, "explorer")}
-            className="w-[3px] hover:bg-[#007acc] bg-transparent cursor-col-resize shrink-0 transition-colors z-20"
+            onMouseDown={(e) => startResize(e, "terminal")}
+            className="h-[3px] hover:bg-[#00C896] bg-transparent cursor-row-resize shrink-0 transition-colors z-20"
           />
         )}
 
-        {/* Main Editor & Terminal Block */}
-        <div className="flex-1 flex flex-col min-w-0">
-
-          {/* Editor */}
-          <div className="flex-1 min-h-0 flex flex-col bg-[#1e1e1e]">
-            <CodeEditor
-              openFiles={editorOpenFiles}
-              activeFilePath={activeFilePath}
-              onTabSelect={handleFileSelect}
-              onTabClose={handleTabClose}
-              onContentChange={handleContentChange}
-              readOnly={isGenerating}
-              pinnedTabs={pinnedTabs}
-              onPinTab={handlePinTab}
-              onUnpinTab={handleUnpinTab}
-              onCursorChange={(line, col) => {
-                setCursorLine(line);
-                setCursorColumn(col);
-              }}
-              dirtyFiles={dirtyFiles}
-            />
-          </div>
-
-          {/* Terminal resize handle */}
-          {isTerminalOpen && (
-            <div
-              onMouseDown={(e) => startResize(e, "terminal")}
-              className="h-[3px] hover:bg-[#007acc] bg-transparent cursor-row-resize shrink-0 transition-colors z-20"
-            />
-          )}
-
-          {/* Terminal Panel */}
-          {isTerminalOpen && (
-            <div className="shrink-0 bg-[#1e1e1e]" style={{ height: terminalHeight }}>
+        {/* Terminal Panel */}
+        {isTerminalOpen && (
+          <div className="shrink-0 bg-[#020e08]" style={{ height: terminalHeight }}>
               <TerminalPanel
                 logs={logs}
                 activeTab={terminalTab}
@@ -1418,17 +1418,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           )}
         </div>
 
-        {/* Right panel resize handle */}
-        <div
-          onMouseDown={(e) => startResize(e, "rightPanel")}
-          className="w-[3px] hover:bg-[#007acc] bg-transparent cursor-col-resize shrink-0 transition-colors z-20"
-        />
+      {/* Right panel resize handle */}
+      <div
+        onMouseDown={(e) => startResize(e, "rightPanel")}
+        className="w-[3px] hover:bg-[#00C896] bg-transparent cursor-col-resize shrink-0 transition-colors z-20"
+      />
 
-        {/* Right Panel: AI Chat */}
-        <div
-          className="shrink-0 bg-[#252526] flex flex-col overflow-hidden border-l border-[#252526]"
-          style={{ width: rightPanelWidth }}
-        >
+      {/* Right Panel: AI Chat */}
+      <div
+        className="shrink-0 bg-[#06180f]/95 flex flex-col overflow-hidden border-l border-teal-950/30 backdrop-blur-md"
+        style={{ width: rightPanelWidth }}
+      >
           <AIChat
             messages={chats}
             onSendMessage={handleSendChatMessage}

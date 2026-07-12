@@ -143,27 +143,27 @@ export default function CodeEditor({
         base: "vs-dark",
         inherit: true,
         rules: [
-          { token: "comment", foreground: "6a737d", fontStyle: "italic" },
-          { token: "keyword", foreground: "569cd6", fontStyle: "bold" },
-          { token: "string", foreground: "ce9178" },
-          { token: "number", foreground: "b5cea8" },
-          { token: "type", foreground: "4ec9b0" },
-          { token: "function", foreground: "dcdcaa" },
-          { token: "variable", foreground: "9cdcfe" },
-          { token: "constant", foreground: "4fc1ff" },
+          { token: "comment", foreground: "4b5563", fontStyle: "italic" },
+          { token: "keyword", foreground: "00FF94", fontStyle: "bold" },
+          { token: "string", foreground: "6EFFC4" },
+          { token: "number", foreground: "FF6EC7" },
+          { token: "type", foreground: "00C896" },
+          { token: "function", foreground: "7C4DFF" },
+          { token: "variable", foreground: "e2e8f0" },
+          { token: "constant", foreground: "6A5CFF" },
         ],
         colors: {
-          "editor.background": "#1e1e1e",
-          "editor.foreground": "#d4d4d4",
-          "editor.lineHighlightBackground": "#2a2d2e",
-          "editorLineNumber.foreground": "#858585",
-          "editorLineNumber.activeForeground": "#c6c6c6",
-          "editor.selectionBackground": "#264f78",
-          "editorCursor.foreground": "#aeafad",
-          "editor.findMatchBackground": "#515c6a",
-          "editor.findMatchHighlightBackground": "#ea5c0055",
-          "editorBracketMatch.background": "#0064001a",
-          "editorBracketMatch.border": "#888888",
+          "editor.background": "#020e08",
+          "editor.foreground": "#e2e8f0",
+          "editor.lineHighlightBackground": "#051c11",
+          "editorLineNumber.foreground": "#0d4a2d",
+          "editorLineNumber.activeForeground": "#00C896",
+          "editor.selectionBackground": "#0b3922",
+          "editorCursor.foreground": "#00C896",
+          "editor.findMatchBackground": "#0a4e32",
+          "editor.findMatchHighlightBackground": "#00C89633",
+          "editorBracketMatch.background": "#00C8961a",
+          "editorBracketMatch.border": "#00C89655",
         },
       });
 
@@ -227,9 +227,9 @@ export default function CodeEditor({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-[#1e1e1e]">
+    <div className="flex-1 flex flex-col min-w-0 bg-[#020e08]">
       {/* Tabs */}
-      <div className="h-[35px] bg-[#252526] border-b border-[#1e1e1e] flex items-center overflow-x-auto custom-scrollbar shrink-0">
+      <div className="h-[35px] bg-[#06180f] border-b border-teal-950/30 flex items-center overflow-x-auto custom-scrollbar shrink-0">
         {sortedFiles.map((file) => {
           const isActive = file.path === activeFilePath;
           const fileName = file.path.split("/").pop() || file.path;
@@ -240,14 +240,14 @@ export default function CodeEditor({
             <div
               key={file.path}
               draggable
-              className={`h-full px-3 flex items-center gap-1.5 text-[13px] cursor-pointer shrink-0 border-r border-[#252526] group ${
+              className={`h-full px-3 flex items-center gap-1.5 text-[13px] cursor-pointer shrink-0 border-r border-teal-950/30 group ${
                 isActive
-                  ? "bg-[#1e1e1e] text-white/90"
-                  : "bg-[#2d2d2d] text-white/50 hover:text-white/70"
+                  ? "bg-[#020e08] text-white/90"
+                  : "bg-[#051209] text-white/40 hover:text-white/70 hover:bg-[#0b2418]/65"
               }`}
               style={{
                 borderTop: isActive
-                  ? "1px solid #007acc"
+                  ? "1px solid #00C896"
                   : "1px solid transparent",
               }}
               onClick={() => onTabSelect(file.path)}
@@ -289,13 +289,11 @@ export default function CodeEditor({
       {/* Tab Context Menu */}
       {tabContextMenu && (
         <div
-          className="fixed z-[100] rounded-md py-1 text-xs"
+          className="fixed z-[100] rounded-xl py-1 text-xs border border-teal-950/40 bg-[#06180f] shadow-2xl"
           style={{
             left: tabContextMenu.x,
             top: tabContextMenu.y,
-            backgroundColor: "#252526",
-            border: "1px solid #454545",
-            boxShadow: "0 6px 20px rgba(0,0,0,0.5)",
+            boxShadow: "0 10px 30px rgba(0,0,0,0.6)",
             minWidth: 160,
           }}
         >
@@ -305,7 +303,7 @@ export default function CodeEditor({
                 onUnpinTab?.(tabContextMenu.path);
                 setTabContextMenu(null);
               }}
-              className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+              className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-teal-500/10 hover:text-[#00C896] text-white/80 cursor-pointer"
             >
               <PinOff className="w-3.5 h-3.5 text-white/40" /> Unpin Tab
             </button>
@@ -315,7 +313,7 @@ export default function CodeEditor({
                 onPinTab?.(tabContextMenu.path);
                 setTabContextMenu(null);
               }}
-              className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+              className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-teal-500/10 hover:text-[#00C896] text-white/80 cursor-pointer"
             >
               <Pin className="w-3.5 h-3.5 text-white/40" /> Pin Tab
             </button>
@@ -325,7 +323,7 @@ export default function CodeEditor({
               onTabClose(tabContextMenu.path);
               setTabContextMenu(null);
             }}
-            className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+            className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-teal-500/10 hover:text-[#00C896] text-white/80 cursor-pointer"
           >
             <X className="w-3.5 h-3.5 text-white/40" /> Close
           </button>
@@ -336,7 +334,7 @@ export default function CodeEditor({
               });
               setTabContextMenu(null);
             }}
-            className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+            className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-teal-500/10 hover:text-[#00C896] text-white/80 cursor-pointer"
           >
             <X className="w-3.5 h-3.5 text-white/40" /> Close Others
           </button>
@@ -345,7 +343,7 @@ export default function CodeEditor({
               openFiles.forEach((f) => onTabClose(f.path));
               setTabContextMenu(null);
             }}
-            className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
+            className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-teal-500/10 hover:text-[#00C896] text-white/80 cursor-pointer"
           >
             <X className="w-3.5 h-3.5 text-white/40" /> Close All
           </button>

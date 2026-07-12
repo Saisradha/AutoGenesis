@@ -51,9 +51,9 @@ export default function StatusBar({
     <div
       className="h-[22px] flex items-center justify-between px-2.5 text-[11px] select-none shrink-0 border-t z-30"
       style={{
-        backgroundColor: "#007acc",
-        borderColor: "rgba(255,255,255,0.1)",
-        color: "#ffffff",
+        backgroundColor: "#0b2418",
+        borderColor: "rgba(0, 200, 150, 0.15)",
+        color: "#a7f3d0",
       }}
     >
       {/* Left section */}
