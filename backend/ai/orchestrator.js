@@ -6,6 +6,7 @@ const aiExecutor = require("./executor");
 const aiContext = require("./context");
 const aiMemory = require("./memory");
 const workspaceIndexer = require("../workspace/indexer");
+const terminalService = require("../services/terminal");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.AI_MODEL || "openrouter/free";
@@ -147,7 +148,7 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
   }
 
   // 5. Validation / Consolidation
-  if (progressCallback) progressCallback("validating", "Validating generated patches...");
+  if (progressCallback) progressCallback("validating", "Consolidating plan modifications...");
 
   // Deduplicate file changes (keep latest change per path)
   const dedupedMap = new Map();
@@ -156,12 +157,152 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
   });
   const finalChanges = Array.from(dedupedMap.values());
 
+  const aiPatcher = require("./patcher");
+  
+  // 6. Pre-operation snapshot (for safety and user reject undo rollback)
+  const affectedFiles = finalChanges.map(c => ({ path: c.path }));
+  const initialSnapshot = aiPatcher.createSnapshot(projectId, affectedFiles);
+
+  // Write changes to workspace disk to enable real build run validations
+  aiPatcher.applyChangesToDisk(projectId, finalChanges);
+
+  // 7. Auto Build & Repair loop
+  let repairAttempts = 0;
+  const maxRepairAttempts = 3;
+  let validationPassed = false;
+  let buildErrors = [];
+
+  while (!validationPassed && repairAttempts < maxRepairAttempts) {
+    if (progressCallback) {
+      progressCallback(
+        "validating",
+        `Running workspace compilation checks... ${
+          repairAttempts > 0 ? `(Repair attempt ${repairAttempts}/${maxRepairAttempts})` : ""
+        }`
+      );
+    }
+
+    const buildResult = await runBuildValidation(projectId);
+    buildErrors = parseBuildErrors(buildResult.output, finalChanges.map(c => c.path));
+
+    if (buildErrors.length === 0) {
+      validationPassed = true;
+      console.log(`[Auto Repair] Build check passed successfully!`);
+      break;
+    }
+
+    repairAttempts++;
+    if (repairAttempts >= maxRepairAttempts) {
+      console.log(`[Auto Repair] Max repair attempts reached. Compilation errors persist.`);
+      break;
+    }
+
+    console.log(`[Auto Repair] Compile failed with ${buildErrors.length} errors. Triggering Debugger QA Agent...`);
+    if (progressCallback) {
+      progressCallback("validating", `Compile failed with ${buildErrors.length} errors. Repairing code...`);
+    }
+
+    const debugPrompt = `The project failed compilation checks with these errors:\n${buildErrors.join("\n")}\n\nPlease correct the TypeScript syntax, missing imports, or type errors in the files.`;
+
+    for (let change of finalChanges) {
+      // Check if this file was part of the compile errors
+      const fileHasErrors = buildErrors.some(err => {
+        const normalizedErr = err.replace(/\\/g, "/");
+        const normalizedPath = change.path.replace(/\\/g, "/");
+        return normalizedErr.includes(normalizedPath);
+      });
+
+      if (fileHasErrors) {
+        try {
+          const repairResult = await aiExecutor.executePlanTask(
+            projectId,
+            {
+              title: `Repair compile errors in ${change.path}`,
+              description: debugPrompt,
+              filesToEdit: [change.path],
+              planGoal: "Repair build errors",
+            },
+            context,
+            "fix",
+            2,
+            "debugger"
+          );
+
+          if (repairResult.status === "success" && repairResult.files && repairResult.files.length > 0) {
+            const repairedFile = repairResult.files[0];
+            change.afterContent = repairedFile.afterContent;
+            change.diff = repairedFile.diff;
+            change.stats = repairedFile.stats;
+
+            // Apply the repaired content to disk before next build check
+            aiPatcher.applyChangesToDisk(projectId, [change]);
+            console.log(`[Auto Repair] Rewrote repaired file: ${change.path}`);
+          }
+        } catch (repairErr) {
+          console.error(`[Auto Repair] Repair cycle failed for ${change.path}:`, repairErr.message);
+        }
+      }
+    }
+  }
+
   return {
     mode,
     goal: plan.goal,
     explanation: explanations.join("\n\n"),
     files: finalChanges,
+    snapshot: initialSnapshot,
+    validation: {
+      success: validationPassed,
+      errors: buildErrors,
+    },
   };
+}
+
+// ── Build validation helpers ───────────────────────────────────────
+
+function runBuildValidation(projectId) {
+  return new Promise((resolve) => {
+    const workspacePath = path.join(__dirname, "..", "workspaces", projectId);
+    
+    // Default to typescript compile check if config exists, fallback to npm run build
+    const command = fs.existsSync(path.join(workspacePath, "tsconfig.json"))
+      ? "npx tsc --noEmit"
+      : "npm run build";
+
+    console.log(`[Build Validation] Running check: "${command}"`);
+    terminalService.runCommand(
+      projectId,
+      command,
+      null, // silent during validation checks
+      (exitData) => {
+        resolve({
+          success: exitData.code === 0,
+          code: exitData.code,
+          output: exitData.output,
+          duration: exitData.duration,
+        });
+      }
+    );
+  });
+}
+
+function parseBuildErrors(output, targetFiles) {
+  if (!output) return [];
+  const lines = output.split("\n");
+  
+  return lines.filter((line) => {
+    const lowerLine = line.toLowerCase();
+    // Filter out missing external dependency resolutions (false positives)
+    if (lowerLine.includes("cannot find module") || lowerLine.includes("has no exported member")) {
+      return false;
+    }
+    
+    // Map line errors to any of our modified target files
+    return targetFiles.some((f) => {
+      const normalizedPath = path.normalize(f).replace(/\\/g, "/");
+      return line.replace(/\\/g, "/").includes(normalizedPath);
+    });
+  }).map(l => l.trim()).filter(Boolean);
 }
 
 module.exports = {

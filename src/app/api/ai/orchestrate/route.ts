@@ -15,7 +15,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { projectId, prompt } = await request.json();
+    const { projectId, prompt, memoryItems, agentMode } = await request.json();
     if (!projectId || !prompt) {
       return NextResponse.json({ error: "projectId and prompt are required" }, { status: 400 });
     }
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const response = await fetch(`${BACKEND_URL}/api/ai/orchestrate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projectId, prompt }),
+      body: JSON.stringify({ projectId, prompt, memoryItems, agentMode }),
     });
 
     if (!response.ok) {
@@ -114,6 +114,7 @@ export async function POST(request: Request) {
                 status: "pending",
                 files_changed: filesChangedSummary,
                 snapshot: snapshotSummary,
+                agent_mode: agentMode,
               })
               .select("id")
               .single();
