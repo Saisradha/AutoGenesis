@@ -54,7 +54,7 @@ export interface MemoryItem {
 
 interface AIChatProps {
   messages: ChatMessage[];
-  onSendMessage: (content: string, attachments: Attachment[]) => void;
+  onSendMessage: (content: string, attachments: Attachment[], agentMode: string) => void;
   isSending: boolean;
   files?: ProjectFile[];
   
@@ -96,6 +96,7 @@ export default function AIChat({
   onUndoTask,
 }: AIChatProps) {
   const [activeTab, setActiveTab] = useState<TabType>("chat");
+  const [selectedAgent, setSelectedAgent] = useState<string>("software-engineer");
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [showFilePicker, setShowFilePicker] = useState(false);
@@ -169,7 +170,7 @@ export default function AIChat({
     e.preventDefault();
     if ((!input.trim() && attachments.length === 0) || isSending) return;
 
-    onSendMessage(input.trim(), attachments);
+    onSendMessage(input.trim(), attachments, selectedAgent);
     setInput("");
     setAttachments([]);
   };
@@ -630,8 +631,27 @@ export default function AIChat({
       {activeTab === "chat" && (
         <form
           onSubmit={handleSubmit}
-          className="p-2.5 border-t border-[#2d2d2d] bg-[#252526] shrink-0"
+          className="p-2.5 border-t border-teal-950/20 bg-[#06180f] shrink-0"
         >
+          {/* Agent Selector Dropdown */}
+          <div className="flex items-center gap-1.5 mb-2 px-1 text-[11px] text-white/40">
+            <Cpu className="w-3.5 h-3.5 text-[#00c896]" />
+            <span>Active Agent:</span>
+            <select
+              value={selectedAgent}
+              onChange={(e) => setSelectedAgent(e.target.value)}
+              className="bg-[#020e08] text-[10px] text-[#00c896] border border-teal-950/40 rounded px-1.5 py-0.5 focus:outline-none cursor-pointer"
+            >
+              <option value="software-engineer">Software Engineer</option>
+              <option value="architect">Architect</option>
+              <option value="frontend">Frontend Engineer</option>
+              <option value="backend">Backend Engineer</option>
+              <option value="database">Database Engineer</option>
+              <option value="devops">DevOps Engineer</option>
+              <option value="debugger">Debugger / QA</option>
+            </select>
+          </div>
+
           <div className="flex gap-1.5 items-center">
             <input
               type="file"

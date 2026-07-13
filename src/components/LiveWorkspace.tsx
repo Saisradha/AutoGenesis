@@ -540,7 +540,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   // Handle follow-up AI edit requests (Phase 5 Autonomous Orchestrator Flow)
-  async function handleSendChatMessage(content: string, attachments: Attachment[]) {
+  async function handleSendChatMessage(content: string, attachments: Attachment[], agentMode: string = "software-engineer") {
     if ((!content.trim() && attachments.length === 0) || isChatSending) return;
 
     setIsChatSending(true);
@@ -570,17 +570,23 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       const userMsg = await addChat(supabase, project.id, "user", displayContent);
       setChats((prev) => [...prev, userMsg]);
 
-      // Call streaming orchestrator API
-      const result = await streamOrchestrate(project.id, promptContent, (step, message) => {
-        const stepMap: Record<string, string> = {
-          analyzing: "analyzing",
-          planning: "planning",
-          generating: "generating",
-          validating: "validating",
-        };
-        const mappedStep = stepMap[step] || "generating";
-        updateStep(mappedStep, "running", message, 50);
-      });
+      // Call streaming orchestrator API with memory items and agentMode context
+      const result = await streamOrchestrate(
+        project.id,
+        promptContent,
+        (step, message) => {
+          const stepMap: Record<string, string> = {
+            analyzing: "analyzing",
+            planning: "planning",
+            generating: "generating",
+            validating: "validating",
+          };
+          const mappedStep = stepMap[step] || "generating";
+          updateStep(mappedStep, "running", message, 50);
+        },
+        memories,
+        agentMode
+      );
 
       // Complete all steps except git commit
       updateStep("analyzing", "completed", "Done", 100);

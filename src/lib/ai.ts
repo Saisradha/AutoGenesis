@@ -26,12 +26,14 @@ export interface ExecutionResult {
 export async function streamOrchestrate(
   projectId: string,
   prompt: string,
-  onProgress: (step: string, message: string) => void
+  onProgress: (step: string, message: string) => void,
+  memoryItems?: MemoryItem[],
+  agentMode?: string
 ): Promise<{ mode: string; goal: string; explanation: string; files: ExecutionResultFile[]; taskId?: string }> {
   const response = await fetch("/api/ai/orchestrate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId, prompt }),
+    body: JSON.stringify({ projectId, prompt, memoryItems, agentMode }),
   });
 
   if (!response.ok) {
