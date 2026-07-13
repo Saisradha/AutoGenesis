@@ -30,6 +30,10 @@ const aiOrchestrator = require("./ai/orchestrator");
 const aiPatcher = require("./ai/patcher");
 const terminalService = require("./services/terminal");
 
+// Phase 7 Company Modules
+const companyOrchestrator = require("./ai/company/orchestrator");
+const companyMemory = require("./ai/company/memory");
+
 
 // ── Environment validation ──────────────────────────────────────────────
 const REQUIRED_ENV_VARS = ["OPENROUTER_API_KEY"];
@@ -579,6 +583,85 @@ app.post("/api/ai/undo", async (req, res) => {
     });
   } catch (error) {
     console.error("POST /api/ai/undo failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/company/orchestrate (Phase 7 SSE) ───────────
+app.post("/api/company/orchestrate", async (req, res) => {
+  try {
+    const { projectId, prompt } = req.body;
+    if (!projectId || !prompt) {
+      return res.status(400).json({ error: "projectId and prompt are required" });
+    }
+
+    // Set up SSE headers
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+
+    const sendEvent = (stage, message, data = {}) => {
+      res.write(`data: ${JSON.stringify({ type: "progress", stage, message, ...data })}\n\n`);
+    };
+
+    // Keep-alive heartbeat
+    const heartbeat = setInterval(() => {
+      res.write(":\n\n");
+    }, 10000);
+
+    try {
+      const result = await companyOrchestrator.orchestrateCompany(projectId, prompt, sendEvent);
+      res.write(`data: ${JSON.stringify({ type: "complete", result })}\n\n`);
+    } catch (err) {
+      console.error("Company orchestrator step failed:", err.message);
+      res.write(`data: ${JSON.stringify({ type: "error", message: err.message })}\n\n`);
+    } finally {
+      clearInterval(heartbeat);
+      res.write("data: [DONE]\n\n");
+      res.end();
+    }
+  } catch (error) {
+    console.error("POST /api/company/orchestrate failed:", error.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: error.message });
+    } else {
+      res.write(`data: ${JSON.stringify({ type: "error", message: error.message })}\n\n`);
+      res.end();
+    }
+  }
+});
+
+// ── REST API: GET /api/company/status ──────────────────────────────
+app.get("/api/company/status", (req, res) => {
+  try {
+    const { projectId } = req.query;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required" });
+    }
+
+    const state = companyMemory.loadCompanyState(projectId);
+    res.json(state);
+  } catch (error) {
+    console.error("GET /api/company/status failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/company/reset ──────────────────────────────
+app.post("/api/company/reset", (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required" });
+    }
+
+    const state = companyMemory.resetCompanyState(projectId);
+    res.json(state);
+  } catch (error) {
+    console.error("POST /api/company/reset failed:", error.message);
     res.status(500).json({ error: error.message });
   }
 });
