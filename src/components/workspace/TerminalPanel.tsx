@@ -33,6 +33,7 @@ interface TerminalPanelProps {
   setActiveTab: (tab: string) => void;
   onToggleTerminal?: () => void;
   isTerminalOpen?: boolean;
+  projectId?: string;
 }
 
 type PanelTab = "terminal" | "output" | "problems" | "debug";
@@ -43,6 +44,7 @@ export default function TerminalPanel({
   setActiveTab,
   onToggleTerminal,
   isTerminalOpen = true,
+  projectId,
 }: TerminalPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -53,6 +55,8 @@ export default function TerminalPanel({
   const [activeTerminal, setActiveTerminal] = useState("1");
   const [commandInput, setCommandInput] = useState("");
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
+  const [isRunning, setIsRunning] = useState(false);
+  const [activeProcessId, setActiveProcessId] = useState<string | null>(null);
 
   useEffect(() => {
     if (containerRef.current) {
@@ -82,19 +86,88 @@ export default function TerminalPanel({
   );
 
   const handleCommand = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Enter" && commandInput.trim()) {
+    async (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" && commandInput.trim() && !isRunning) {
         const cmd = commandInput.trim();
-        setCommandHistory((prev) => [
-          ...prev,
-          `$ ${cmd}`,
-          `[AutoGenesis] Command execution will be available in Phase 4.`,
-        ]);
+        setCommandHistory((prev) => [...prev, `$ ${cmd}`]);
         setCommandInput("");
+        setIsRunning(true);
+
+        try {
+          const res = await fetch("/api/terminal/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ projectId, command: cmd }),
+          });
+
+          if (!res.ok) {
+            const errText = await res.text();
+            setCommandHistory((prev) => [...prev, `✕ Connection failed: ${errText}`]);
+            setIsRunning(false);
+            return;
+          }
+
+          const reader = res.body?.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+
+          if (reader) {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split("\n\n");
+              buffer = lines.pop() || "";
+
+              for (const line of lines) {
+                if (line.startsWith("data: ")) {
+                  const jsonStr = line.slice(6).trim();
+                  try {
+                    const event = JSON.parse(jsonStr);
+                    if (event.type === "start") {
+                      setActiveProcessId(event.processId);
+                    } else if (event.type === "output") {
+                      const cleanText = event.text.replace(/\r/g, "");
+                      setCommandHistory((prev) => {
+                        const splitted = cleanText.split("\n");
+                        return [...prev, ...splitted.filter((s: string) => s !== "")];
+                      });
+                    } else if (event.type === "exit") {
+                      setCommandHistory((prev) => [
+                        ...prev,
+                        `\nProcess exited with code ${event.code} (took ${event.duration}ms)`,
+                      ]);
+                    }
+                  } catch (err) {}
+                }
+              }
+            }
+          }
+        } catch (err: any) {
+          setCommandHistory((prev) => [...prev, `✕ Command error: ${err.message}`]);
+        } finally {
+          setIsRunning(false);
+          setActiveProcessId(null);
+        }
       }
     },
-    [commandInput]
+    [commandInput, isRunning, projectId]
   );
+
+  const handleKillProcess = async () => {
+    if (!activeProcessId) return;
+    try {
+      setCommandHistory((prev) => [...prev, `\n...Killing active command process...`]);
+      await fetch("/api/terminal/kill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ processId: activeProcessId }),
+      });
+    } catch (err: any) {
+      setCommandHistory((prev) => [...prev, `✕ Kill error: ${err.message}`]);
+    }
+  };
 
   const clearTerminal = useCallback(() => {
     setCommandHistory([]);
@@ -180,6 +253,15 @@ export default function TerminalPanel({
               >
                 <Plus className="w-3 h-3" />
               </button>
+              {activeProcessId && (
+                <button
+                  onClick={handleKillProcess}
+                  className="px-2 py-0.5 mr-2 text-[10px] bg-red-500/20 text-red-400 hover:bg-red-500/30 rounded border border-red-500/20 cursor-pointer transition-all flex items-center gap-1 font-medium"
+                  title="Kill Active Process"
+                >
+                  <X className="w-2.5 h-2.5" /> Stop
+                </button>
+              )}
               <button
                 onClick={clearTerminal}
                 className="p-1 rounded hover:bg-white/10 text-white/30 hover:text-white/60 cursor-pointer"
@@ -261,8 +343,9 @@ export default function TerminalPanel({
                 value={commandInput}
                 onChange={(e) => setCommandInput(e.target.value)}
                 onKeyDown={handleCommand}
-                placeholder="Type a command..."
-                className="flex-1 bg-transparent text-[12px] font-mono text-white/80 placeholder:text-white/15 focus:outline-none"
+                disabled={isRunning}
+                placeholder={isRunning ? "Running command..." : "Type a command..."}
+                className="flex-1 bg-transparent text-[12px] font-mono text-white/80 placeholder:text-white/15 focus:outline-none disabled:opacity-50"
               />
             </div>
           </div>
