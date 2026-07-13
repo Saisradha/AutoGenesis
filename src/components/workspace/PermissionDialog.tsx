@@ -13,6 +13,7 @@ interface PermissionDialogProps {
   onApprove: (selectedPaths: string[]) => void;
   onReject: () => void;
   onReviewFile: (file: ExecutionResultFile) => void;
+  commands?: string[];
 }
 
 export default function PermissionDialog({
@@ -23,6 +24,7 @@ export default function PermissionDialog({
   onApprove,
   onReject,
   onReviewFile,
+  commands = [],
 }: PermissionDialogProps) {
   const [selectedFiles, setSelectedFiles] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -163,6 +165,30 @@ export default function PermissionDialog({
               );
             })}
           </div>
+
+          {/* Commands List */}
+          {commands && commands.length > 0 && (
+            <div className="p-4 border-t border-zinc-800/60 bg-amber-500/5 space-y-2">
+              <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Requested Shell Commands</span>
+              </div>
+              <p className="text-[10px] text-zinc-400 leading-normal">
+                Warning: The AI wants to execute the following commands on your system. Verify safety before continuing.
+              </p>
+              <div className="space-y-1.5 mt-2 max-h-[120px] overflow-y-auto">
+                {commands.map((cmd, idx) => (
+                  <div
+                    key={idx}
+                    className="font-mono text-[11px] p-2.5 bg-[#020e08] border border-teal-950/20 text-[#00c896] rounded-lg flex items-center gap-2"
+                  >
+                    <span className="text-zinc-500 shrink-0">$</span>
+                    <span className="truncate">{cmd}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Footer Actions */}
           <div className="p-5 border-t border-zinc-800/60 bg-zinc-900/30 flex items-center justify-between gap-3">
