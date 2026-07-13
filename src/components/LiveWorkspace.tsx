@@ -30,11 +30,12 @@ import DiffViewer, { type DiffLine } from "./workspace/DiffViewer";
 import PermissionDialog from "./workspace/PermissionDialog";
 import { type ProgressStep } from "./workspace/AIProgressPanel";
 import { type TaskHistoryItem } from "./workspace/TaskHistory";
+import CompanyDashboard from "./workspace/CompanyDashboard";
 
 // Icons for Activity Bar
 import {
   Files, Search, GitBranch, Play, Grid,
-  Settings, Bot, Loader2,
+  Settings, Bot, Loader2, Cpu,
 } from "lucide-react";
 
 import JSZip from "jszip";
@@ -46,7 +47,7 @@ interface TerminalLog {
   type: "info" | "reasoning" | "success" | "error";
 }
 
-type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot";
+type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot" | "company";
 
 export default function LiveWorkspace({ project: initialProject }: { project: Project }) {
   const supabase = createClient();
@@ -1239,26 +1240,37 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               { key: "explorer", icon: Files, title: "Explorer" },
               { key: "search", icon: Search, title: "Search" },
               { key: "git", icon: GitBranch, title: "Source Control" },
+              { key: "company", icon: Cpu, title: "Autonomous Company" },
               { key: "debug", icon: Play, title: "Run & Debug" },
               { key: "extensions", icon: Grid, title: "Extensions" },
             ] as const).map(({ key, icon: Icon, title }) => (
               <button
                 key={key}
                 onClick={() => {
-                  if (activeActivity === key && isSidebarOpen) setIsSidebarOpen(false);
-                  else {
-                    setActiveActivity(key);
-                    setIsSidebarOpen(true);
+                  if (key === "company") {
+                    if (activeActivity === "company") {
+                      setActiveActivity("explorer");
+                      setIsSidebarOpen(true);
+                    } else {
+                      setActiveActivity("company");
+                      setIsSidebarOpen(false);
+                    }
+                  } else {
+                    if (activeActivity === key && isSidebarOpen) setIsSidebarOpen(false);
+                    else {
+                      setActiveActivity(key);
+                      setIsSidebarOpen(true);
+                    }
                   }
                 }}
                 className={`p-2.5 cursor-pointer transition-colors block relative ${
-                  activeActivity === key && isSidebarOpen
+                  activeActivity === key && (key === "company" || isSidebarOpen)
                     ? "text-[#00C896]"
                     : "text-white/40 hover:text-white/70"
                 }`}
                 title={title}
               >
-                {activeActivity === key && isSidebarOpen && (
+                {activeActivity === key && (key === "company" || isSidebarOpen) && (
                   <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-[#00C896] rounded-r" />
                 )}
                 <Icon className="w-5 h-5" />
@@ -1382,24 +1394,28 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       {/* Main Editor & Terminal Block */}
       <div className="flex-1 flex flex-col min-w-0">
 
-        {/* Editor */}
+        {/* Editor or Company Dashboard */}
         <div className="flex-1 min-h-0 flex flex-col bg-[#020e08]">
-          <CodeEditor
-            openFiles={editorOpenFiles}
-            activeFilePath={activeFilePath}
-            onTabSelect={handleFileSelect}
-            onTabClose={handleTabClose}
-            onContentChange={handleContentChange}
-            readOnly={isGenerating}
-            pinnedTabs={pinnedTabs}
-            onPinTab={handlePinTab}
-            onUnpinTab={handleUnpinTab}
-            onCursorChange={(line, col) => {
-              setCursorLine(line);
-              setCursorColumn(col);
-            }}
-            dirtyFiles={dirtyFiles}
-          />
+          {activeActivity === "company" ? (
+            <CompanyDashboard projectId={project.id} />
+          ) : (
+            <CodeEditor
+              openFiles={editorOpenFiles}
+              activeFilePath={activeFilePath}
+              onTabSelect={handleFileSelect}
+              onTabClose={handleTabClose}
+              onContentChange={handleContentChange}
+              readOnly={isGenerating}
+              pinnedTabs={pinnedTabs}
+              onPinTab={handlePinTab}
+              onUnpinTab={handleUnpinTab}
+              onCursorChange={(line, col) => {
+                setCursorLine(line);
+                setCursorColumn(col);
+              }}
+              dirtyFiles={dirtyFiles}
+            />
+          )}
         </div>
 
         {/* Terminal resize handle */}
