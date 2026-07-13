@@ -28,6 +28,7 @@ const aiMemory = require("./ai/memory");
 const aiContext = require("./ai/context");
 const aiOrchestrator = require("./ai/orchestrator");
 const aiPatcher = require("./ai/patcher");
+const terminalService = require("./services/terminal");
 
 
 // ── Environment validation ──────────────────────────────────────────────
@@ -333,6 +334,73 @@ app.post("/api/ai/memory", (req, res) => {
     res.json(newItem);
   } catch (error) {
     console.error("POST /api/ai/memory failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/terminal/run (SSE Streaming) ────────────────
+app.post("/api/terminal/run", (req, res) => {
+  try {
+    const { projectId, command } = req.body;
+    if (!projectId || !command) {
+      return res.status(400).json({ error: "projectId and command are required" });
+    }
+
+    // Set up SSE headers
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+
+    const sendEvent = (type, data) => {
+      res.write(`data: ${JSON.stringify({ type, ...data })}\n\n`);
+    };
+
+    const processId = terminalService.runCommand(
+      projectId,
+      command,
+      (outputData) => {
+        sendEvent("output", { text: outputData.text, stream: outputData.type });
+      },
+      (exitData) => {
+        sendEvent("exit", {
+          code: exitData.code,
+          duration: exitData.duration,
+          output: exitData.output,
+        });
+        res.end();
+      }
+    );
+
+    sendEvent("start", { processId });
+
+    req.on("close", () => {
+      // Abort process if HTTP connection drops
+      terminalService.killProcess(processId);
+    });
+
+  } catch (error) {
+    console.error("POST /api/terminal/run failed:", error.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+});
+
+// ── REST API: POST /api/terminal/kill ───────────────────────────────
+app.post("/api/terminal/kill", (req, res) => {
+  try {
+    const { processId } = req.body;
+    if (!processId) {
+      return res.status(400).json({ error: "processId is required" });
+    }
+
+    const killed = terminalService.killProcess(processId);
+    res.json({ success: killed });
+  } catch (error) {
+    console.error("POST /api/terminal/kill failed:", error.message);
     res.status(500).json({ error: error.message });
   }
 });
