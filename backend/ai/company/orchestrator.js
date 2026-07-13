@@ -186,11 +186,27 @@ YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
       if (runningCount === 0) {
         const remaining = currentSprint.tasks.filter(t => t.status === "pending" || t.status === "failed");
         console.error("Circular dependencies or deadlocks detected! Aborting orchestrator loop.");
+        
+        // Mark all remaining pending tasks as failed/cancelled
+        currentSprint.tasks.forEach(t => {
+          if (t.status === "pending") {
+            t.status = "failed";
+            failedTaskIds.add(t.id);
+          }
+        });
+        
         addAgentMessage(projectId, {
           fromAgent: agentsMap.ceo,
           type: "chat",
-          content: `Alert: Sprint stuck in deadlock for tasks: ${remaining.map(r => r.title).join(", ")}. Force-ending sprint.`,
+          content: `Alert: Sprint stuck in deadlock or task failure occurred. Remaining pending tasks cancelled.`,
         });
+        
+        const stateObj = loadCompanyState(projectId);
+        const sprintIdx = stateObj.sprints.findIndex(s => s.status === "active");
+        if (sprintIdx !== -1) {
+          stateObj.sprints[sprintIdx].tasks = currentSprint.tasks;
+        }
+        saveCompanyState(projectId, stateObj);
         break;
       }
       // Wait for active promises to complete
