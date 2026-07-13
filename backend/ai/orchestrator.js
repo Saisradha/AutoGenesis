@@ -14,7 +14,7 @@ const MODEL = process.env.AI_MODEL || "openrouter/free";
  * Phase 5 — Central AI Orchestrator.
  * Handles the complete pipeline: Analysis → Mode Routing → Planning → Execution Diffs.
  */
-async function orchestrate(projectId, prompt, progressCallback) {
+async function orchestrate(projectId, prompt, progressCallback, agentMode = "software-engineer") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
 
@@ -117,7 +117,7 @@ async function orchestrate(projectId, prompt, progressCallback) {
 
   // 3. Plan modifications
   if (progressCallback) progressCallback("planning", "Building execution plan...");
-  const plan = await aiPlanner.generateExecutionPlan(prompt, context, mode);
+  const plan = await aiPlanner.generateExecutionPlan(prompt, context, mode, agentMode);
 
   // 4. Generate patches / Execute steps
   if (progressCallback) progressCallback("generating", `Generating changes for ${plan.tasks.length} planned steps...`);
@@ -134,7 +134,7 @@ async function orchestrate(projectId, prompt, progressCallback) {
     const taskResult = await aiExecutor.executePlanTask(projectId, {
       ...task,
       planGoal: plan.goal,
-    }, context, mode);
+    }, context, mode, 2, agentMode);
 
     if (taskResult.status === "success" && taskResult.files) {
       allFileChanges.push(...taskResult.files);

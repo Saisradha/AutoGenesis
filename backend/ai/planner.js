@@ -1,4 +1,4 @@
-const { SYSTEM_PLANNER } = require("./prompts");
+const { SYSTEM_PLANNER, getPromptForAgent } = require("./prompts");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.AI_MODEL || "openrouter/free";
@@ -7,11 +7,13 @@ const MODEL = process.env.AI_MODEL || "openrouter/free";
  * Phase 5 — Mode-aware execution plan generator.
  * Creates a detailed, ordered task plan based on user prompt and workspace context.
  */
-async function generateExecutionPlan(prompt, workspaceContext, mode = "edit") {
+async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", agentMode = "software-engineer") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
 
   const modeHint = `\n\nOPERATING MODE: ${mode.toUpperCase()}\nGenerate tasks appropriate for "${mode}" mode.`;
+  const agentPrompt = getPromptForAgent(agentMode);
+  const systemPrompt = agentPrompt ? `${SYSTEM_PLANNER}\n\n${agentPrompt}` : SYSTEM_PLANNER;
 
   try {
     const response = await fetch(OPENROUTER_API_URL, {
@@ -25,7 +27,7 @@ async function generateExecutionPlan(prompt, workspaceContext, mode = "edit") {
       body: JSON.stringify({
         model: MODEL,
         messages: [
-          { role: "system", content: SYSTEM_PLANNER },
+          { role: "system", content: systemPrompt },
           {
             role: "user",
             content: `CONTEXT:\n${workspaceContext}${modeHint}\n\nUSER PROMPT: ${prompt}`,

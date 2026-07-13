@@ -219,6 +219,36 @@ function buildContextPrompt(workspaceIndex, scannerInfo, memoryItems) {
   return ctx;
 }
 
+const AGENT_ARCHITECT = `You are acting as the Architect sub-agent.
+Your goal is to organize project files, configurations, folder structures, and system architectures. Ensure coding guidelines are consistent and files are placed logically.`;
+
+const AGENT_FRONTEND = `You are acting as the Frontend Engineer sub-agent.
+Your goal is to build highly responsive React/Next.js components, layout interfaces, styling configurations, animations, hooks, and client side state. Make elements modern and aesthetically polished.`;
+
+const AGENT_BACKEND = `You are acting as the Backend Engineer sub-agent.
+Your goal is to build robust, high-performance API endpoints, server routing controllers, data validation logic, and middleware integrations.`;
+
+const AGENT_DATABASE = `You are acting as the Database Engineer sub-agent.
+Your goal is to design database schema mappings, Supabase calls, SQL schemas, schema relations, and RLS security rules.`;
+
+const AGENT_DEVOPS = `You are acting as the DevOps Engineer sub-agent.
+Your goal is to manage configurations, package installations, typescript parameters, build configs, and build health validations.`;
+
+const AGENT_DEBUGGER = `You are acting as the Debugger/QA sub-agent.
+Your goal is to trace error logs, repair broken compile paths, resolve type errors, write diagnostic tests, and correct runtime bugs.`;
+
+function getPromptForAgent(agentMode) {
+  const map = {
+    architect: AGENT_ARCHITECT,
+    frontend: AGENT_FRONTEND,
+    backend: AGENT_BACKEND,
+    database: AGENT_DATABASE,
+    devops: AGENT_DEVOPS,
+    debugger: AGENT_DEBUGGER,
+  };
+  return map[agentMode] || "";
+}
+
 module.exports = {
   SYSTEM_ORCHESTRATOR,
   SYSTEM_PLANNER,
@@ -230,4 +260,5 @@ module.exports = {
   SYSTEM_OPTIMIZE,
   getSystemPromptForMode,
   buildContextPrompt,
+  getPromptForAgent,
 };

@@ -1,4 +1,4 @@
-const { getSystemPromptForMode } = require("./prompts");
+const { getSystemPromptForMode, getPromptForAgent } = require("./prompts");
 const { computeDiff, computeDiffStats } = require("./editor");
 const { readFileContent } = require("./context");
 const path = require("path");
@@ -10,12 +10,14 @@ const MODEL = process.env.AI_MODEL || "openrouter/free";
  * Phase 5 — Enhanced executor with before/after tracking and patch output.
  * Reads existing file content before generation to compute accurate diffs.
  */
-async function executePlanTask(projectId, task, compressedContext, mode = "edit", maxRetries = 2) {
+async function executePlanTask(projectId, task, compressedContext, mode = "edit", maxRetries = 2, agentMode = "software-engineer") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
 
   const workspacePath = path.join(__dirname, "..", "workspaces", projectId);
-  const systemPrompt = getSystemPromptForMode(mode);
+  const baseSystemPrompt = getSystemPromptForMode(mode);
+  const agentPrompt = getPromptForAgent(agentMode);
+  const systemPrompt = agentPrompt ? `${baseSystemPrompt}\n\n${agentPrompt}` : baseSystemPrompt;
 
   let attempts = 0;
   let lastError = null;

@@ -408,9 +408,14 @@ app.post("/api/terminal/kill", (req, res) => {
 // ── REST API: POST /api/ai/orchestrate (Phase 5 SSE) ───────────────
 app.post("/api/ai/orchestrate", async (req, res) => {
   try {
-    const { projectId, prompt } = req.body;
+    const { projectId, prompt, memoryItems, agentMode } = req.body;
     if (!projectId || !prompt) {
       return res.status(400).json({ error: "projectId and prompt are required" });
+    }
+
+    // Sync Supabase project memory items to backend disk before running
+    if (memoryItems && Array.isArray(memoryItems)) {
+      aiMemory.saveMemory(projectId, memoryItems);
     }
 
     // Set up SSE headers
@@ -431,7 +436,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
     }, 10000);
 
     try {
-      const result = await aiOrchestrator.orchestrate(projectId, prompt, sendEvent);
+      const result = await aiOrchestrator.orchestrate(projectId, prompt, sendEvent, agentMode);
       res.write(`data: ${JSON.stringify({ type: "complete", result })}\n\n`);
     } catch (err) {
       console.error("Orchestration step failed:", err.message);
