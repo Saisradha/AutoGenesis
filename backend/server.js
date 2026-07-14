@@ -8,6 +8,7 @@ const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
 const path = require("path");
+const fs = require("fs");
 
 const {
   generateProject,
@@ -43,6 +44,8 @@ const rollbackEngine = require("./services/deployment/rollbackEngine");
 const monitoring = require("./services/deployment/monitoring");
 const costEstimator = require("./services/deployment/costEstimator");
 const aiOperator = require("./services/deployment/aiOperator");
+
+const WORKSPACES_DIR = path.join(__dirname, "workspaces");
 
 
 // ── Environment validation ──────────────────────────────────────────────
