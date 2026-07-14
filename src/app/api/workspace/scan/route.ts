@@ -1,17 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:5000";
+import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -21,10 +15,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "projectId is required" }, { status: 400 });
     }
 
-    const response = await fetch(`${BACKEND_URL}/api/workspace/scan`, {
+    const response = await backendFetch("/api/workspace/scan", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projectId }),
+      body: { projectId },
     });
 
     if (!response.ok) {
@@ -35,7 +28,7 @@ export async function POST(request: Request) {
     const data = await response.json();
     return NextResponse.json(data);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("API proxy /api/workspace/scan error:", error);
+    return handleBackendError(error);
   }
 }
