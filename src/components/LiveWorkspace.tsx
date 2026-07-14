@@ -31,11 +31,12 @@ import PermissionDialog from "./workspace/PermissionDialog";
 import { type ProgressStep } from "./workspace/AIProgressPanel";
 import { type TaskHistoryItem } from "./workspace/TaskHistory";
 import CompanyDashboard from "./workspace/CompanyDashboard";
+import DeploymentDashboard from "./workspace/DeploymentDashboard";
 
 // Icons for Activity Bar
 import {
   Files, Search, GitBranch, Play, Grid,
-  Settings, Bot, Loader2, Cpu,
+  Settings, Bot, Loader2, Cpu, Rocket,
 } from "lucide-react";
 
 import JSZip from "jszip";
@@ -47,7 +48,7 @@ interface TerminalLog {
   type: "info" | "reasoning" | "success" | "error";
 }
 
-type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot" | "company";
+type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot" | "company" | "deploy";
 
 export default function LiveWorkspace({ project: initialProject }: { project: Project }) {
   const supabase = createClient();
@@ -1241,18 +1242,19 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               { key: "search", icon: Search, title: "Search" },
               { key: "git", icon: GitBranch, title: "Source Control" },
               { key: "company", icon: Cpu, title: "Autonomous Company" },
+              { key: "deploy", icon: Rocket, title: "Deploy & Infrastructure" },
               { key: "debug", icon: Play, title: "Run & Debug" },
               { key: "extensions", icon: Grid, title: "Extensions" },
             ] as const).map(({ key, icon: Icon, title }) => (
               <button
                 key={key}
                 onClick={() => {
-                  if (key === "company") {
-                    if (activeActivity === "company") {
+                  if (key === "company" || key === "deploy") {
+                    if (activeActivity === key) {
                       setActiveActivity("explorer");
                       setIsSidebarOpen(true);
                     } else {
-                      setActiveActivity("company");
+                      setActiveActivity(key);
                       setIsSidebarOpen(false);
                     }
                   } else {
@@ -1264,13 +1266,13 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                   }
                 }}
                 className={`p-2.5 cursor-pointer transition-colors block relative ${
-                  activeActivity === key && (key === "company" || isSidebarOpen)
+                  activeActivity === key && (key === "company" || key === "deploy" || isSidebarOpen)
                     ? "text-[#00C896]"
                     : "text-white/40 hover:text-white/70"
                 }`}
                 title={title}
               >
-                {activeActivity === key && (key === "company" || isSidebarOpen) && (
+                {activeActivity === key && (key === "company" || key === "deploy" || isSidebarOpen) && (
                   <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-[#00C896] rounded-r" />
                 )}
                 <Icon className="w-5 h-5" />
@@ -1398,6 +1400,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         <div className="flex-1 min-h-0 flex flex-col bg-[#020e08]">
           {activeActivity === "company" ? (
             <CompanyDashboard projectId={project.id} />
+          ) : activeActivity === "deploy" ? (
+            <DeploymentDashboard projectId={project.id} />
           ) : (
             <CodeEditor
               openFiles={editorOpenFiles}
