@@ -34,6 +34,16 @@ const terminalService = require("./services/terminal");
 const companyOrchestrator = require("./ai/company/orchestrator");
 const companyMemory = require("./ai/company/memory");
 
+// Phase 8 Deployment & Infrastructure Modules
+const deployAdapters = require("./services/deployment/adapters");
+const envManager = require("./services/deployment/envManager");
+const domainManager = require("./services/deployment/domainManager");
+const pipelineGenerator = require("./services/deployment/pipelineGenerator");
+const rollbackEngine = require("./services/deployment/rollbackEngine");
+const monitoring = require("./services/deployment/monitoring");
+const costEstimator = require("./services/deployment/costEstimator");
+const aiOperator = require("./services/deployment/aiOperator");
+
 
 // ── Environment validation ──────────────────────────────────────────────
 const REQUIRED_ENV_VARS = ["OPENROUTER_API_KEY"];
@@ -662,6 +672,228 @@ app.post("/api/company/reset", (req, res) => {
     res.json(state);
   } catch (error) {
     console.error("POST /api/company/reset failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/deployment/deploy ───────────────────────────
+app.post("/api/deployment/deploy", async (req, res) => {
+  try {
+    const { projectId, provider = "docker" } = req.body;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required" });
+    }
+
+    const adapter = deployAdapters.getAdapter(provider);
+    const workspacePath = path.join(WORKSPACES_DIR, projectId);
+
+    // 1. Create a rollback snapshot before deploying
+    const deployId = `dep-${Date.now().toString(36)}`;
+    rollbackEngine.createSnapshot(projectId, deployId);
+
+    // 2. Perform deployment build check & dispatch
+    const result = await adapter.deploy(projectId);
+
+    // 3. Generate CI/CD pipeline and Dockerfile files in workspace
+    pipelineGenerator.generateDeploymentPipeline(projectId, workspacePath);
+
+    // 4. Save to deployments log history list
+    const historyPath = path.join(workspacePath, ".autogenesis", "deployments.json");
+    let history = [];
+    if (fs.existsSync(historyPath)) {
+      try {
+        history = JSON.parse(fs.readFileSync(historyPath, "utf8"));
+      } catch (e) {}
+    }
+    history.push({
+      ...result,
+      id: deployId,
+      branch: "main",
+      durationSeconds: Math.round(result.buildTimeMs / 1000),
+    });
+    fs.writeFileSync(historyPath, JSON.stringify(history, null, 2), "utf8");
+
+    res.json({ success: true, deployment: result });
+  } catch (error) {
+    console.error("POST /api/deployment/deploy failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: GET /api/deployment/status ────────────────────────────
+app.get("/api/deployment/status", (req, res) => {
+  try {
+    const { projectId } = req.query;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required" });
+    }
+
+    const workspacePath = path.join(WORKSPACES_DIR, projectId);
+    
+    // 1. Read deployment history
+    const historyPath = path.join(workspacePath, ".autogenesis", "deployments.json");
+    let history = [];
+    if (fs.existsSync(historyPath)) {
+      try {
+        history = JSON.parse(fs.readFileSync(historyPath, "utf8"));
+      } catch (e) {}
+    }
+
+    const activeDeploy = history[history.length - 1] || null;
+    const deployId = activeDeploy ? activeDeploy.id : "none";
+
+    // 2. Get monitoring telemetry stats
+    const telemetry = monitoring.getHealthStats(projectId, deployId);
+    const uptimeHistory = monitoring.getUptimeHistory(projectId);
+
+    // 3. Get domain configuration list
+    const domains = domainManager.getDomains(projectId);
+
+    // 4. Get hosting cost estimates
+    const costs = costEstimator.estimateHostingCosts(projectId);
+
+    res.json({
+      history,
+      activeDeployment: activeDeploy,
+      telemetry,
+      uptimeHistory,
+      domains,
+      costs,
+    });
+  } catch (error) {
+    console.error("GET /api/deployment/status failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/deployment/env ──────────────────────────────
+app.post("/api/deployment/env", (req, res) => {
+  try {
+    const { projectId, action, key, value, isSecret = true, scope = "project" } = req.body;
+    if (!projectId || !action) {
+      return res.status(400).json({ error: "projectId and action are required" });
+    }
+
+    if (action === "list") {
+      const list = envManager.getSecretsList(projectId);
+      return res.json(list);
+    }
+
+    if (action === "set") {
+      if (!key || !value) {
+        return res.status(400).json({ error: "key and value are required to set secret" });
+      }
+      envManager.setSecret(projectId, key, value, isSecret, scope);
+      return res.json({ success: true });
+    }
+
+    if (action === "delete") {
+      if (!key) {
+        return res.status(400).json({ error: "key is required to delete secret" });
+      }
+      envManager.deleteSecret(projectId, key, scope);
+      return res.json({ success: true });
+    }
+
+    res.status(400).json({ error: "Invalid action" });
+  } catch (error) {
+    console.error("POST /api/deployment/env failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/deployment/domains ──────────────────────────
+app.post("/api/deployment/domains", (req, res) => {
+  try {
+    const { projectId, action, domain } = req.body;
+    if (!projectId || !action) {
+      return res.status(400).json({ error: "projectId and action are required" });
+    }
+
+    if (action === "list") {
+      const list = domainManager.getDomains(projectId);
+      return res.json(list);
+    }
+
+    if (action === "add") {
+      if (!domain) return res.status(400).json({ error: "domain name is required" });
+      const record = domainManager.addDomain(projectId, domain);
+      return res.json(record);
+    }
+
+    if (action === "verify") {
+      if (!domain) return res.status(400).json({ error: "domain name is required" });
+      const record = domainManager.verifyDomain(projectId, domain);
+      return res.json(record);
+    }
+
+    if (action === "delete") {
+      if (!domain) return res.status(400).json({ error: "domain name is required" });
+      domainManager.deleteDomain(projectId, domain);
+      return res.json({ success: true });
+    }
+
+    res.status(400).json({ error: "Invalid action" });
+  } catch (error) {
+    console.error("POST /api/deployment/domains failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/deployment/rollback ─────────────────────────
+app.post("/api/deployment/rollback", async (req, res) => {
+  try {
+    const { projectId, deploymentId, provider = "docker" } = req.body;
+    if (!projectId || !deploymentId) {
+      return res.status(400).json({ error: "projectId and deploymentId are required" });
+    }
+
+    // 1. Rollback workspace files
+    const rollbackResult = rollbackEngine.rollbackToSnapshot(projectId, deploymentId);
+    if (!rollbackResult.success) {
+      return res.status(500).json({ error: rollbackResult.error });
+    }
+
+    // 2. Trigger redeployment of the rolled back snapshot
+    const adapter = deployAdapters.getAdapter(provider);
+    const deployResult = await adapter.deploy(projectId);
+
+    res.json({ success: true, result: deployResult });
+  } catch (error) {
+    console.error("POST /api/deployment/rollback failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/deployment/self-heal ────────────────────────
+app.post("/api/deployment/self-heal", async (req, res) => {
+  try {
+    const { projectId, errorLog, affectedFiles = [], provider = "docker" } = req.body;
+    if (!projectId || !errorLog) {
+      return res.status(400).json({ error: "projectId and errorLog are required" });
+    }
+
+    const result = await aiOperator.diagnoseAndRepairDeployment(projectId, errorLog, affectedFiles, provider);
+    res.json(result);
+  } catch (error) {
+    console.error("POST /api/deployment/self-heal failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: GET /api/deployment/logs ──────────────────────────────
+app.get("/api/deployment/logs", async (req, res) => {
+  try {
+    const { projectId, provider = "docker", deploymentId } = req.query;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required" });
+    }
+
+    const adapter = deployAdapters.getAdapter(String(provider));
+    const logsList = await adapter.logs(String(projectId), String(deploymentId || ""));
+    res.json(logsList);
+  } catch (error) {
+    console.error("GET /api/deployment/logs failed:", error.message);
     res.status(500).json({ error: error.message });
   }
 });
