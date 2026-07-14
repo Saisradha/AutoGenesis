@@ -1,16 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:5000";
+import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
 export async function GET(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
 
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -22,7 +17,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "projectId is required" }, { status: 400 });
     }
 
-    const response = await fetch(`${BACKEND_URL}/api/ai/memory?projectId=${projectId}`, {
+    const response = await backendFetch(`/api/ai/memory?projectId=${projectId}`, {
       method: "GET",
     });
 
@@ -34,18 +29,15 @@ export async function GET(request: Request) {
     const data = await response.json();
     return NextResponse.json(data);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("API proxy GET /api/ai/memory error:", error);
+    return handleBackendError(error);
   }
 }
 
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
 
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -56,10 +48,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "projectId, key, and value are required" }, { status: 400 });
     }
 
-    const response = await fetch(`${BACKEND_URL}/api/ai/memory`, {
+    const response = await backendFetch("/api/ai/memory", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projectId, key, value }),
+      body: { projectId, key, value },
     });
 
     if (!response.ok) {
@@ -70,7 +61,7 @@ export async function POST(request: Request) {
     const data = await response.json();
     return NextResponse.json(data);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("API proxy POST /api/ai/memory error:", error);
+    return handleBackendError(error);
   }
 }
