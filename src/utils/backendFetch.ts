@@ -27,6 +27,7 @@ export async function backendFetch(
       ...restOptions,
       headers: fetchHeaders,
       body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
     });
     return response;
   } catch (error: unknown) {
