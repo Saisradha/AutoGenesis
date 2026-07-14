@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const WORKSPACES_DIR = path.join(__dirname, "..", "..", "..", "workspaces");
+const WORKSPACES_DIR = path.join(__dirname, "..", "..", "workspaces");
 
 function getSnapshotsDir(projectId) {
   const dir = path.join(WORKSPACES_DIR, projectId, ".autogenesis", "snapshots");

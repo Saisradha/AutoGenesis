@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const WORKSPACES_DIR = path.join(__dirname, "..", "..", "..", "workspaces");
+const WORKSPACES_DIR = path.join(__dirname, "..", "..", "workspaces");
 const GLOBAL_ENV_FILE = path.join(WORKSPACES_DIR, ".global_env.json");
 const ENCRYPTION_KEY = process.env.AUTO_GENESIS_SECRET_KEY || "autogenesis-default-super-secret-key-32-chars!!"; // Must be 32 chars
 const IV_LENGTH = 16;

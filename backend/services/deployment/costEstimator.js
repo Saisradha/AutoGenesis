@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const WORKSPACES_DIR = path.join(__dirname, "..", "..", "..", "workspaces");
+const WORKSPACES_DIR = path.join(__dirname, "..", "..", "workspaces");
 
 /**
  * Estimates monthly hosting and operational costs based on workspace files and structure.

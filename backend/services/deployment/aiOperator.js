@@ -7,7 +7,7 @@ const { computeDiff, computeDiffStats } = require("../../ai/editor");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.AI_MODEL || "openrouter/free";
-const WORKSPACES_DIR = path.join(__dirname, "..", "..", "..", "workspaces");
+const WORKSPACES_DIR = path.join(__dirname, "..", "..", "workspaces");
 
 /**
  * Production AI self-healing operator.
