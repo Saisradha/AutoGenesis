@@ -1,16 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:5000";
+import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -21,10 +16,9 @@ export async function POST(request: Request) {
     }
 
     // Call Express backend kill command endpoint
-    const response = await fetch(`${BACKEND_URL}/api/terminal/kill`, {
+    const response = await backendFetch("/api/terminal/kill", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ processId }),
+      body: { processId },
     });
 
     if (!response.ok) {
@@ -35,7 +29,7 @@ export async function POST(request: Request) {
     const data = await response.json();
     return NextResponse.json(data);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("API proxy /api/terminal/kill error:", error);
+    return handleBackendError(error);
   }
 }
