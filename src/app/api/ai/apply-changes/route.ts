@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:5000";
+import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
 function getLanguageFromPath(filePath: string): string {
   const ext = filePath.split(".").pop()?.toLowerCase();
@@ -28,10 +27,7 @@ function getLanguageFromPath(filePath: string): string {
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
 
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -43,10 +39,9 @@ export async function POST(request: Request) {
     }
 
     // 1. Call Express to apply changes on local disk and run git commit
-    const response = await fetch(`${BACKEND_URL}/api/ai/apply-changes`, {
+    const response = await backendFetch("/api/ai/apply-changes", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projectId, changes, commitMessage, remoteUrl }),
+      body: { projectId, changes, commitMessage, remoteUrl },
     });
 
     if (!response.ok) {
@@ -98,7 +93,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, ...resData });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("API proxy /api/ai/apply-changes error:", error);
+    return handleBackendError(error);
   }
 }
