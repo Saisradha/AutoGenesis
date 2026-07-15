@@ -80,6 +80,82 @@ async function orchestrateCompany(projectId, prompt, sseCallback) {
     });
   }
 
+  // 1.5. CEO Strategic Roadmap & Vision Planning
+  sendUpdate("planning", "CEO generating strategic roadmap, risk assessment, and budget estimations...");
+  const ceoInstructions = `
+You are the CEO. Analyze this high-level project request: "${prompt}".
+Produce a strategic quarterly goals roadmap, milestone vision plan, budget estimation, and risk profile.
+
+YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
+{
+  "quarterlyGoals": ["Goal 1 for Q1", "Goal 2 for Q2"],
+  "milestones": [
+    { "name": "Milestone A", "target": "Q1", "status": "pending", "budgetEst": 1500, "risk": "low" }
+  ],
+  "budgetEstimationTotal": 5000,
+  "riskAssessment": "Strategic risk review details"
+}
+`;
+
+  let ceoRoadmap = { quarterlyGoals: [], milestones: [], budgetEstimationTotal: 2500, riskAssessment: "Low risk project initialization" };
+  try {
+    const ceoResponse = await agentsMap.ceo.callLLM([
+      { role: "user", content: ceoInstructions }
+    ], { response_format: { type: "json_object" } });
+    ceoRoadmap = JSON.parse(ceoResponse.trim());
+  } catch (err) {
+    console.error("CEO Strategic planning failed:", err.message);
+  }
+
+  addAgentMessage(projectId, {
+    fromAgent: agentsMap.ceo,
+    type: "decision",
+    content: `CEO Roadmaps Planned. Total Budget Estimate: $${ceoRoadmap.budgetEstimationTotal}. Risk Rating: ${ceoRoadmap.milestones?.[0]?.risk || "Low"}.`,
+  });
+
+  // Persist CEO roadmap in companyState
+  const freshStateWithRoadmap = loadCompanyState(projectId);
+  freshStateWithRoadmap.roadmap.push({
+    id: `rm-${Date.now()}`,
+    goals: ceoRoadmap.quarterlyGoals,
+    milestones: ceoRoadmap.milestones,
+    budgetEstimation: ceoRoadmap.budgetEstimationTotal,
+    risk: ceoRoadmap.riskAssessment,
+    timestamp: new Date().toISOString()
+  });
+  saveCompanyState(projectId, freshStateWithRoadmap);
+
+  // 1.6 PM Competitor analysis & Product Backlog Stage
+  sendUpdate("planning", "Product Manager conducting competitor analysis and formulating prioritized user stories backlog...");
+  const pmBacklogInstructions = `
+You are the PM. Given the project request: "${prompt}" and the CEO roadmap: ${JSON.stringify(ceoRoadmap)}.
+Conduct a quick competitor analysis and create a prioritized backlog of 2-3 detailed user stories.
+
+YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
+{
+  "competitorAnalysis": "Summary of target competitors and value proposition",
+  "backlog": [
+    { "storyId": "US-101", "title": "User Story Title", "priority": "high", "description": "As a user, I want..." }
+  ]
+}
+`;
+
+  let pmProductBacklog = { competitorAnalysis: "N/A", backlog: [] };
+  try {
+    const pmBacklogResponse = await agentsMap.pm.callLLM([
+      { role: "user", content: pmBacklogInstructions }
+    ], { response_format: { type: "json_object" } });
+    pmProductBacklog = JSON.parse(pmBacklogResponse.trim());
+  } catch (err) {
+    console.error("PM Product backlog planning failed:", err.message);
+  }
+
+  // Persist backlog in companyState
+  const freshStateWithBacklog = loadCompanyState(projectId);
+  freshStateWithBacklog.backlog = pmProductBacklog.backlog;
+  freshStateWithBacklog.sharedMemory.architecture = `Competitors: ${pmProductBacklog.competitorAnalysis}`;
+  saveCompanyState(projectId, freshStateWithBacklog);
+
   // 2. Intelligent Planning & Sprint Planning (Part 11 & Part 12)
   sendUpdate("planning", "CEO and Product Manager starting Sprint Planning...");
   addAgentMessage(projectId, {
@@ -485,6 +561,50 @@ YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
     endState.sprints[sprintIndex].retrospective = `Successfully implemented tasks with ${completedTaskIds.size} completed and ${failedTaskIds.size} failed. Dynamic agent scaling supported parallel execution throughput.`;
   }
   
+  // 4.5. Release Manager Stage
+  sendUpdate("validating", "Release Manager compiling version tags, changelog, and generating release notes...");
+  
+  const currentVersion = endState.releases?.[endState.releases.length - 1]?.version || "1.0.0";
+  const releaseInstructions = `
+You are the Release Manager. The sprint goal is completed: "${currentSprint.goal}".
+The current project version is "${currentVersion}".
+Propose the new Semantic Version tag (patch, minor, or major increase).
+Write descriptive release notes and a brief changelog.
+
+YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
+{
+  "newVersion": "e.g. 1.1.0",
+  "releaseNotes": "A summary of what is added and modified in this build release",
+  "changelog": ["- Added feature X", "- Modified file Y"]
+}
+`;
+
+  let releaseData = { newVersion: "1.1.0", releaseNotes: "Default release patch", changelog: ["- Build code deployed"] };
+  try {
+    const rmResponse = await agentsMap.documentation.callLLM([
+      { role: "user", content: releaseInstructions }
+    ], { response_format: { type: "json_object" } });
+    releaseData = JSON.parse(rmResponse.trim());
+  } catch (err) {
+    console.error("Release Manager failed to execute:", err.message);
+  }
+
+  addAgentMessage(projectId, {
+    fromAgent: agentsMap.documentation,
+    type: "decision",
+    content: `Release Manager promoting to version ${releaseData.newVersion} using Blue-Green Deployment. Release notes generated.`,
+  });
+
+  // Persist Release details in companyState
+  if (!endState.releases) endState.releases = [];
+  endState.releases.push({
+    version: releaseData.newVersion,
+    releaseNotes: releaseData.releaseNotes,
+    changelog: releaseData.changelog,
+    strategy: "blue-green",
+    timestamp: new Date().toISOString()
+  });
+
   addAgentMessage(projectId, {
     fromAgent: agentsMap.ceo,
     type: "decision",
