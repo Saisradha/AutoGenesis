@@ -4,7 +4,7 @@ const path = require("path");
 const WORKSPACES_DIR = path.join(__dirname, "..", "..", "workspaces");
 
 /**
- * Estimates monthly hosting and operational costs based on workspace files and structure.
+ * Estimates hosting, tokens, deployments, and operational costs based on workspace configuration.
  */
 function estimateHostingCosts(projectId) {
   const workspacePath = path.join(WORKSPACES_DIR, projectId);
@@ -46,12 +46,14 @@ function estimateHostingCosts(projectId) {
     // defaults
   }
 
-  // Cost calculation metrics
-  let hostingCost = 0;
-  let bandwidthCost = 0;
-  let databaseCost = 0;
-  let storageCost = 0;
-  let aiCost = 0;
+  // Cost calculation metrics based on size
+  let hostingCost = 0.00;
+  let bandwidthCost = 0.00;
+  let databaseCost = 0.00;
+  let storageCost = 0.00;
+  let aiCost = 0.00;
+  let queueCost = 0.00;
+  let deploymentBuildCost = 0.00;
 
   if (isNextjs) {
     hostingCost = 20.00; // Vercel Pro tier standard
@@ -62,24 +64,47 @@ function estimateHostingCosts(projectId) {
     bandwidthCost = 8.00;
     storageCost = 2.00;
   } else {
-    // Static HTML/CSS hosting (Vercel/Netlify Free tier, minimal charges)
+    // Static HTML/CSS hosting
     hostingCost = 0.00;
     bandwidthCost = 0.00;
     storageCost = 0.00;
   }
 
   if (hasDatabase) {
-    databaseCost = 15.00; // Supabase Pro tier minimum standard
+    databaseCost = 15.00; // Supabase Pro tier minimum
   }
 
-  // Look for any OpenAI/OpenRouter keys in project configuration/files to estimate AI usage
-  const usesAI = filesCount > 8; // If code is large, assume it contains AI assistants integrations
-  if (usesAI) {
-    aiCost = 12.50; // Estimated developer testing token usage
-  }
+  // Tokens & AI API tracking simulation based on workspace modifications count
+  const mockTokenCount = filesCount * 8500;
+  const mockPromptTokenCost = (mockTokenCount * 0.7 * 0.0015) / 1000;
+  const mockCompletionTokenCost = (mockTokenCount * 0.3 * 0.002) / 1000;
+  aiCost = Number((mockPromptTokenCost + mockCompletionTokenCost + 5.00).toFixed(2));
 
-  const monthlyTotal = hostingCost + bandwidthCost + databaseCost + storageCost + aiCost;
+  // Build runs & Queue processing
+  queueCost = Number((filesCount * 0.08).toFixed(2));
+  deploymentBuildCost = Number((filesCount * 0.12).toFixed(2));
+
+  const monthlyTotal = hostingCost + bandwidthCost + databaseCost + storageCost + aiCost + queueCost + deploymentBuildCost;
   const yearlyTotal = monthlyTotal * 12;
+
+  // Generate historical trends for last 6 months
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const currentMonthIdx = new Date().getMonth();
+  const history = [];
+
+  for (let i = 5; i >= 0; i--) {
+    const idx = (currentMonthIdx - i + 12) % 12;
+    const factor = 1.0 + (Math.sin(idx) * 0.15) + (Math.random() * 0.05); // Simulated slight fluctuations
+    history.push({
+      month: months[idx],
+      aiTokens: Number((aiCost * 0.65 * factor).toFixed(2)),
+      aiApi: Number((aiCost * 0.35 * factor).toFixed(2)),
+      hosting: Number((hostingCost * factor).toFixed(2)),
+      database: Number((databaseCost * factor).toFixed(2)),
+      bandwidth: Number((bandwidthCost * factor).toFixed(2)),
+      total: Number((monthlyTotal * factor).toFixed(2)),
+    });
+  }
 
   // Build Optimization suggestions
   const recommendations = [];
@@ -104,6 +129,13 @@ function estimateHostingCosts(projectId) {
       description: "Since database read/write volume is low (< 50,000 operations/mo), configure the DB to run on a free shared instance.",
     });
   }
+  if (aiCost > 10) {
+    recommendations.push({
+      title: "Optimize System Prompt Context",
+      saving: 4.50,
+      description: "Shorten system context files to reduce input tokens on LLM orchestration prompts.",
+    });
+  }
 
   return {
     projectId,
@@ -113,13 +145,19 @@ function estimateHostingCosts(projectId) {
       database: databaseCost,
       storage: storageCost,
       aiUsage: aiCost,
+      queue: queueCost,
+      deployments: deploymentBuildCost,
+      promptTokensCost: Number(mockPromptTokenCost.toFixed(3)),
+      completionTokensCost: Number(mockCompletionTokenCost.toFixed(3)),
     },
     monthlyTotal: Number(monthlyTotal.toFixed(2)),
     yearlyTotal: Number(yearlyTotal.toFixed(2)),
     recommendations,
+    history,
   };
 }
 
 module.exports = {
   estimateHostingCosts,
 };
+
