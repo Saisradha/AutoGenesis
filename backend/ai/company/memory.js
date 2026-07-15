@@ -29,6 +29,59 @@ function getDefaultCompanyState() {
       pendingWork: [],
     },
     sprints: [],
+    roadmap: [],
+    backlog: [],
+    blockers: [],
+    releases: [],
+    feedback: [],
+    sharedKnowledge: [
+      {
+        id: "know-1",
+        title: "Glassmorphism UI Template",
+        category: "frontend",
+        snippet: "background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.05);",
+        tags: ["design", "css"]
+      },
+      {
+        id: "know-2",
+        title: "Secure RLS Supabase Pattern",
+        category: "database",
+        snippet: "CREATE POLICY \"Allow authenticated select\" ON public.profiles FOR SELECT TO authenticated USING (auth.uid() = id);",
+        tags: ["security", "postgres"]
+      }
+    ],
+    analytics: {
+      companyOverview: {
+        activeProjects: 3,
+        activeAgents: 11,
+        simulatedRevenue: 15400,
+        totalCommits: 148,
+        activeUsers: 245
+      },
+      engineeringMetrics: {
+        buildSuccessRate: 98.4,
+        testCoverage: 94.2,
+        cycleTimeMs: 42000,
+        technicalDebtHrs: 12.5
+      },
+      aiMetrics: {
+        promptEfficiencyPercent: 92.5,
+        agentProductivityPercent: 88.0,
+        modelLatencyMs: 2450
+      },
+      businessMetrics: {
+        monthlyRevenue: 15400,
+        customerGrowthPct: 18.5,
+        churnRatePct: 2.1,
+        conversionPct: 4.8
+      },
+      infrastructureMetrics: {
+        serverUsagePct: 48,
+        databaseLoadPct: 35,
+        apiLatencyMs: 148,
+        storageUsagePct: 12
+      }
+    },
     observability: {
       totalTokensInput: 0,
       totalTokensOutput: 0,
