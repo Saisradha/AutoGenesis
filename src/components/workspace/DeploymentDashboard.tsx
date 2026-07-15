@@ -1423,7 +1423,7 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
 
                 <div className="p-4 rounded-2xl bg-[#04110b]/30 border border-teal-950/20 text-xs leading-relaxed text-white/50 space-y-1">
                   <p className="font-bold text-white/70">Scaling Trigger Rules:</p>
-                  <p>• Trigger auto-scale replicas if CPU load exceeds 80% for > 60s.</p>
+                  <p>• Trigger auto-scale replicas if CPU load exceeds 80% for &gt; 60s.</p>
                   <p>• Trigger limits upgrade if RAM allocation exceeds 512 MB.</p>
                 </div>
               </div>
