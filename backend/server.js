@@ -727,6 +727,181 @@ app.post("/api/company/reset", (req, res) => {
   }
 });
 
+// ── REST API: POST /api/company/feedback ───────────────────────────
+app.post("/api/company/feedback", async (req, res) => {
+  try {
+    const { projectId, feedbackText } = req.body;
+    if (!projectId || !feedbackText) {
+      return res.status(400).json({ error: "projectId and feedbackText are required" });
+    }
+
+    const state = companyMemory.loadCompanyState(projectId);
+    if (!state.feedback) state.feedback = [];
+    if (!state.backlog) state.backlog = [];
+
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    let feedbackAnalysis = {
+      category: "feature",
+      score: 50,
+      userStory: `Implement requests: ${feedbackText}`,
+      duplicate: false
+    };
+
+    if (apiKey) {
+      try {
+        const pmPrompt = `
+Analyze this user feedback for the software project: "${feedbackText}".
+Identify:
+1. Category (bug, feature request, performance, security)
+2. Priority Score (from 1-100)
+3. Mapped User Story details (e.g. As a user, I want...)
+4. Check if it's a duplicate of existing feedback.
+
+RESPOND ONLY WITH A VALID JSON OBJECT:
+{
+  "category": "bug" | "feature" | "performance" | "security",
+  "score": 85,
+  "userStory": "As a user, I want to...",
+  "duplicate": false
+}
+`;
+
+        const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: process.env.AI_MODEL || "openrouter/free",
+            messages: [{ role: "user", content: pmPrompt }],
+            temperature: 0.2,
+            response_format: { type: "json_object" }
+          }),
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const parsed = JSON.parse(data.choices[0].message.content.trim());
+          feedbackAnalysis = parsed;
+        }
+      } catch (err) {
+        console.warn("Feedback LLM categorization failed, using fallback:", err.message);
+      }
+    }
+
+    const feedbackItem = {
+      id: `fb-${Date.now()}`,
+      text: feedbackText,
+      category: feedbackAnalysis.category,
+      score: feedbackAnalysis.score,
+      duplicate: feedbackAnalysis.duplicate,
+      userStory: feedbackAnalysis.userStory,
+      timestamp: new Date().toISOString()
+    };
+
+    state.feedback.push(feedbackItem);
+
+    // Auto-create backlog story if it is not duplicate
+    if (!feedbackItem.duplicate) {
+      state.backlog.push({
+        storyId: `US-${100 + state.backlog.length}`,
+        title: `Feedback: ${feedbackItem.category.toUpperCase()} - ${feedbackText.substring(0, 30)}...`,
+        priority: feedbackItem.score > 70 ? "high" : (feedbackItem.score > 40 ? "medium" : "low"),
+        description: feedbackItem.userStory
+      });
+    }
+
+    companyMemory.saveCompanyState(projectId, state);
+    res.json(state);
+  } catch (error) {
+    console.error("POST /api/company/feedback failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/company/roadmap ────────────────────────────
+app.post("/api/company/roadmap", (req, res) => {
+  try {
+    const { projectId, goals, milestones } = req.body;
+    if (!projectId || !goals || !milestones) {
+      return res.status(400).json({ error: "projectId, goals, and milestones are required" });
+    }
+
+    const state = companyMemory.loadCompanyState(projectId);
+    if (!state.roadmap) state.roadmap = [];
+
+    state.roadmap.push({
+      id: `rm-${Date.now()}`,
+      goals,
+      milestones,
+      budgetEstimation: milestones.reduce((sum, m) => sum + (m.budgetEst || 0), 0) || 3000,
+      risk: "Manual assessment updated",
+      timestamp: new Date().toISOString()
+    });
+
+    companyMemory.saveCompanyState(projectId, state);
+    res.json(state);
+  } catch (error) {
+    console.error("POST /api/company/roadmap failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/company/release ────────────────────────────
+app.post("/api/company/release", (req, res) => {
+  try {
+    const { projectId, version, releaseNotes, changelog, strategy = "blue-green" } = req.body;
+    if (!projectId || !version || !releaseNotes || !changelog) {
+      return res.status(400).json({ error: "projectId, version, releaseNotes, and changelog are required" });
+    }
+
+    const state = companyMemory.loadCompanyState(projectId);
+    if (!state.releases) state.releases = [];
+
+    state.releases.push({
+      version,
+      releaseNotes,
+      changelog,
+      strategy,
+      timestamp: new Date().toISOString()
+    });
+
+    companyMemory.saveCompanyState(projectId, state);
+    res.json(state);
+  } catch (error) {
+    console.error("POST /api/company/release failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/company/learn ──────────────────────────────
+app.post("/api/company/learn", (req, res) => {
+  try {
+    const { projectId, title, snippet, category, tags = [] } = req.body;
+    if (!projectId || !title || !snippet || !category) {
+      return res.status(400).json({ error: "projectId, title, snippet, and category are required" });
+    }
+
+    const state = companyMemory.loadCompanyState(projectId);
+    if (!state.sharedKnowledge) state.sharedKnowledge = [];
+
+    state.sharedKnowledge.push({
+      id: `know-${Date.now()}`,
+      title,
+      category,
+      snippet,
+      tags
+    });
+
+    companyMemory.saveCompanyState(projectId, state);
+    res.json(state);
+  } catch (error) {
+    console.error("POST /api/company/learn failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // ── REST API: POST /api/deployment/deploy ───────────────────────────
 app.post("/api/deployment/deploy", async (req, res) => {
   try {
