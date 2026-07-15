@@ -144,9 +144,23 @@ test("Cost Estimator - Structural file audit and trend estimations", () => {
 
 test("AI Self-Healing Operator - Pipeline mock analysis and patches", async () => {
   const aiOperator = require("./aiOperator");
+  const monitoring = require("./monitoring");
   
   const originalKey = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = "mock-openrouter-key";
+
+  const originalGetHealthStats = monitoring.getHealthStats;
+  monitoring.getHealthStats = () => ({
+    availability: 100.0,
+    errorRate: 0.0,
+    cpuPercent: 15,
+    memoryMB: 52,
+    responseTimeMs: 20,
+    activeUsers: 8,
+    requestsPerSecond: 3.2,
+    bandwidthBytes: 24500,
+    database: { querySpeedMs: 3, connections: 10, cacheHitRate: 99.8, slowQueries: 0 }
+  });
 
   // Set up a mock fetch globally to return a simulated OpenRouter repair patch payload
   const originalFetch = global.fetch;
@@ -180,8 +194,9 @@ test("AI Self-Healing Operator - Pipeline mock analysis and patches", async () =
     assert.equal(repairResult.diagnosis, "Fix database connect error by setting pool parameters");
     assert.ok(repairResult.patchesApplied.includes("server.js"));
   } finally {
-    // Restore fetch and key
+    // Restore fetch, key, and health stats
     global.fetch = originalFetch;
     process.env.OPENROUTER_API_KEY = originalKey;
+    monitoring.getHealthStats = originalGetHealthStats;
   }
 });
