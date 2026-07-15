@@ -89,7 +89,7 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
     const interval = setInterval(() => {
       if (activeTab === "overview" && !loading) {
         // Fluctuate CPU/Memory/Application metrics slightly
-        setTelemetry(prev => {
+        setTelemetry((prev: any) => {
           if (!prev) return null;
           const fluctuation = Math.sin(Date.now() / 5000) * 2;
           return {
