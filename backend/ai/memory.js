@@ -64,5 +64,7 @@ function addMemoryItem(projectId, key, value) {
 
 module.exports = {
   loadMemory,
+  saveMemory,
   addMemoryItem,
 };
+
