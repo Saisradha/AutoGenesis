@@ -12,9 +12,10 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const FREE_MODELS = [
   "openrouter/free",
   "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen-2.5-coder-32b-instruct",
-  "google/gemini-2.5-flash",
+  "qwen/qwen-2.5-coder-32b-instruct:free",
+  "google/gemini-2.5-flash:free",
 ];
+
 
 const MODEL = process.env.AI_MODEL || "openrouter/free";
 const MAX_PROMPT_LENGTH = 4000;
@@ -273,13 +274,21 @@ async function generateProject(rawPrompt, framework = "auto") {
         // Parse the JSON response
         let parsed;
         try {
-          // Strip potential markdown fences
-          const cleaned = textContent
-            .replace(/^```(?:json)?\s*/i, "")
-            .replace(/\s*```\s*$/i, "")
-            .trim();
+          let cleaned = textContent.trim();
+          // 1. Try to extract json block wrapped in markdown tags
+          const markdownBlock = cleaned.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/i);
+          if (markdownBlock) {
+            cleaned = markdownBlock[1].trim();
+          } else {
+            // 2. Try to extract first brace to last brace
+            const braceBlock = cleaned.match(/(\{[\s\S]*\})/);
+            if (braceBlock) {
+              cleaned = braceBlock[1].trim();
+            }
+          }
           parsed = JSON.parse(cleaned);
-        } catch {
+        } catch (err) {
+          console.error("JSON Parse Error Details:", err.message);
           errorsReport.push(`${model}: Malformed JSON returned`);
           break;
         }
@@ -464,11 +473,19 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
         onEvent({ type: "status", stage: "coding", message: "Parsing generated files..." });
 
         let result;
-        const cleaned = fullText
-          .replace(/^```(?:json)?\s*/i, "")
-          .replace(/\s*```\s*$/i, "")
-          .trim();
         try {
+          let cleaned = fullText.trim();
+          // 1. Try to extract json block wrapped in markdown tags
+          const markdownBlock = cleaned.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/i);
+          if (markdownBlock) {
+            cleaned = markdownBlock[1].trim();
+          } else {
+            // 2. Try to extract first brace to last brace
+            const braceBlock = cleaned.match(/(\{[\s\S]*\})/);
+            if (braceBlock) {
+              cleaned = braceBlock[1].trim();
+            }
+          }
           result = JSON.parse(cleaned);
         } catch (err) {
           console.error("JSON Parse Error Details:", err.message);
