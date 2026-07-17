@@ -727,6 +727,54 @@ app.post("/api/company/reset", (req, res) => {
   }
 });
 
+// ── REST API: POST /api/company/approve ────────────────────────────
+app.post("/api/company/approve", (req, res) => {
+  try {
+    const { projectId, approvalId } = req.body;
+    if (!projectId || !approvalId) {
+      return res.status(400).json({ error: "projectId and approvalId are required" });
+    }
+
+    const state = companyMemory.loadCompanyState(projectId);
+    const approval = state.pendingApprovals?.find(a => a.id === approvalId);
+    if (!approval) {
+      return res.status(404).json({ error: "Approval request not found" });
+    }
+
+    approval.status = "approved";
+    companyMemory.saveCompanyState(projectId, state);
+
+    res.json({ success: true, state });
+  } catch (error) {
+    console.error("POST /api/company/approve failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/company/reject ─────────────────────────────
+app.post("/api/company/reject", (req, res) => {
+  try {
+    const { projectId, approvalId } = req.body;
+    if (!projectId || !approvalId) {
+      return res.status(400).json({ error: "projectId and approvalId are required" });
+    }
+
+    const state = companyMemory.loadCompanyState(projectId);
+    const approval = state.pendingApprovals?.find(a => a.id === approvalId);
+    if (!approval) {
+      return res.status(404).json({ error: "Approval request not found" });
+    }
+
+    approval.status = "rejected";
+    companyMemory.saveCompanyState(projectId, state);
+
+    res.json({ success: true, state });
+  } catch (error) {
+    console.error("POST /api/company/reject failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // ── REST API: POST /api/company/feedback ───────────────────────────
 app.post("/api/company/feedback", async (req, res) => {
   try {
