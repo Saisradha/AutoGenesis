@@ -16,18 +16,35 @@ function getWorkspaceCompanyPath(projectId) {
  */
 function getDefaultCompanyState() {
   return {
-    agents: {},
+    agents: {
+      ceo: { id: "ceo", name: "Sarah (CEO)", role: "ceo", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 100, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      pm: { id: "pm", name: "Peter (PM)", role: "pm", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 98, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      architect: { id: "architect", name: "Alice (System Architect)", role: "architect", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 97, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      frontend: { id: "frontend", name: "Frank (Frontend Engineer)", role: "frontend", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 95, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      backend: { id: "backend", name: "Bob (Backend Engineer)", role: "backend", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 95, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      database: { id: "database", name: "Diana (Database Engineer)", role: "database", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 96, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      ai: { id: "ai", name: "Arthur (AI Engineer)", role: "ai", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 95, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      devops: { id: "devops", name: "David (DevOps Engineer)", role: "devops", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 94, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      qa: { id: "qa", name: "Quinn (QA Engineer)", role: "qa", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 96, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      security: { id: "security", name: "Sam (Security Engineer)", role: "security", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 97, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      reviewer: { id: "reviewer", name: "Claire (Code Reviewer)", role: "reviewer", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 98, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } },
+      documentation: { id: "documentation", name: "Dan (Documentation Writer)", role: "documentation", status: "idle", taskQueue: [], currentTaskId: null, filesOwned: [], dependencies: [], confidenceScore: 95, executionLogs: [], memory: { lessons: [], mistakes: [], preferredStrategies: [] }, performance: { tasksCompleted: 0, tasksFailed: 0, totalTokensInput: 0, totalTokensOutput: 0, totalApiCost: 0, totalLatencyMs: 0 }, history: [], tokenUsage: { input: 0, output: 0, cost: 0 } }
+    },
     messages: [],
     sharedMemory: {
       requirements: "",
       architecture: "",
-      decisions: [],
-      conventions: "Use TypeScript, follow Next.js app directory conventions, use functional React components, write descriptive commit messages.",
-      userPreferences: "Sleek, modern UI, premium glassmorphism styling, responsive layouts, automated verification.",
-      bugs: [],
-      completedWork: [],
-      pendingWork: [],
+      apis: "",
+      components: "",
+      database: "",
+      designSystem: "Use TypeScript, follow Next.js app directory conventions, use functional React components, write descriptive commit messages.",
+      codingStandards: "Write clean, self-documenting code. Use functional programming practices where applicable. Handle all potential error states.",
+      previousDecisions: [],
+      knownBugs: [],
+      completedTasks: [],
     },
+    pendingApprovals: [],
+    eventLogs: [],
     sprints: [],
     roadmap: [],
     backlog: [],
@@ -53,7 +70,7 @@ function getDefaultCompanyState() {
     analytics: {
       companyOverview: {
         activeProjects: 3,
-        activeAgents: 11,
+        activeAgents: 12,
         simulatedRevenue: 15400,
         totalCommits: 148,
         activeUsers: 245
