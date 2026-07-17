@@ -14,9 +14,15 @@ class Agent {
     this.systemPrompt = getPromptForRole(this.role);
     
     // Status & Queue
-    this.status = options.status || "idle"; // idle, planning, coding, reviewing, failed
+    this.status = options.status || "idle"; // idle, planning, coding, reviewing, failed, awaiting_approval
     this.taskQueue = options.taskQueue || [];
     this.currentTaskId = options.currentTaskId || null;
+
+    // Workspace attributes
+    this.filesOwned = options.filesOwned || [];
+    this.dependencies = options.dependencies || [];
+    this.confidenceScore = options.confidenceScore ?? 95; // Default confidence score
+    this.executionLogs = options.executionLogs || [];
 
     // Memory (learned items, domain expertise)
     this.memory = options.memory || {
@@ -25,7 +31,7 @@ class Agent {
       preferredStrategies: [],
     };
 
-    // Performance Metrics & Observability
+    // Performance Metrics & Observability (Token usage tracking)
     this.performance = options.performance || {
       tasksCompleted: 0,
       tasksFailed: 0,
@@ -40,14 +46,21 @@ class Agent {
   }
 
   /**
-   * Log action to history
+   * Log action to history and execution logs
    */
   logAction(actionType, details) {
-    this.history.push({
+    const logItem = {
       action: actionType,
       details,
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.history.push(logItem);
+    
+    const detailsStr = typeof details === "string" ? details : JSON.stringify(details);
+    this.executionLogs.push(`[${logItem.timestamp}] [${actionType.toUpperCase()}] ${detailsStr}`);
+    if (this.executionLogs.length > 100) {
+      this.executionLogs.shift(); // Keep logs reasonable
+    }
   }
 
   /**
@@ -56,15 +69,19 @@ class Agent {
   learn(taskTitle, success, feedback = "") {
     if (success) {
       this.performance.tasksCompleted++;
+      this.confidenceScore = Math.min(100, this.confidenceScore + 2);
       if (feedback) {
         this.memory.preferredStrategies.push(`Success on task "${taskTitle}": ${feedback}`);
       }
+      this.logAction("task_success", `Task "${taskTitle}" completed. Feedback: ${feedback}`);
     } else {
       this.performance.tasksFailed++;
+      this.confidenceScore = Math.max(50, this.confidenceScore - 10);
       if (feedback) {
         this.memory.mistakes.push(`Failed task "${taskTitle}": ${feedback}`);
         this.memory.lessons.push(`Avoid mistake from task "${taskTitle}": ${feedback}`);
       }
+      this.logAction("task_failure", `Task "${taskTitle}" failed. Feedback: ${feedback}`);
     }
   }
 
@@ -153,9 +170,18 @@ class Agent {
       status: this.status,
       taskQueue: this.taskQueue,
       currentTaskId: this.currentTaskId,
+      filesOwned: this.filesOwned,
+      dependencies: this.dependencies,
+      confidenceScore: this.confidenceScore,
+      executionLogs: this.executionLogs,
       memory: this.memory,
       performance: this.performance,
       history: this.history,
+      tokenUsage: {
+        input: this.performance.totalTokensInput,
+        output: this.performance.totalTokensOutput,
+        cost: this.performance.totalApiCost
+      }
     };
   }
 }
