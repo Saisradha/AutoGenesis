@@ -1,0 +1,18 @@
+{
+  "project": {
+    "SUPABASE_KEY": {
+      "value": "890c7b7d2e9eecb8177e0943b52c8d3f:4ea8ebcb55b77e82d7f257b780e62f925be41388eda28b43446301c12c5c63d4585900665baa96bb536b8c2fcccb8e06",
+      "isSecret": true,
+      "updatedAt": "2026-07-14T17:10:34.636Z"
+    }
+  },
+  "branches": {
+    "main": {
+      "STRIPE_SECRET": {
+        "value": "94100b9053313bd49f2b98bebd994ee1:a5b1a4c975678f87f4b13e8321619afe42594a1d8c6a1a52f4073e6e3b600dc8",
+        "isSecret": true,
+        "updatedAt": "2026-07-14T17:10:34.646Z"
+      }
+    }
+  }
+}

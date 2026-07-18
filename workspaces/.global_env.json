@@ -1,0 +1,7 @@
+{
+  "APP_URL": {
+    "value": "http://localhost:3000",
+    "isSecret": false,
+    "updatedAt": "2026-07-14T17:10:34.650Z"
+  }
+}

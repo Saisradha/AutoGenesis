@@ -27,7 +27,7 @@ async function checkProjectHealth(projectId, provider = "docker") {
     // 1. Check for Downtime / API Failure Anomaly
     if (stats.availability < 98.0 || stats.errorRate > 0.1) {
       console.warn(`[Observer] Anomaly detected in project ${projectId}: availability=${stats.availability}%, errorRate=${stats.errorRate}%`);
-      
+
       // Check throttle
       const lastHeal = recentHeals.get(projectId);
       if (lastHeal && Date.now() - lastHeal < 180000) { // 3 minutes throttle
