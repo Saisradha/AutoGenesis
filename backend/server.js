@@ -45,6 +45,24 @@ const monitoring = require("./services/deployment/monitoring");
 const costEstimator = require("./services/deployment/costEstimator");
 const aiOperator = require("./services/deployment/aiOperator");
 
+// Phase 11 QA & Autonomous Release Pipeline Modules
+const seniorReviewAgent = require("./ai/agents/seniorReviewAgent");
+const refactorAgent = require("./ai/agents/refactorAgent");
+const bugFixAgent = require("./ai/agents/bugFixAgent");
+const pullRequestGenerator = require("./services/qa/pullRequestGenerator");
+const testGenerator = require("./services/testing/testGenerator");
+const playwrightRunner = require("./services/testing/playwrightRunner");
+const visualRegression = require("./services/testing/visualRegression");
+const performanceProfiler = require("./services/qa/performanceProfiler");
+const securityScanner = require("./services/security/securityScanner");
+const accessibilityScanner = require("./services/qa/accessibilityScanner");
+const dependencyHealthMonitor = require("./services/qa/dependencyHealthMonitor");
+const documentationGenerator = require("./services/release/documentationGenerator");
+const changelogGenerator = require("./services/release/changelogGenerator");
+const semverEngine = require("./services/release/semverEngine");
+const releaseReadinessEngine = require("./services/release/releaseReadinessEngine");
+const pipelineOrchestrator = require("./services/release/pipelineOrchestrator");
+
 const WORKSPACES_DIR = path.join(__dirname, "workspaces");
 
 
@@ -1296,6 +1314,222 @@ app.post("/api/deployment/notifications", async (req, res) => {
   } catch (error) {
     console.error("POST /api/deployment/notifications failed:", error.message);
     res.status(500).json({ error: error.message });
+  }
+});
+
+// ── Phase 11 QA & Autonomous Release Pipeline REST API ──────────────
+
+// Senior Code Review
+app.post("/api/qa/review", async (req, res) => {
+  try {
+    const { projectId, options } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const report = await seniorReviewAgent.performSeniorReview(projectId, null, options);
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Auto Refactor
+app.post("/api/qa/refactor", async (req, res) => {
+  try {
+    const { projectId, options } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const result = await refactorAgent.autoRefactor(projectId, null, options);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Bug Fix Agent
+app.post("/api/qa/bug-fix", async (req, res) => {
+  try {
+    const { projectId, failureLog, options } = req.body;
+    if (!projectId || !failureLog) return res.status(400).json({ error: "projectId and failureLog required" });
+    const result = await bugFixAgent.autoFixBug(projectId, null, failureLog, null, options);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Pull Requests
+app.get("/api/qa/prs", (req, res) => {
+  try {
+    const { projectId } = req.query;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const prs = pullRequestGenerator.getPullRequests(projectId);
+    res.json(prs);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/qa/prs", async (req, res) => {
+  try {
+    const { projectId, title, description, reviewResults, testResults } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const pr = await pullRequestGenerator.generatePullRequest(projectId, title, description, reviewResults, testResults);
+    res.json(pr);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/qa/prs/merge", (req, res) => {
+  try {
+    const { projectId, prId } = req.body;
+    if (!projectId || !prId) return res.status(400).json({ error: "projectId and prId required" });
+    const merged = pullRequestGenerator.mergePullRequest(projectId, prId);
+    res.json(merged);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Automated Test Generation
+app.post("/api/qa/tests/generate", async (req, res) => {
+  try {
+    const { projectId, framework } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const result = await testGenerator.generateTestSuite(projectId, null, framework);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Playwright Browser Automation
+app.post("/api/qa/playwright", async (req, res) => {
+  try {
+    const { projectId, options } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const report = await playwrightRunner.runPlaywrightSuite(projectId, null, options);
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Visual Regression
+app.post("/api/qa/visual-regression", async (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const report = await visualRegression.runVisualRegression(projectId, null);
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Performance Profiler
+app.post("/api/qa/performance", async (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const report = await performanceProfiler.profilePerformance(projectId, null);
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Security Scanner
+app.post("/api/qa/security", async (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const report = await securityScanner.scanSecurity(projectId, null);
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Accessibility Scanner
+app.post("/api/qa/accessibility", async (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const report = await accessibilityScanner.scanAccessibility(projectId, null);
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Dependency Health
+app.post("/api/qa/dependencies", async (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const report = await dependencyHealthMonitor.checkDependencyHealth(projectId, null);
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Release Documentation
+app.post("/api/release/docs", async (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const result = await documentationGenerator.generateProjectDocs(projectId, null);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Changelog
+app.post("/api/release/changelog", async (req, res) => {
+  try {
+    const { projectId, version, changes } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const result = await changelogGenerator.updateChangelog(projectId, null, version, changes);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// SemVer & Tagging
+app.post("/api/release/semver", async (req, res) => {
+  try {
+    const { projectId, bumpType } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const result = await semverEngine.bumpVersionAndTag(projectId, null, bumpType);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Release Readiness Score
+app.post("/api/release/readiness", async (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const report = await releaseReadinessEngine.evaluateReleaseReadiness(projectId, null);
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Autonomous Pipeline Orchestrator
+app.post("/api/release/pipeline", async (req, res) => {
+  try {
+    const { projectId } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId required" });
+    const result = await pipelineOrchestrator.runAutonomousPipeline(projectId, null);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
