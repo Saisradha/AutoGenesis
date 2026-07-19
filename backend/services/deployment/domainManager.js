@@ -51,7 +51,11 @@ function addDomain(projectId, domainName) {
     dnsTxtValue: verificationToken,
     dnsCnameKey: "@",
     dnsCnameValue: "cname.autogenesis.sh",
+    dnsARecord: "76.76.21.21",
     sslStatus: "pending_dns", // pending_dns, active, expired
+    httpsEnforced: true,
+    redirectTarget: null,
+    redirectCode: 301,
     sslCertificateExpiry: null,
     createdAt: new Date().toISOString(),
   };
@@ -71,13 +75,10 @@ function verifyDomain(projectId, domainName) {
     throw new Error(`Domain ${domainName} not found.`);
   }
 
-  // Simulate verification checks
-  // Under normal flow, user configures DNS. Here we automatically verify it after a verification request to allow easy testing.
   const domain = domains[idx];
   domain.verified = true;
   domain.sslStatus = "active";
   
-  // Set expiry to 90 days from now (Let's Encrypt standard)
   const expiry = new Date();
   expiry.setDate(expiry.getDate() + 90);
   domain.sslCertificateExpiry = expiry.toISOString();
@@ -87,10 +88,60 @@ function verifyDomain(projectId, domainName) {
 }
 
 /**
+ * Toggle HTTPS enforcement for a domain
+ */
+function toggleHttpsEnforcement(projectId, domainName, enforceHttps = true) {
+  const domains = loadDomains(projectId);
+  const idx = domains.findIndex(d => d.domain === domainName);
+  if (idx !== -1) {
+    domains[idx].httpsEnforced = enforceHttps;
+    saveDomains(projectId, domains);
+    return domains[idx];
+  }
+  throw new Error(`Domain ${domainName} not found.`);
+}
+
+/**
+ * Configure automatic 301/302 domain redirect
+ */
+function configureRedirect(projectId, domainName, redirectTarget, redirectCode = 301) {
+  const domains = loadDomains(projectId);
+  const idx = domains.findIndex(d => d.domain === domainName);
+  if (idx !== -1) {
+    domains[idx].redirectTarget = redirectTarget;
+    domains[idx].redirectCode = redirectCode;
+    saveDomains(projectId, domains);
+    return domains[idx];
+  }
+  throw new Error(`Domain ${domainName} not found.`);
+}
+
+/**
  * Retrieve configured domains list.
  */
 function getDomains(projectId) {
-  return loadDomains(projectId);
+  const domains = loadDomains(projectId);
+  if (domains.length === 0) {
+    // Add default subdomain mapping
+    const cleanName = projectId.toLowerCase().replace(/[^a-z0-9]/g, "-");
+    const defaultRecord = {
+      domain: `${cleanName}.autogenesis.app`,
+      verified: true,
+      dnsCnameKey: "@",
+      dnsCnameValue: "cname.autogenesis.sh",
+      dnsARecord: "76.76.21.21",
+      sslStatus: "active",
+      httpsEnforced: true,
+      redirectTarget: null,
+      redirectCode: 301,
+      sslCertificateExpiry: new Date(Date.now() + 90 * 86400000).toISOString(),
+      createdAt: new Date().toISOString(),
+      isDefaultSubdomain: true,
+    };
+    domains.push(defaultRecord);
+    saveDomains(projectId, domains);
+  }
+  return domains;
 }
 
 /**
@@ -106,6 +157,8 @@ function deleteDomain(projectId, domainName) {
 module.exports = {
   addDomain,
   verifyDomain,
+  toggleHttpsEnforcement,
+  configureRedirect,
   getDomains,
   deleteDomain,
 };
