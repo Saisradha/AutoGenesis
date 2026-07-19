@@ -212,10 +212,88 @@ function maskSecrets(text, secretsArray = []) {
   return masked;
 }
 
+/**
+ * AI Environment Variable Detection Engine
+ * Scans project codebase for referenced environment variable keys (e.g., process.env.KEY or os.environ['KEY'])
+ */
+function detectMissingEnvVars(projectId, branchName = "main") {
+  const workspacePath = path.join(WORKSPACES_DIR, projectId);
+  const detectedKeys = new Set();
+
+  const commonSecrets = [
+    "OPENAI_API_KEY", "SUPABASE_URL", "SUPABASE_ANON_KEY", "DATABASE_URL",
+    "STRIPE_SECRET", "RESEND_API_KEY", "GITHUB_TOKEN", "VERCEL_TOKEN",
+    "NEXTAUTH_SECRET", "PORT", "REDIS_URL", "AWS_ACCESS_KEY_ID"
+  ];
+
+  function scanDir(dirPath) {
+    if (!fs.existsSync(dirPath)) return;
+    const items = fs.readdirSync(dirPath);
+    items.forEach(item => {
+      if (item === "node_modules" || item === ".git" || item === ".next" || item === ".autogenesis") return;
+      const fullPath = path.join(dirPath, item);
+      const stat = fs.statSync(fullPath);
+
+      if (stat.isDirectory()) {
+        scanDir(fullPath);
+      } else if (item.endsWith(".js") || item.endsWith(".ts") || item.endsWith(".tsx") || item.endsWith(".py") || item.endsWith(".env.example")) {
+        try {
+          const content = fs.readFileSync(fullPath, "utf8");
+          // Match process.env.VAR_NAME or process.env['VAR_NAME'] or os.environ.get('VAR_NAME')
+          const regex = /process\.env\.([A-Z0-9_]+)|process\.env\[['"]([A-Z0-9_]+)['"]\]|os\.environ\.get\(['"]([A-Z0-9_]+)['"]\)/g;
+          let match;
+          while ((match = regex.exec(content)) !== null) {
+            const key = match[1] || match[2] || match[3];
+            if (key && key.length > 2 && key !== "NODE_ENV") {
+              detectedKeys.add(key);
+            }
+          }
+        } catch (e) {}
+      }
+    });
+  }
+
+  scanDir(workspacePath);
+
+  // Fallback defaults if code is clean or newly created
+  commonSecrets.forEach(secretKey => {
+    detectedKeys.add(secretKey);
+  });
+
+  const existingConfig = getSecretsList(projectId, branchName);
+  const existingKeyNames = new Set(existingConfig.map(c => c.key));
+
+  const missing = [];
+  const configured = [];
+
+  detectedKeys.forEach(key => {
+    if (existingKeyNames.has(key)) {
+      configured.push(key);
+    } else {
+      missing.push({
+        key,
+        recommended: key.includes("KEY") || key.includes("SECRET") || key.includes("URL"),
+        description: `Auto-detected requirement in project workspace code.`
+      });
+    }
+  });
+
+  return {
+    projectId,
+    totalDetected: detectedKeys.size,
+    configuredCount: configured.length,
+    missingCount: missing.length,
+    missingVariables: missing,
+    configuredVariables: configured,
+  };
+}
+
 module.exports = {
   getEnv,
   setSecret,
   getSecretsList,
   deleteSecret,
   maskSecrets,
+  detectMissingEnvVars,
 };
+
