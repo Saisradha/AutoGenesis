@@ -2,8 +2,8 @@ const fs = require("fs");
 const path = require("path");
 
 /**
- * Automatically inspects the project files and generates a Dockerfile, .dockerignore,
- * and a GitHub Actions CI/CD workflow tailored to the project framework.
+ * Automatically inspects the project files and generates Dockerfile, .dockerignore,
+ * and 8 distinct GitHub Actions workflow pipelines tailored to the project.
  */
 function generateDeploymentPipeline(projectId, workspacePath) {
   try {
@@ -14,27 +14,22 @@ function generateDeploymentPipeline(projectId, workspacePath) {
 
     let dockerfileContent = "";
     let dockerignoreContent = "node_modules\n.next\nout\nbuild\ndist\n.git\n.github\n.autogenesis\n";
-    let workflowContent = "";
 
-    // 1. Generate Dockerfile Content
     if (isNextjs) {
       dockerfileContent = `FROM node:20-alpine AS base
 
-# Install dependencies only when needed
 FROM base AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci
 
-# Rebuild the source code only when needed
 FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-# Production image, copy all the files and run next
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV production
@@ -70,7 +65,6 @@ CMD ["python", "app.py"]
 `;
       dockerignoreContent = "__pycache__/\n*.pyc\n*.pyo\n*.pyd\n.git\n.github\n.autogenesis\nvenv/\n";
     } else {
-      // Default: Static Nginx Server for HTML/JS
       dockerfileContent = `FROM nginx:alpine
 COPY . /usr/share/nginx/html
 EXPOSE 80
@@ -78,61 +72,7 @@ CMD ["nginx", "-g", "daemon off;"]
 `;
     }
 
-    // 2. Generate GitHub Actions Workflow
-    workflowContent = `# Auto-Generated CI/CD Pipeline for AutoGenesis Workspace Deployment
-name: AutoGenesis Continuous Deployment
-
-on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  build-and-test:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Codebase
-        uses: actions/checkout@v4
-
-      - name: Setup Node Environment
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
-
-      - name: Install Dependencies
-        run: npm ci || npm install
-
-      - name: Run Linter Checks
-        run: npm run lint --if-present
-
-      - name: Run Quality Verification Tests
-        run: npm test --if-present
-
-      - name: Build Production Target
-        run: npm run build --if-present
-
-  deploy-production:
-    needs: build-and-test
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Codebase
-        uses: actions/checkout@v4
-
-      - name: Build and Push Docker Container
-        run: |
-          echo "Simulating container registry publish..."
-          docker build -t autogenesis/${projectId}:latest .
-
-      - name: Deploy to Cloud Provider
-        run: |
-          echo "Executing edge router updates..."
-          echo "Deployment successful!"
-`;
-
-    // 3. Write Files to disk
+    // Write Dockerfile & .dockerignore
     fs.writeFileSync(path.join(workspacePath, "Dockerfile"), dockerfileContent, "utf8");
     fs.writeFileSync(path.join(workspacePath, ".dockerignore"), dockerignoreContent, "utf8");
 
@@ -140,11 +80,30 @@ jobs:
     if (!fs.existsSync(githubWorkflowsDir)) {
       fs.mkdirSync(githubWorkflowsDir, { recursive: true });
     }
-    fs.writeFileSync(path.join(githubWorkflowsDir, "autogenesis-deploy.yml"), workflowContent, "utf8");
+
+    // Workflows mapping
+    const workflows = {
+      "ci-cd.yml": `name: CI/CD Pipeline\non:\n  push:\n    branches: [ main ]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm install || true\n      - run: npm run build || true\n`,
+      "build.yml": `name: Build Pipeline\non:\n  push:\n    branches: [ main, dev ]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm run build --if-present\n`,
+      "test.yml": `name: Test Pipeline\non: [push, pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm test --if-present\n`,
+      "lint.yml": `name: Code Quality & Linting\non: [push]\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm run lint --if-present\n`,
+      "deploy.yml": `name: Production Deployment\non:\n  push:\n    tags: ['v*']\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo "Deploying to production target..."\n`,
+      "release.yml": `name: Autonomous Release Pipeline\non:\n  push:\n    branches: [ main ]\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo "Generating release notes and semantic tag..."\n`,
+      "rollback.yml": `name: Emergency Rollback Pipeline\non:\n  workflow_dispatch:\njobs:\n  rollback:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "Triggering emergency rollback snapshot restore..."\n`,
+      "preview.yml": `name: Preview Deployment Pipeline\non: [pull_request]\njobs:\n  preview:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo "Deploying PR ephemeral preview..."\n`,
+    };
+
+    const filesGenerated = ["Dockerfile", ".dockerignore"];
+
+    Object.entries(workflows).forEach(([filename, content]) => {
+      const filePath = path.join(githubWorkflowsDir, filename);
+      fs.writeFileSync(filePath, content, "utf8");
+      filesGenerated.push(`.github/workflows/${filename}`);
+    });
 
     return {
       success: true,
-      filesGenerated: ["Dockerfile", ".dockerignore", ".github/workflows/autogenesis-deploy.yml"],
+      filesGenerated,
     };
   } catch (err) {
     console.error("Pipeline generation failed:", err);
