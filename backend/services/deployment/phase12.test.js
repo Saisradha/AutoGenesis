@@ -64,14 +64,15 @@ test("Phase 12: AI Environment Variable Detector", () => {
 });
 
 test("Phase 12: Domain HTTPS & Redirect Configuration", () => {
-  const domain = domainManager.addDomain(TEST_PROJECT, "test.autogenesis.sh");
-  assert.strictEqual(domain.domain, "test.autogenesis.sh");
+  const domainName = `test-${Date.now()}.autogenesis.sh`;
+  const domain = domainManager.addDomain(TEST_PROJECT, domainName);
+  assert.strictEqual(domain.domain, domainName);
 
-  const verified = domainManager.verifyDomain(TEST_PROJECT, "test.autogenesis.sh");
+  const verified = domainManager.verifyDomain(TEST_PROJECT, domainName);
   assert.strictEqual(verified.verified, true);
   assert.strictEqual(verified.sslStatus, "active");
 
-  const updatedHttps = domainManager.toggleHttpsEnforcement(TEST_PROJECT, "test.autogenesis.sh", true);
+  const updatedHttps = domainManager.toggleHttpsEnforcement(TEST_PROJECT, domainName, true);
   assert.strictEqual(updatedHttps.httpsEnforced, true);
 });
 
