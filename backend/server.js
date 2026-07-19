@@ -44,6 +44,9 @@ const rollbackEngine = require("./services/deployment/rollbackEngine");
 const monitoring = require("./services/deployment/monitoring");
 const costEstimator = require("./services/deployment/costEstimator");
 const aiOperator = require("./services/deployment/aiOperator");
+const dbMigrationManager = require("./services/deployment/dbMigrationManager");
+const backupManager = require("./services/deployment/backupManager");
+
 
 // Phase 11 QA & Autonomous Release Pipeline Modules
 const seniorReviewAgent = require("./ai/agents/seniorReviewAgent");
@@ -1061,21 +1064,26 @@ app.get("/api/deployment/status", (req, res) => {
 // ── REST API: POST /api/deployment/env ──────────────────────────────
 app.post("/api/deployment/env", (req, res) => {
   try {
-    const { projectId, action, key, value, isSecret = true, scope = "project" } = req.body;
+    const { projectId, action, key, value, isSecret = true, scope = "project", branchName = "main" } = req.body;
     if (!projectId || !action) {
       return res.status(400).json({ error: "projectId and action are required" });
     }
 
     if (action === "list") {
-      const list = envManager.getSecretsList(projectId);
+      const list = envManager.getSecretsList(projectId, branchName);
       return res.json(list);
+    }
+
+    if (action === "detect") {
+      const detection = envManager.detectMissingEnvVars(projectId, branchName);
+      return res.json(detection);
     }
 
     if (action === "set") {
       if (!key || !value) {
         return res.status(400).json({ error: "key and value are required to set secret" });
       }
-      envManager.setSecret(projectId, key, value, isSecret, scope);
+      envManager.setSecret(projectId, key, value, isSecret, scope, branchName);
       return res.json({ success: true });
     }
 
@@ -1083,7 +1091,7 @@ app.post("/api/deployment/env", (req, res) => {
       if (!key) {
         return res.status(400).json({ error: "key is required to delete secret" });
       }
-      envManager.deleteSecret(projectId, key, scope);
+      envManager.deleteSecret(projectId, key, scope, branchName);
       return res.json({ success: true });
     }
 
@@ -1097,7 +1105,7 @@ app.post("/api/deployment/env", (req, res) => {
 // ── REST API: POST /api/deployment/domains ──────────────────────────
 app.post("/api/deployment/domains", (req, res) => {
   try {
-    const { projectId, action, domain } = req.body;
+    const { projectId, action, domain, httpsEnforced, redirectTarget, redirectCode } = req.body;
     if (!projectId || !action) {
       return res.status(400).json({ error: "projectId and action are required" });
     }
@@ -1119,6 +1127,18 @@ app.post("/api/deployment/domains", (req, res) => {
       return res.json(record);
     }
 
+    if (action === "https") {
+      if (!domain) return res.status(400).json({ error: "domain name is required" });
+      const record = domainManager.toggleHttpsEnforcement(projectId, domain, httpsEnforced);
+      return res.json(record);
+    }
+
+    if (action === "redirect") {
+      if (!domain) return res.status(400).json({ error: "domain name is required" });
+      const record = domainManager.configureRedirect(projectId, domain, redirectTarget, redirectCode);
+      return res.json(record);
+    }
+
     if (action === "delete") {
       if (!domain) return res.status(400).json({ error: "domain name is required" });
       domainManager.deleteDomain(projectId, domain);
@@ -1131,6 +1151,78 @@ app.post("/api/deployment/domains", (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+
+// ── REST API: POST /api/deployment/db ───────────────────────────────
+app.post("/api/deployment/db", (req, res) => {
+  try {
+    const { projectId, action, name, upSql, downSql, migrationId, seedName } = req.body;
+    if (!projectId || !action) {
+      return res.status(400).json({ error: "projectId and action are required" });
+    }
+
+    if (action === "diff") {
+      const diff = dbMigrationManager.diffSchema(projectId);
+      return res.json(diff);
+    }
+
+    if (action === "create") {
+      const created = dbMigrationManager.createMigration(projectId, name || "new_migration", upSql, downSql);
+      return res.json(created);
+    }
+
+    if (action === "apply") {
+      const result = dbMigrationManager.applyMigration(projectId, migrationId);
+      return res.json(result);
+    }
+
+    if (action === "rollback") {
+      const result = dbMigrationManager.rollbackMigration(projectId, migrationId);
+      return res.json(result);
+    }
+
+    if (action === "seed") {
+      const result = dbMigrationManager.runSeed(projectId, seedName);
+      return res.json(result);
+    }
+
+    res.status(400).json({ error: "Invalid action" });
+  } catch (error) {
+    console.error("POST /api/deployment/db failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ── REST API: POST /api/deployment/backup ───────────────────────────
+app.post("/api/deployment/backup", (req, res) => {
+  try {
+    const { projectId, action, label, backupId } = req.body;
+    if (!projectId || !action) {
+      return res.status(400).json({ error: "projectId and action are required" });
+    }
+
+    if (action === "list") {
+      const list = backupManager.listBackups(projectId);
+      return res.json(list);
+    }
+
+    if (action === "create") {
+      const backup = backupManager.createBackup(projectId, label);
+      return res.json(backup);
+    }
+
+    if (action === "restore") {
+      if (!backupId) return res.status(400).json({ error: "backupId is required" });
+      const result = backupManager.restoreBackup(projectId, backupId);
+      return res.json(result);
+    }
+
+    res.status(400).json({ error: "Invalid action" });
+  } catch (error) {
+    console.error("POST /api/deployment/backup failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 
 // ── REST API: POST /api/deployment/rollback ─────────────────────────
 app.post("/api/deployment/rollback", async (req, res) => {
