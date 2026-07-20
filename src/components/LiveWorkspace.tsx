@@ -1446,16 +1446,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
         {/* Terminal Panel */}
         {isTerminalOpen && (
-          <div className="shrink-0 bg-[#020e08]" style={{ height: terminalHeight }}>
-              <TerminalPanel
-                logs={logs}
-                activeTab={terminalTab}
-                setActiveTab={setTerminalTab}
-                onToggleTerminal={() => setIsTerminalOpen(false)}
-                isTerminalOpen={isTerminalOpen}
-              />
-            </div>
-          )}
+          <div className="shrink-0 bg-[#050F0A] border-t border-white/10" style={{ height: Math.max(terminalHeight || 220, 200) }}>
+            <TerminalPanel
+              logs={logs}
+              activeTab={terminalTab}
+              setActiveTab={setTerminalTab}
+              onToggleTerminal={() => setIsTerminalOpen(false)}
+              isTerminalOpen={isTerminalOpen}
+              projectId={project.id}
+            />
+          </div>
+        )}
         </div>
 
       {/* Right panel resize handle */}

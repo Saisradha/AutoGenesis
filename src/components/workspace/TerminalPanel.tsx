@@ -205,10 +205,10 @@ export default function TerminalPanel({
             <button
               key={tab.id}
               onClick={() => setPanelTab(tab.id)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium border-b-2 transition-colors cursor-pointer shrink-0 ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold border-b-2 transition-all cursor-pointer shrink-0 ${
                 panelTab === tab.id
-                  ? "text-white border-[#0F5132]"
-                  : "text-[#94A3B8] hover:text-[#CBD5E1] border-transparent"
+                  ? "text-[#22C55E] border-[#22C55E] bg-[#142019]/60"
+                  : "text-[#94A3B8] hover:text-[#CBD5E1] border-transparent hover:bg-white/[0.02]"
               }`}
             >
               {tab.icon}
