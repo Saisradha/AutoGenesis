@@ -360,8 +360,21 @@ export default function CodeEditor({
             language={getMonacoLanguage(activeFile.language)}
             value={activeFile.content}
             onChange={handleEditorChange}
+            beforeMount={(monaco) => {
+              monaco.editor.defineTheme("autogenesis-glass", {
+                base: "vs-dark",
+                inherit: true,
+                rules: [],
+                colors: {
+                  "editor.background": "#00000000",
+                  "editorGutter.background": "#00000000",
+                  "minimap.background": "#00000000",
+                  "lineHighlightBackground": "#00C89615",
+                },
+              });
+            }}
             onMount={handleEditorDidMount}
-            theme={editorTheme}
+            theme={editorTheme || "autogenesis-glass"}
             options={{
               readOnly,
               minimap: { enabled: minimapEnabled },
