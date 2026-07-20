@@ -883,12 +883,12 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
                       
                       {/* Cloud Target domain */}
                       <a 
-                        href={activeDeployment.url} 
+                        href={activeDeployment.cloudTargetUrl || activeDeployment.url} 
                         target="_blank" 
                         rel="noreferrer"
                         className="px-3 py-1.5 rounded-xl bg-teal-950/40 border border-teal-500/20 text-white/70 text-xs font-semibold hover:text-white hover:border-teal-500/40 transition-all flex items-center gap-1.5"
                       >
-                        <Globe className="w-3.5 h-3.5 text-teal-400" /> Cloud Target Domain ({activeDeployment.url.replace(/^https?:\/\//, "")}) <ExternalLink className="w-3 h-3" />
+                        <Globe className="w-3.5 h-3.5 text-teal-400" /> Cloud Target Domain ({(activeDeployment.cloudTargetUrl || activeDeployment.url).replace(/^https?:\/\//, "")}) <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
 
