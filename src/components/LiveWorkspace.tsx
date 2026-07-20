@@ -33,7 +33,6 @@ import { type TaskHistoryItem } from "./workspace/TaskHistory";
 import CompanyDashboard from "./workspace/CompanyDashboard";
 import DeploymentDashboard from "./workspace/DeploymentDashboard";
 import { EngineeringDashboard } from "./qa/EngineeringDashboard";
-import NetworkBackground from "./NetworkBackground";
 
 // Icons for Activity Bar
 import {
@@ -1227,10 +1226,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   return (
-    <div className="relative h-screen flex flex-col select-none text-white overflow-hidden bg-[#030A07]">
-      {/* Live Animated Background Network */}
-      <NetworkBackground />
-
+    <div className="relative h-screen flex flex-col select-none text-white overflow-hidden bg-[#050F0A]">
       {/* Top Bar */}
       <TopBar
         project={project}
