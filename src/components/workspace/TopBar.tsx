@@ -59,10 +59,9 @@ export default function TopBar({
 
   return (
     <div
-      className="h-[38px] border-b border-white/10 flex items-center justify-between px-2 z-30 shrink-0 select-none backdrop-blur-md"
+      className="h-[38px] border-b border-[#00C896]/30 flex items-center justify-between px-2.5 z-30 shrink-0 select-none bg-gradient-to-r from-[#071d13] via-[#0d3b27] to-[#071d13] shadow-[0_4px_20px_rgba(0,200,150,0.15)]"
       style={{
-        background: "rgba(11, 23, 18, 0.75)",
-        color: "#CBD5E1",
+        color: "#E2E8F0",
       }}
     >
       {/* Left: Navigation & Project Info */}

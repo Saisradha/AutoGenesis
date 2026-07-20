@@ -1252,7 +1252,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       <div className="relative z-10 flex-1 flex overflow-hidden">
 
         {/* Activity Bar (Far Left, 48px) */}
-        <div className="w-12 bg-[#0B1712]/75 backdrop-blur-md border-r border-white/10 flex flex-col justify-between items-center py-1 shrink-0">
+        <div className="w-12 bg-[#0a2318]/90 backdrop-blur-md border-r border-[#00C896]/30 flex flex-col justify-between items-center py-1 shrink-0 shadow-[4px_0_15px_rgba(0,200,150,0.1)]">
           <div className="space-y-1">
             {([
               { key: "explorer", icon: Files, title: "Explorer" },
@@ -1327,11 +1327,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         {/* Sidebar Panel */}
         {isSidebarOpen && (
           <div
-            className="border-r border-teal-950/30 bg-[#06180f]/80 backdrop-blur-md flex flex-col shrink-0 overflow-hidden"
+            className="border-r border-[#00C896]/30 bg-[#082216]/90 backdrop-blur-md flex flex-col shrink-0 overflow-hidden shadow-[4px_0_20px_rgba(0,0,0,0.3)]"
             style={{ width: explorerWidth }}
           >
             {/* Sidebar Title */}
-            <div className="h-[35px] px-4 border-b border-teal-950/20 flex items-center shrink-0 bg-[#06180f]/80 backdrop-blur-sm">
+            <div className="h-[35px] px-4 border-b border-[#00C896]/20 flex items-center shrink-0 bg-[#0a2c1d]/90 backdrop-blur-sm">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
                 {activeActivity === "explorer" && "Explorer"}
                 {activeActivity === "search" && "Search"}

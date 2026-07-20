@@ -212,8 +212,8 @@ export default function NetworkBackground() {
   return (
     <canvas
       ref={canvasRef}
-      className="fixed inset-0 pointer-events-none z-0 w-full h-full"
-      style={{ opacity: 1 }}
+      className="fixed inset-0 pointer-events-none z-50 w-full h-full mix-blend-screen"
+      style={{ opacity: 0.95 }}
     />
   );
 }
