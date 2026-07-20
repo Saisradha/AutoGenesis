@@ -650,6 +650,32 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
         </div>
       </div>
 
+      {/* Live Deployment & Preview Banner */}
+      <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-[#031d10] via-[#052816] to-[#031d10] border border-[#00C896]/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-[0_0_20px_rgba(0,200,150,0.1)]">
+        <div className="flex items-start gap-3">
+          <Globe className="w-5 h-5 text-[#00C896] mt-0.5 shrink-0" />
+          <div>
+            <h4 className="text-xs font-bold text-white flex items-center gap-2">
+              <span>🚀 Generated Live App Preview</span>
+              <span className="text-[10px] bg-[#00C896]/20 text-[#00C896] px-2 py-0.5 rounded-full border border-[#00C896]/30 font-mono">100% Ready</span>
+            </h4>
+            <p className="text-[11px] text-white/70 mt-1 leading-relaxed">
+              Click <strong className="text-emerald-400">&quot;Open Live Web App&quot;</strong> below to view your app instantly in your browser. To deploy to Vercel&apos;s real cloud infrastructure (<code className="text-[#00C896]">*.vercel.app</code>), add your free <code className="text-[#00C896]">VERCEL_TOKEN</code> under <strong className="text-white">Environment Secrets</strong>.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <a 
+            href={`http://127.0.0.1:5000/workspaces/${projectId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="px-3.5 py-2 rounded-xl bg-[#00C896] text-[#050F0A] hover:bg-[#22C55E] font-bold text-xs flex items-center gap-1.5 transition-all shadow-[0_0_15px_rgba(0,200,150,0.3)] cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5 fill-[#050F0A]" /> Open Live Web App <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      </div>
+
       {/* Build Notification Progress overlay */}
       {isDeploying && (
         <div className="mb-6 p-4 rounded-2xl bg-[#031d10] border border-[#00C896]/20 flex items-center justify-between gap-4 animate-pulse">

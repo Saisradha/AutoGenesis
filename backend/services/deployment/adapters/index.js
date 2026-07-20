@@ -318,9 +318,86 @@ class BaseAdapter {
   }
 }
 
+class VercelAdapter extends BaseAdapter {
+  constructor() {
+    super("vercel");
+  }
+
+  async deploy(projectId, environment = "production", envVars = {}) {
+    const envManager = require("../envManager");
+    const secrets = envManager.getSecretsList(projectId);
+    const vercelTokenSecret = secrets.find(
+      (s) => s.key === "VERCEL_TOKEN" || s.key === "VERCEL_API_TOKEN"
+    );
+    const vercelToken =
+      process.env.VERCEL_TOKEN ||
+      process.env.VERCEL_API_TOKEN ||
+      (vercelTokenSecret ? vercelTokenSecret.value : null);
+
+    if (vercelToken) {
+      try {
+        const workspacePath = path.join(WORKSPACES_DIR, projectId);
+        const filesList = [];
+
+        function readDirRecursive(dir, rel = "") {
+          if (!fs.existsSync(dir)) return;
+          const items = fs.readdirSync(dir);
+          for (const item of items) {
+            if (
+              item === "node_modules" ||
+              item === ".git" ||
+              item === ".next" ||
+              item === ".autogenesis"
+            )
+              continue;
+            const full = path.join(dir, item);
+            const relPath = rel ? `${rel}/${item}` : item;
+            if (fs.statSync(full).isDirectory()) {
+              readDirRecursive(full, relPath);
+            } else {
+              const content = fs.readFileSync(full, "utf8");
+              filesList.push({ file: relPath, data: content });
+            }
+          }
+        }
+
+        readDirRecursive(workspacePath);
+
+        const vRes = await fetch("https://api.vercel.com/v13/deployments", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${vercelToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name: `autogenesis-${projectId.substring(0, 8)}`,
+            files: filesList,
+            target: environment === "production" ? "production" : "preview",
+          }),
+        });
+
+        if (vRes.ok) {
+          const vData = await vRes.json();
+          const vercelLiveUrl = vData.url ? `https://${vData.url}` : null;
+          if (vercelLiveUrl) {
+            const baseResult = await super.deploy(projectId, environment, envVars);
+            baseResult.url = vercelLiveUrl;
+            baseResult.cloudTargetUrl = vercelLiveUrl;
+            return baseResult;
+          }
+        }
+      } catch (err) {
+        console.warn("Vercel API live deploy attempt failed:", err.message);
+      }
+    }
+
+    return super.deploy(projectId, environment, envVars);
+  }
+}
+
 // Instantiate adapters mapping
 const adapters = {
-  vercel: new BaseAdapter("vercel"),
+  vercel: new VercelAdapter(),
   railway: new BaseAdapter("railway"),
   render: new BaseAdapter("render"),
   docker: new BaseAdapter("docker"),
@@ -345,5 +422,6 @@ module.exports = {
   getAdapter,
   adapters,
   BaseAdapter,
+  VercelAdapter,
 };
 
