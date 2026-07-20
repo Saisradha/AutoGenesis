@@ -75,7 +75,9 @@ export default function NetworkBackground() {
     const maxDistance = 180;
 
     const drawFrame = () => {
-      // 1. Rich multi-stop dark gradient canvas background
+      let time = Date.now() * 0.001;
+
+      // 1. Rich multi-stop gradient canvas background with subtle animated color shift
       const bgGrad = ctx.createLinearGradient(0, 0, width, height);
       bgGrad.addColorStop(0, "#030A07");
       bgGrad.addColorStop(0.35, "#06140D");
@@ -84,19 +86,22 @@ export default function NetworkBackground() {
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // 2. Soft Ambient Radial Aurora Light Blobs
-      // Top-Left Emerald Aura
-      const g1 = ctx.createRadialGradient(width * 0.25, height * 0.25, 10, width * 0.25, height * 0.25, width * 0.5);
-      g1.addColorStop(0, "rgba(34, 197, 94, 0.14)");
+      // 2. Soft Ambient Dynamic Moving Aurora Light Blobs
+      const blob1X = width * (0.3 + 0.15 * Math.sin(time * 0.5));
+      const blob1Y = height * (0.3 + 0.15 * Math.cos(time * 0.4));
+      const g1 = ctx.createRadialGradient(blob1X, blob1Y, 20, blob1X, blob1Y, width * 0.55);
+      g1.addColorStop(0, "rgba(34, 197, 94, 0.22)");
+      g1.addColorStop(0.5, "rgba(6, 182, 212, 0.12)");
       g1.addColorStop(1, "rgba(34, 197, 94, 0)");
       ctx.fillStyle = g1;
       ctx.fillRect(0, 0, width, height);
 
-      // Bottom-Right Teal & Violet Aura
-      const g2 = ctx.createRadialGradient(width * 0.8, height * 0.75, 10, width * 0.8, height * 0.75, width * 0.5);
-      g2.addColorStop(0, "rgba(6, 182, 212, 0.12)");
-      g2.addColorStop(0.5, "rgba(139, 92, 246, 0.08)");
-      g2.addColorStop(1, "rgba(6, 182, 212, 0)");
+      const blob2X = width * (0.75 - 0.18 * Math.cos(time * 0.6));
+      const blob2Y = height * (0.7 + 0.15 * Math.sin(time * 0.5));
+      const g2 = ctx.createRadialGradient(blob2X, blob2Y, 20, blob2X, blob2Y, width * 0.5);
+      g2.addColorStop(0, "rgba(139, 92, 246, 0.18)");
+      g2.addColorStop(0.5, "rgba(244, 63, 94, 0.10)");
+      g2.addColorStop(1, "rgba(139, 92, 246, 0)");
       ctx.fillStyle = g2;
       ctx.fillRect(0, 0, width, height);
 
