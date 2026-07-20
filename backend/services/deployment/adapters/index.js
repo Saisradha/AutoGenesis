@@ -363,7 +363,7 @@ class VercelAdapter extends BaseAdapter {
 
         readDirRecursive(workspacePath);
 
-        const vRes = await fetch("https://api.vercel.com/v13/deployments", {
+        const vRes = await fetch("https://api.vercel.com/v13/deployments?skipAutoDetectionConfirmation=1", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${vercelToken}`,
@@ -372,13 +372,14 @@ class VercelAdapter extends BaseAdapter {
           body: JSON.stringify({
             name: `autogenesis-${projectId.substring(0, 8)}`,
             files: filesList,
+            projectSettings: { framework: null },
             target: environment === "production" ? "production" : "preview",
           }),
         });
 
         if (vRes.ok) {
           const vData = await vRes.json();
-          const vercelLiveUrl = vData.url ? `https://${vData.url}` : null;
+          const vercelLiveUrl = (vData.alias && vData.alias[0]) ? `https://${vData.alias[0]}` : (vData.url ? `https://${vData.url}` : null);
           if (vercelLiveUrl) {
             const baseResult = await super.deploy(projectId, environment, envVars);
             baseResult.url = vercelLiveUrl;
