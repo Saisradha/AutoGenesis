@@ -579,33 +579,37 @@ function DashboardContent() {
               setModalInitialValues(undefined);
               setIsNewModalOpen(true);
             }}
-            className="p-5 rounded-2xl bg-[#142019]/80 border border-white/10 hover:border-[#0F5132] hover:bg-[#142019] transition-all cursor-pointer group flex items-center justify-between shadow-lg"
+            className="p-5 rounded-2xl bg-gradient-to-br from-[#142019]/90 via-[#0B1712]/90 to-[#050F0A]/90 border border-[#0F5132]/50 hover:border-[#22C55E] transition-all cursor-pointer group flex items-center justify-between shadow-[0_8px_25px_rgba(15,81,50,0.2)] hover:shadow-[0_10px_35px_rgba(34,197,94,0.35)] duration-300"
           >
             <div className="space-y-1">
-              <h3 className="text-sm font-bold text-white group-hover:text-[#22C55E] transition-colors">
+              <h3 className="text-sm font-bold text-white group-hover:bg-gradient-to-r group-hover:from-[#22C55E] group-hover:to-cyan-400 group-hover:bg-clip-text group-hover:text-transparent transition-all">
                 New Workspace
               </h3>
               <p className="text-[10px] text-[#94A3B8]">Initialize project from prompt</p>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-[#0F5132]/40 border border-[#0F5132] flex items-center justify-center text-[#22C55E]">
-              <Plus className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#0F5132] to-[#22C55E] p-[1.5px] shadow-[0_0_15px_rgba(34,197,94,0.3)]">
+              <div className="w-full h-full rounded-[10px] bg-[#0B1712] flex items-center justify-center text-[#22C55E] group-hover:text-white transition-colors">
+                <Plus className="w-4 h-4" />
+              </div>
             </div>
           </div>
 
           <div
             onClick={() => fileInputRef.current?.click()}
-            className={`p-5 rounded-2xl bg-[#142019]/80 border border-white/10 hover:border-[#0F5132] hover:bg-[#142019] transition-all cursor-pointer group flex items-center justify-between shadow-lg ${
+            className={`p-5 rounded-2xl bg-gradient-to-br from-[#142019]/90 via-[#0B1712]/90 to-[#050F0A]/90 border border-[#0F5132]/50 hover:border-[#22C55E] transition-all cursor-pointer group flex items-center justify-between shadow-[0_8px_25px_rgba(15,81,50,0.2)] hover:shadow-[0_10px_35px_rgba(34,197,94,0.35)] duration-300 ${
               importing ? "pointer-events-none opacity-50" : ""
             }`}
           >
             <div className="space-y-1">
-              <h3 className="text-sm font-bold text-white group-hover:text-[#22C55E] transition-colors">
+              <h3 className="text-sm font-bold text-white group-hover:bg-gradient-to-r group-hover:from-[#22C55E] group-hover:to-cyan-400 group-hover:bg-clip-text group-hover:text-transparent transition-all">
                 Import ZIP folder
               </h3>
               <p className="text-[10px] text-[#94A3B8]">Import existing local app files</p>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-[#0F5132]/40 border border-[#0F5132] flex items-center justify-center text-[#22C55E]">
-              <Upload className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#0F5132] to-cyan-500 p-[1.5px] shadow-[0_0_15px_rgba(6,182,212,0.3)]">
+              <div className="w-full h-full rounded-[10px] bg-[#0B1712] flex items-center justify-center text-cyan-400 group-hover:text-white transition-colors">
+                <Upload className="w-4 h-4" />
+              </div>
             </div>
             <input
               type="file"
@@ -616,12 +620,12 @@ function DashboardContent() {
             />
           </div>
 
-          <div className="p-5 rounded-2xl bg-white/[0.01] border border-white/[0.03] flex items-center justify-between opacity-50 cursor-not-allowed">
+          <div className="p-5 rounded-2xl bg-gradient-to-br from-[#142019]/40 via-[#0B1712]/40 to-[#050F0A]/40 border border-white/5 flex items-center justify-between opacity-50 cursor-not-allowed">
             <div className="space-y-1">
               <h3 className="text-sm font-bold text-white/60">Import Git Repository</h3>
-              <p className="text-[10px] text-white/20">Clone project from Github</p>
+              <p className="text-[10px] text-white/30">Clone project from Github</p>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-white/[0.03] border border-white/[0.06] flex items-center justify-center text-white/20">
+            <div className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-white/30">
               <FolderOpen className="w-4 h-4" />
             </div>
           </div>
