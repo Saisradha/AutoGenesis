@@ -169,14 +169,18 @@ export async function executeTask(projectId: string, task: any): Promise<Executi
 }
 
 export async function fetchMemory(projectId: string): Promise<MemoryItem[]> {
-  const response = await fetch(`/api/ai/memory?projectId=${projectId}`);
+  try {
+    const response = await fetch(`/api/ai/memory?projectId=${projectId}`);
 
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || "Failed to load memory");
+    if (!response.ok) {
+      return [];
+    }
+
+    return await response.json();
+  } catch (err) {
+    console.warn("fetchMemory error:", err);
+    return [];
   }
-
-  return response.json();
 }
 
 export async function addMemory(projectId: string, key: string, value: string): Promise<MemoryItem> {
