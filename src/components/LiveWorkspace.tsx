@@ -33,6 +33,7 @@ import { type TaskHistoryItem } from "./workspace/TaskHistory";
 import CompanyDashboard from "./workspace/CompanyDashboard";
 import DeploymentDashboard from "./workspace/DeploymentDashboard";
 import { EngineeringDashboard } from "./qa/EngineeringDashboard";
+import NetworkBackground from "./NetworkBackground";
 
 // Icons for Activity Bar
 import {
@@ -1226,7 +1227,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   return (
-    <div className="h-screen flex flex-col select-none text-white overflow-hidden bg-transparent">
+    <div className="relative h-screen flex flex-col select-none text-white overflow-hidden bg-[#030A07]">
+      {/* Live Animated Background Network */}
+      <NetworkBackground />
+
       {/* Top Bar */}
       <TopBar
         project={project}
@@ -1245,10 +1249,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       />
 
       {/* Main workspace frame */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="relative z-10 flex-1 flex overflow-hidden">
 
         {/* Activity Bar (Far Left, 48px) */}
-        <div className="w-12 bg-[#0B1712]/90 backdrop-blur-md border-r border-white/10 flex flex-col justify-between items-center py-1 shrink-0">
+        <div className="w-12 bg-[#0B1712]/75 backdrop-blur-md border-r border-white/10 flex flex-col justify-between items-center py-1 shrink-0">
           <div className="space-y-1">
             {([
               { key: "explorer", icon: Files, title: "Explorer" },
@@ -1323,11 +1327,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         {/* Sidebar Panel */}
         {isSidebarOpen && (
           <div
-            className="border-r border-teal-950/30 bg-[#06180f]/95 backdrop-blur-md flex flex-col shrink-0 overflow-hidden"
+            className="border-r border-teal-950/30 bg-[#06180f]/80 backdrop-blur-md flex flex-col shrink-0 overflow-hidden"
             style={{ width: explorerWidth }}
           >
             {/* Sidebar Title */}
-            <div className="h-[35px] px-4 border-b border-teal-950/20 flex items-center shrink-0 bg-[#06180f]">
+            <div className="h-[35px] px-4 border-b border-teal-950/20 flex items-center shrink-0 bg-[#06180f]/80 backdrop-blur-sm">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
                 {activeActivity === "explorer" && "Explorer"}
                 {activeActivity === "search" && "Search"}
@@ -1411,7 +1415,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       <div className="flex-1 flex flex-col min-w-0">
 
         {/* Editor or Company Dashboard */}
-        <div className="flex-1 min-h-0 flex flex-col bg-[#020e08]">
+        <div className="flex-1 min-h-0 flex flex-col bg-[#020e08]/65 backdrop-blur-md">
           {activeActivity === "company" ? (
             <CompanyDashboard projectId={project.id} />
           ) : activeActivity === "deploy" ? (
@@ -1448,7 +1452,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
         {/* Terminal Panel */}
         {isTerminalOpen && (
-          <div className="shrink-0 bg-[#050F0A] border-t border-white/10" style={{ height: Math.max(terminalHeight || 220, 200) }}>
+          <div className="shrink-0 bg-[#050F0A]/80 backdrop-blur-md border-t border-white/10" style={{ height: Math.max(terminalHeight || 220, 200) }}>
             <TerminalPanel
               logs={logs}
               activeTab={terminalTab}

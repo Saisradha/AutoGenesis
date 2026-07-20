@@ -59,9 +59,9 @@ export default function TopBar({
 
   return (
     <div
-      className="h-[38px] border-b border-white/10 flex items-center justify-between px-2 z-30 shrink-0 select-none"
+      className="h-[38px] border-b border-white/10 flex items-center justify-between px-2 z-30 shrink-0 select-none backdrop-blur-md"
       style={{
-        background: "#0B1712",
+        background: "rgba(11, 23, 18, 0.75)",
         color: "#CBD5E1",
       }}
     >

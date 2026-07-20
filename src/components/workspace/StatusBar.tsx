@@ -49,9 +49,9 @@ export default function StatusBar({
 
   return (
     <div
-      className="h-[22px] flex items-center justify-between px-2.5 text-[11px] select-none shrink-0 border-t z-30"
+      className="h-[22px] flex items-center justify-between px-2.5 text-[11px] select-none shrink-0 border-t z-30 backdrop-blur-md"
       style={{
-        backgroundColor: "#0B1712",
+        backgroundColor: "rgba(11, 23, 18, 0.80)",
         borderColor: "rgba(255, 255, 255, 0.10)",
         color: "#CBD5E1",
       }}

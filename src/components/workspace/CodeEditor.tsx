@@ -229,9 +229,9 @@ export default function CodeEditor({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-[#050F0A]">
+    <div className="flex-1 flex flex-col min-w-0 bg-[#030e08]/60 backdrop-blur-md">
       {/* Tabs */}
-      <div className="h-[35px] bg-[#0B1712] border-b border-white/10 flex items-center overflow-x-auto custom-scrollbar shrink-0">
+      <div className="h-[35px] bg-[#06180f]/80 backdrop-blur-md border-b border-white/10 flex items-center overflow-x-auto custom-scrollbar shrink-0">
         {sortedFiles.map((file) => {
           const isActive = file.path === activeFilePath;
           const fileName = file.path.split("/").pop() || file.path;
@@ -244,8 +244,8 @@ export default function CodeEditor({
               draggable
               className={`h-full px-3 flex items-center gap-1.5 text-[13px] cursor-pointer shrink-0 border-r border-white/5 group transition-colors ${
                 isActive
-                  ? "bg-[#142019] text-white font-medium"
-                  : "bg-[#0B1712] text-[#94A3B8] hover:text-[#CBD5E1] hover:bg-[#142019]/50"
+                  ? "bg-[#00C896]/15 text-[#22C55E] font-semibold border-b-2 border-[#22C55E]"
+                  : "bg-[#06180f]/50 text-[#94A3B8] hover:text-[#CBD5E1] hover:bg-[#00C896]/10"
               }`}
               style={{
                 borderTop: isActive
