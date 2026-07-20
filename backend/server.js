@@ -1,4 +1,6 @@
-require("dotenv").config();
+const path = require("path");
+const fs = require("fs");
+require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const dns = require("dns");
 dns.setDefaultResultOrder("ipv4first");
@@ -7,8 +9,6 @@ const express = require("express");
 const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
-const path = require("path");
-const fs = require("fs");
 
 const {
   generateProject,
@@ -93,20 +93,45 @@ app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
 // ── Workspace Static & Smart HTML Router ──────────────────────────
 app.use("/workspaces/:projectId", (req, res, next) => {
-  const projectId = req.params.projectId;
-  const projectDir = path.join(WORKSPACES_DIR, projectId);
+  let rawProjectId = req.params.projectId || "";
+  let projectId = decodeURIComponent(rawProjectId).trim().replace(/\s+/g, "-");
+  let projectDir = path.join(WORKSPACES_DIR, projectId);
+
+  // If normalized projectId directory doesn't exist, search matching folder
+  if (!fs.existsSync(projectDir)) {
+    try {
+      if (fs.existsSync(WORKSPACES_DIR)) {
+        const dirs = fs.readdirSync(WORKSPACES_DIR);
+        const matchedDir = dirs.find(
+          (d) =>
+            d.toLowerCase() === projectId.toLowerCase() ||
+            d.replace(/[^a-z0-9]/gi, "") === projectId.replace(/[^a-z0-9]/gi, "")
+        );
+        if (matchedDir) {
+          projectDir = path.join(WORKSPACES_DIR, matchedDir);
+        }
+      }
+    } catch (e) {}
+  }
 
   if (!fs.existsSync(projectDir)) {
     return res.status(404).send("Workspace directory not found.");
   }
 
-  const relPath = req.path.replace(/^\//, "");
+  // Decode requested relative path and normalize spaces
+  let relPath = decodeURIComponent(req.path || "").replace(/^\//, "").trim();
 
-  // If specific non-index file requested and exists, serve it directly
+  // If specific file requested, check exact or hyphenated match
   if (relPath && relPath !== "index.html") {
-    const exactFile = path.join(projectDir, relPath);
+    let exactFile = path.join(projectDir, relPath);
     if (fs.existsSync(exactFile) && fs.statSync(exactFile).isFile()) {
       return res.sendFile(exactFile);
+    }
+
+    const hyphenatedPath = relPath.replace(/\s+/g, "-");
+    const hyphenFile = path.join(projectDir, hyphenatedPath);
+    if (fs.existsSync(hyphenFile) && fs.statSync(hyphenFile).isFile()) {
+      return res.sendFile(hyphenFile);
     }
   }
 
