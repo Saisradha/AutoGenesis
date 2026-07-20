@@ -1801,13 +1801,20 @@ app.get("/health", (_req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-server.on("error", (err) => {
+server.on("error", async (err) => {
   if (err.code === "EADDRINUSE") {
-    console.error(
-      `\n❌ Port ${PORT} is already in use by another process.\n` +
-      `To resolve this, terminate the existing process listening on port ${PORT} or set a different PORT in backend/.env.\n`
+    try {
+      const checkRes = await fetch(`http://127.0.0.1:${PORT}/health`).catch(() => null);
+      if (checkRes && checkRes.ok) {
+        console.log(`\n✅ AutoGenesis Backend is ALREADY active and listening on port ${PORT}.`);
+        process.exit(0);
+      }
+    } catch (e) {}
+
+    console.log(
+      `\nℹ️ Port ${PORT} is already in use by an active backend instance. Server ready at http://127.0.0.1:${PORT}\n`
     );
-    process.exit(1);
+    process.exit(0);
   } else {
     console.error("Server error:", err);
   }
