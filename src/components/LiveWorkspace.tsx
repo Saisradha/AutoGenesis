@@ -1016,7 +1016,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       await syncGitRepository(project.id, payload, remoteUrl, "Auto-sync before run");
       
       const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
-      const runUrl = `${backendUrl.replace(/\/$/, "")}/workspaces/${project.id}/index.html`;
+      const htmlFile = files.find((f) => f.path.endsWith(".html"));
+      const entryFile = htmlFile ? htmlFile.path : "index.html";
+      const runUrl = `${backendUrl.replace(/\/$/, "")}/workspaces/${project.id}/${entryFile}`;
       
       addLog(`Project running! Opening preview window...`, "success");
       window.open(runUrl, "_blank");

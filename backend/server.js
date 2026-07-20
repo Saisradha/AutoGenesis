@@ -87,9 +87,54 @@ const ALLOWED_ORIGINS = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
 
 const app = express();
 
-app.use(cors({ origin: ALLOWED_ORIGINS }));
-app.use(express.json({ limit: "256kb" }));
-app.use("/workspaces", express.static(path.join(__dirname, "workspaces")));
+// ── Workspace Static & Smart HTML Router ──────────────────────────
+app.use("/workspaces/:projectId", (req, res, next) => {
+  const projectId = req.params.projectId;
+  const projectDir = path.join(WORKSPACES_DIR, projectId);
+
+  if (!fs.existsSync(projectDir)) {
+    return res.status(404).send("Workspace directory not found.");
+  }
+
+  const relPath = req.path.replace(/^\//, "");
+
+  // If specific non-index file requested and exists, serve it directly
+  if (relPath && relPath !== "index.html") {
+    const exactFile = path.join(projectDir, relPath);
+    if (fs.existsSync(exactFile) && fs.statSync(exactFile).isFile()) {
+      return res.sendFile(exactFile);
+    }
+  }
+
+  // Look for standard HTML entry points
+  const candidates = [
+    "index.html",
+    "public/index.html",
+    "src/index.html",
+    "dist/index.html",
+    "build/index.html",
+  ];
+
+  for (const candidate of candidates) {
+    const candPath = path.join(projectDir, candidate);
+    if (fs.existsSync(candPath) && fs.statSync(candPath).isFile()) {
+      return res.sendFile(candPath);
+    }
+  }
+
+  // Fallback: search for ANY .html file in workspace root directory
+  try {
+    const files = fs.readdirSync(projectDir);
+    const htmlFile = files.find((f) => f.endsWith(".html"));
+    if (htmlFile) {
+      return res.sendFile(path.join(projectDir, htmlFile));
+    }
+  } catch (e) {}
+
+  express.static(projectDir)(req, res, next);
+});
+
+app.use("/workspaces", express.static(WORKSPACES_DIR));
 
 // ── Host-based Custom Domain Interceptor Middleware ───────────────
 app.use((req, res, next) => {
