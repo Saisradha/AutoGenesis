@@ -864,55 +864,75 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
 
             {/* Active URL Card & Lifecycle Controls */}
             {activeDeployment ? (
-              <div className="p-5 rounded-2xl bg-[#04110b] border border-teal-950/30 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div className="space-y-1">
-                  <span className="block text-[8px] font-bold uppercase tracking-widest text-[#00C896] mb-1">
-                    Live Production URL ({activeDeployment.provider})
-                  </span>
-                  <a 
-                    href={activeDeployment.url} 
-                    target="_blank" 
-                    rel="noreferrer"
-                    className="text-sm font-bold text-[#00C896] hover:underline flex items-center gap-1.5"
-                  >
-                    {activeDeployment.url} <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                  <div className="flex items-center gap-3 text-[10px] text-white/40 font-mono pt-1">
-                    <span>ID: {activeDeployment.id}</span>
-                    <span>•</span>
-                    <div className="flex items-center gap-1">
-                      <span className={`w-1.5 h-1.5 rounded-full ${
-                        activeDeployment.status === "ready" ? "bg-emerald-400" :
-                        activeDeployment.status === "stopped" ? "bg-yellow-400" : "bg-red-400"
-                      }`} />
-                      <span className="capitalize">{activeDeployment.status}</span>
+              <div className="p-5 rounded-2xl bg-[#04110b] border border-teal-950/30 flex flex-col gap-4">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-teal-950/20 pb-4">
+                  <div className="space-y-1">
+                    <span className="block text-[9px] font-bold uppercase tracking-widest text-[#00C896] mb-1">
+                      Active Deployment Target ({activeDeployment.provider.toUpperCase()})
+                    </span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {/* Local Sandbox button */}
+                      <a 
+                        href={activeDeployment.localUrl || `http://127.0.0.1:5000/workspaces/${projectId}`} 
+                        target="_blank" 
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs font-bold hover:bg-emerald-500/30 transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(34,197,94,0.2)]"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-emerald-400" /> Open Local Sandbox (Live Web App) <ExternalLink className="w-3 h-3" />
+                      </a>
+                      
+                      {/* Cloud Target domain */}
+                      <a 
+                        href={activeDeployment.url} 
+                        target="_blank" 
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-xl bg-teal-950/40 border border-teal-500/20 text-white/70 text-xs font-semibold hover:text-white hover:border-teal-500/40 transition-all flex items-center gap-1.5"
+                      >
+                        <Globe className="w-3.5 h-3.5 text-teal-400" /> Cloud Target Domain ({activeDeployment.url.replace(/^https?:\/\//, "")}) <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-[10px] text-white/40 font-mono pt-2">
+                      <span>ID: {activeDeployment.id}</span>
+                      <span>•</span>
+                      <div className="flex items-center gap-1">
+                        <span className={`w-1.5 h-1.5 rounded-full ${
+                          activeDeployment.status === "ready" ? "bg-emerald-400" :
+                          activeDeployment.status === "stopped" ? "bg-yellow-400" : "bg-red-400"
+                        }`} />
+                        <span className="capitalize">{activeDeployment.status}</span>
+                      </div>
                     </div>
                   </div>
+                  
+                  {/* Deployment Lifecycle Controls */}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => handleLifecycleAction("stop", activeDeployment.id)}
+                      disabled={activeDeployment.status === "stopped" || activeDeployAction === activeDeployment.id}
+                      className="p-2 px-3 bg-yellow-500/10 border border-yellow-500/20 rounded-xl hover:bg-yellow-500/20 text-yellow-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-yellow-400" /> Stop Container
+                    </button>
+                    <button
+                      onClick={() => handleLifecycleAction("restart", activeDeployment.id)}
+                      disabled={activeDeployAction === activeDeployment.id}
+                      className="p-2 px-3 bg-blue-500/10 border border-blue-500/20 rounded-xl hover:bg-blue-500/20 text-blue-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-30"
+                    >
+                      <RefreshCcw className="w-3.5 h-3.5" /> Restart Container
+                    </button>
+                    <button
+                      onClick={() => handleLifecycleAction("delete", activeDeployment.id)}
+                      disabled={activeDeployAction === activeDeployment.id}
+                      className="p-2 px-3 bg-red-500/10 border border-red-500/20 rounded-xl hover:bg-red-500/20 text-red-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-30"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete Host
+                    </button>
+                  </div>
                 </div>
-                
-                {/* Deployment Lifecycle Controls */}
-                <div className="flex flex-wrap gap-2 pt-2 md:pt-0">
-                  <button
-                    onClick={() => handleLifecycleAction("stop", activeDeployment.id)}
-                    disabled={activeDeployment.status === "stopped" || activeDeployAction === activeDeployment.id}
-                    className="p-2 px-3 bg-yellow-500/10 border border-yellow-500/20 rounded-xl hover:bg-yellow-500/20 text-yellow-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                  >
-                    <Square className="w-3.5 h-3.5 fill-yellow-400" /> Stop Container
-                  </button>
-                  <button
-                    onClick={() => handleLifecycleAction("restart", activeDeployment.id)}
-                    disabled={activeDeployAction === activeDeployment.id}
-                    className="p-2 px-3 bg-blue-500/10 border border-blue-500/20 rounded-xl hover:bg-blue-500/20 text-blue-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-30"
-                  >
-                    <RefreshCcw className="w-3.5 h-3.5" /> Restart Container
-                  </button>
-                  <button
-                    onClick={() => handleLifecycleAction("delete", activeDeployment.id)}
-                    disabled={activeDeployAction === activeDeployment.id}
-                    className="p-2 px-3 bg-red-500/10 border border-red-500/20 rounded-xl hover:bg-red-500/20 text-red-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-30"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete Host
-                  </button>
+
+                <div className="text-[11px] text-white/50 bg-black/30 p-2.5 rounded-xl border border-teal-950/30 flex items-center justify-between">
+                  <span>💡 <strong>Local Sandbox (Live Web App)</strong> serves your generated website locally. For live cloud deployment on Vercel, enter your <code className="text-[#00C896]">VERCEL_TOKEN</code> under Environment Secrets.</span>
                 </div>
               </div>
             ) : (

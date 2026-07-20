@@ -169,9 +169,12 @@ class BaseAdapter {
       })));
     }
 
+    const localUrl = `http://127.0.0.1:5000/workspaces/${projectId}`;
+
     return {
       id: deployId,
       url,
+      localUrl,
       provider: this.name,
       status: "ready",
       environment,
