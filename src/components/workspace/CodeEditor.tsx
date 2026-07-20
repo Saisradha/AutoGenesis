@@ -361,20 +361,20 @@ export default function CodeEditor({
             value={activeFile.content}
             onChange={handleEditorChange}
             beforeMount={(monaco) => {
-              monaco.editor.defineTheme("autogenesis-glass", {
+              monaco.editor.defineTheme("autogenesis-dark", {
                 base: "vs-dark",
                 inherit: true,
                 rules: [],
                 colors: {
-                  "editor.background": "#00000000",
-                  "editorGutter.background": "#00000000",
-                  "minimap.background": "#00000000",
+                  "editor.background": "#050F0A",
+                  "editorGutter.background": "#050F0A",
+                  "minimap.background": "#050F0A",
                   "lineHighlightBackground": "#00C89615",
                 },
               });
             }}
             onMount={handleEditorDidMount}
-            theme={editorTheme || "autogenesis-glass"}
+            theme={editorTheme || "autogenesis-dark"}
             options={{
               readOnly,
               minimap: { enabled: minimapEnabled },

@@ -528,12 +528,12 @@
   transition: width 0.15s ease, height 0.15s ease;
 }
 
-/* Monaco editor container overrides for transparent glass background */
+/* Monaco editor container overrides for clean dark theme */
 .monaco-editor,
 .monaco-editor-background,
 .monaco-editor .margin,
 .monaco-editor .monaco-scrollable-element {
-  background-color: transparent !important;
+  background-color: #050F0A !important;
 }
 
 .monaco-editor .overflow-guard {
