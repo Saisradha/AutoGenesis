@@ -361,6 +361,20 @@ class VercelAdapter extends BaseAdapter {
 
         readDirRecursive(workspacePath);
 
+        // Ensure root index.html is included in Vercel deployment payload
+        const hasIndex = filesList.some(
+          (f) => f.file === "index.html" || f.file === "public/index.html"
+        );
+        if (!hasIndex) {
+          const mainHtml = filesList.find((f) => f.file.endsWith(".html"));
+          if (mainHtml) {
+            filesList.push({ file: "index.html", data: mainHtml.data });
+            try {
+              fs.writeFileSync(path.join(workspacePath, "index.html"), mainHtml.data, "utf8");
+            } catch (e) {}
+          }
+        }
+
         const vRes = await fetch("https://api.vercel.com/v13/deployments?skipAutoDetectionConfirmation=1", {
           method: "POST",
           headers: {
