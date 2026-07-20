@@ -1152,55 +1152,71 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
                     No custom domains linked.
                   </div>
                 ) : (
-                  domains.map(d => (
-                    <div key={d.domain} className="p-4 rounded-2xl bg-[#0B1712] border border-white/10 flex flex-col md:flex-row justify-between gap-4 animate-fade-in shadow-lg">
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-2.5">
-                          <Globe className="w-4 h-4 text-[#22C55E]" />
+                  domains.map(d => {
+                    const realDomainUrl = d.domain.startsWith("http://") || d.domain.startsWith("https://")
+                      ? d.domain
+                      : `https://${d.domain}`;
+                    const localDevUrl = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
+
+                    return (
+                      <div key={d.domain} className="p-4 rounded-2xl bg-[#0B1712] border border-white/10 flex flex-col md:flex-row justify-between gap-4 animate-fade-in shadow-lg">
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <Globe className="w-4 h-4 text-[#22C55E]" />
+                            <a
+                              href={realDomainUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs font-bold font-mono text-[#22C55E] hover:underline flex items-center gap-1.5 cursor-pointer"
+                              title={`Visit ${realDomainUrl} in real life`}
+                            >
+                              {d.domain}
+                              <ExternalLink className="w-3.5 h-3.5 text-[#22C55E]" />
+                            </a>
+                            <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                              d.verified ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" : "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 animate-pulse"
+                            }`}>
+                              {d.verified ? "Verified & Active" : "DNS TXT Check Required"}
+                            </span>
+                          </div>
+                          
+                          {/* DNS Challenge Instructions if not verified */}
+                          {!d.verified && (
+                            <div className="bg-black/40 rounded-xl p-3 border border-white/10 text-[10px] space-y-1 font-mono">
+                              <p className="text-white/50">Configure the following CNAME record on your registrar DNS console:</p>
+                              <div className="flex gap-2">
+                                <span className="text-[#22C55E]">Type:</span> <span>CNAME</span>
+                                <span className="text-[#22C55E]">Host:</span> <span>{d.dnsCnameKey}</span>
+                                <span className="text-[#22C55E]">Target:</span> <span>{d.dnsCnameValue}</span>
+                              </div>
+                              <div className="flex gap-2 pt-1 border-t border-white/10 mt-1">
+                                <span className="text-yellow-400">TXT Key:</span> <span>{d.dnsTxtKey}</span>
+                                <span className="text-yellow-400">Value:</span> <span className="truncate max-w-[200px]">{d.dnsTxtValue}</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 self-end md:self-center flex-wrap">
                           <a
-                            href={`http://127.0.0.1:5000/workspaces/${projectId}/index.html`}
+                            href={realDomainUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-xs font-bold font-mono text-[#22C55E] hover:underline flex items-center gap-1.5 cursor-pointer"
-                            title="Open live project build"
+                            className="bg-[#0F5132] hover:bg-[#14663F] text-white border border-[#22C55E]/40 px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(34,197,94,0.25)]"
                           >
-                            {d.domain}
                             <ExternalLink className="w-3.5 h-3.5 text-[#22C55E]" />
+                            Open Live Domain
                           </a>
-                          <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
-                            d.verified ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" : "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 animate-pulse"
-                          }`}>
-                            {d.verified ? "Verified & Active" : "DNS TXT Check Required"}
-                          </span>
-                        </div>
-                        
-                        {/* DNS Challenge Instructions if not verified */}
-                        {!d.verified && (
-                          <div className="bg-black/40 rounded-xl p-3 border border-white/10 text-[10px] space-y-1 font-mono">
-                            <p className="text-white/50">Configure the following CNAME record on your registrar DNS console:</p>
-                            <div className="flex gap-2">
-                              <span className="text-[#22C55E]">Type:</span> <span>CNAME</span>
-                              <span className="text-[#22C55E]">Host:</span> <span>{d.dnsCnameKey}</span>
-                              <span className="text-[#22C55E]">Target:</span> <span>{d.dnsCnameValue}</span>
-                            </div>
-                            <div className="flex gap-2 pt-1 border-t border-white/10 mt-1">
-                              <span className="text-yellow-400">TXT Key:</span> <span>{d.dnsTxtKey}</span>
-                              <span className="text-yellow-400">Value:</span> <span className="truncate max-w-[200px]">{d.dnsTxtValue}</span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
 
-                      <div className="flex items-center gap-3 self-end md:self-center">
-                        <a
-                          href={`http://127.0.0.1:5000/workspaces/${projectId}/index.html`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="bg-[#0F5132] hover:bg-[#14663F] text-white border border-[#22C55E]/40 px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(34,197,94,0.25)]"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5 text-[#22C55E]" />
-                          Open Live Site
-                        </a>
+                          <a
+                            href={localDevUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="bg-[#142019] hover:bg-[#1E293B] text-[#94A3B8] hover:text-white border border-white/10 px-2.5 py-1.5 rounded-xl text-[10px] font-medium cursor-pointer transition-all flex items-center gap-1"
+                            title="Preview local workspace build"
+                          >
+                            Local Sandbox
+                          </a>
 
                         {!d.verified ? (
                           <button
@@ -1224,8 +1240,9 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
                         </button>
                       </div>
                     </div>
-                  ))
-                )}
+                  );
+                })
+              )}
               </div>
             </div>
 
