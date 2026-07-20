@@ -91,6 +91,51 @@ app.use(cors({ origin: ALLOWED_ORIGINS }));
 app.use(express.json({ limit: "256kb" }));
 app.use("/workspaces", express.static(path.join(__dirname, "workspaces")));
 
+// ── Host-based Custom Domain Interceptor Middleware ───────────────
+app.use((req, res, next) => {
+  const host = (req.headers.host || "").split(":")[0].toLowerCase();
+
+  // Skip backend API, workspace static routes, and localhost defaults
+  if (
+    !host ||
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    req.path.startsWith("/api") ||
+    req.path.startsWith("/workspaces") ||
+    req.path === "/health"
+  ) {
+    return next();
+  }
+
+  try {
+    if (fs.existsSync(WORKSPACES_DIR)) {
+      const dirs = fs.readdirSync(WORKSPACES_DIR);
+      for (const dir of dirs) {
+        const domainFile = path.join(WORKSPACES_DIR, dir, ".autogenesis", "domains.json");
+        if (fs.existsSync(domainFile)) {
+          const domainsList = JSON.parse(fs.readFileSync(domainFile, "utf8"));
+          const matched = domainsList.find((d) => d.domain && d.domain.toLowerCase() === host);
+          if (matched) {
+            const relPath = req.path === "/" ? "index.html" : req.path.replace(/^\//, "");
+            const filePath = path.join(WORKSPACES_DIR, dir, relPath);
+            if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+              return res.sendFile(filePath);
+            }
+            const indexPath = path.join(WORKSPACES_DIR, dir, "index.html");
+            if (fs.existsSync(indexPath)) {
+              return res.sendFile(indexPath);
+            }
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.error("Custom domain routing error:", err.message);
+  }
+
+  next();
+});
+
 const server = http.createServer(app);
 
 const io = new Server(server, {

@@ -1129,36 +1129,61 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
 
             {/* Configured custom domains list */}
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-white/40 mb-3">Active Routing Domains</h3>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#94A3B8] mb-3 flex items-center justify-between">
+                <span>Active Routing Domains</span>
+                <span className="text-[10px] text-[#22C55E] normal-case font-mono">
+                  Proxy Endpoint: http://127.0.0.1:5000/workspaces/{projectId}/index.html
+                </span>
+              </h3>
+
+              {/* Guidance Info Banner */}
+              <div className="mb-4 p-4 rounded-xl bg-[#0F5132]/20 border border-[#22C55E]/30 text-xs text-[#CBD5E1] space-y-1.5 font-sans">
+                <div className="flex items-center gap-2 font-bold text-[#22C55E]">
+                  <Globe className="w-4 h-4" /> Domain Deployment & Live Preview Guide
+                </div>
+                <p className="text-[11px] leading-relaxed">
+                  Linking a domain reserves routing for your built application. Click <strong className="text-[#22C55E]">Open Live Site</strong> below to preview your project's generated site build in real-time, or access it directly at <code className="text-[#22C55E] font-mono">http://127.0.0.1:5000/workspaces/{projectId}/index.html</code>.
+                </p>
+              </div>
+
               <div className="space-y-3">
                 {domains.length === 0 ? (
-                  <div className="p-8 text-center text-white/30 border border-teal-950/20 rounded-2xl">
+                  <div className="p-8 text-center text-white/30 border border-white/10 rounded-2xl">
                     No custom domains linked.
                   </div>
                 ) : (
                   domains.map(d => (
-                    <div key={d.domain} className="p-4 rounded-2xl bg-[#04110b] border border-teal-950/30 flex flex-col md:flex-row justify-between gap-4 animate-fade-in">
+                    <div key={d.domain} className="p-4 rounded-2xl bg-[#0B1712] border border-white/10 flex flex-col md:flex-row justify-between gap-4 animate-fade-in shadow-lg">
                       <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                          <Globe className="w-4 h-4 text-[#00C896]" />
-                          <span className="text-xs font-bold font-mono">{d.domain}</span>
-                          <span className={`text-[8px] font-bold px-2 py-0.5 rounded-full ${
-                            d.verified ? "bg-emerald-500/10 text-emerald-400" : "bg-yellow-500/10 text-yellow-400 animate-pulse"
+                        <div className="flex items-center gap-2.5">
+                          <Globe className="w-4 h-4 text-[#22C55E]" />
+                          <a
+                            href={`http://127.0.0.1:5000/workspaces/${projectId}/index.html`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs font-bold font-mono text-[#22C55E] hover:underline flex items-center gap-1.5 cursor-pointer"
+                            title="Open live project build"
+                          >
+                            {d.domain}
+                            <ExternalLink className="w-3.5 h-3.5 text-[#22C55E]" />
+                          </a>
+                          <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                            d.verified ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" : "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 animate-pulse"
                           }`}>
-                            {d.verified ? "Verified" : "DNS TXT Check Required"}
+                            {d.verified ? "Verified & Active" : "DNS TXT Check Required"}
                           </span>
                         </div>
                         
                         {/* DNS Challenge Instructions if not verified */}
                         {!d.verified && (
-                          <div className="bg-black/35 rounded-xl p-3 border border-teal-950/15 text-[10px] space-y-1 font-mono">
-                            <p className="text-white/45">Configure the following CNAME record on your registrar DNS console:</p>
+                          <div className="bg-black/40 rounded-xl p-3 border border-white/10 text-[10px] space-y-1 font-mono">
+                            <p className="text-white/50">Configure the following CNAME record on your registrar DNS console:</p>
                             <div className="flex gap-2">
-                              <span className="text-[#00C896]">Type:</span> <span>CNAME</span>
-                              <span className="text-[#00C896]">Host:</span> <span>{d.dnsCnameKey}</span>
-                              <span className="text-[#00C896]">Target:</span> <span>{d.dnsCnameValue}</span>
+                              <span className="text-[#22C55E]">Type:</span> <span>CNAME</span>
+                              <span className="text-[#22C55E]">Host:</span> <span>{d.dnsCnameKey}</span>
+                              <span className="text-[#22C55E]">Target:</span> <span>{d.dnsCnameValue}</span>
                             </div>
-                            <div className="flex gap-2 pt-1 border-t border-teal-950/10 mt-1">
+                            <div className="flex gap-2 pt-1 border-t border-white/10 mt-1">
                               <span className="text-yellow-400">TXT Key:</span> <span>{d.dnsTxtKey}</span>
                               <span className="text-yellow-400">Value:</span> <span className="truncate max-w-[200px]">{d.dnsTxtValue}</span>
                             </div>
@@ -1167,23 +1192,33 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
                       </div>
 
                       <div className="flex items-center gap-3 self-end md:self-center">
+                        <a
+                          href={`http://127.0.0.1:5000/workspaces/${projectId}/index.html`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="bg-[#0F5132] hover:bg-[#14663F] text-white border border-[#22C55E]/40 px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(34,197,94,0.25)]"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-[#22C55E]" />
+                          Open Live Site
+                        </a>
+
                         {!d.verified ? (
                           <button
                             onClick={() => handleVerifyDomain(d.domain)}
                             disabled={verifyingDomain === d.domain}
-                            className="bg-[#00C896]/10 text-[#00C896] hover:bg-[#00C896]/20 border border-[#00C896]/20 px-3 py-1 rounded-lg text-[10px] font-bold cursor-pointer disabled:opacity-50 transition-all"
+                            className="bg-[#0F5132]/40 text-[#22C55E] hover:bg-[#0F5132] border border-[#22C55E]/30 px-3 py-1.5 rounded-xl text-[10px] font-bold cursor-pointer disabled:opacity-50 transition-all"
                           >
                             {verifyingDomain === d.domain ? "Checking DNS..." : "Verify DNS SSL"}
                           </button>
                         ) : (
-                          <span className="text-[10px] bg-emerald-500/10 text-emerald-400 font-bold px-2 py-1 rounded-lg flex items-center gap-1 border border-emerald-500/10">
-                            <Shield className="w-3.5 h-3.5" /> Auto Let's Encrypt SSL
+                          <span className="text-[10px] bg-emerald-500/10 text-emerald-400 font-bold px-2 py-1 rounded-lg flex items-center gap-1 border border-emerald-500/20">
+                            <Shield className="w-3.5 h-3.5" /> Auto SSL Active
                           </span>
                         )}
 
                         <button
                           onClick={() => handleDeleteDomain(d.domain)}
-                          className="p-1.5 rounded-lg border border-teal-950/20 hover:border-red-500/35 hover:text-red-400 text-white/40 transition-all cursor-pointer"
+                          className="p-1.5 rounded-lg border border-white/10 hover:border-red-500/40 hover:text-red-400 text-white/40 transition-all cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
