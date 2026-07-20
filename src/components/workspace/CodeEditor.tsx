@@ -144,28 +144,28 @@ export default function CodeEditor({
         inherit: true,
         rules: [
           { token: "comment", foreground: "64748b", fontStyle: "italic" },
-          { token: "keyword", foreground: "00C896", fontStyle: "bold" },
+          { token: "keyword", foreground: "22C55E", fontStyle: "bold" },
           { token: "string", foreground: "38bdf8" },
           { token: "number", foreground: "c084fc" },
-          { token: "type", foreground: "00C896" },
+          { token: "type", foreground: "22C55E" },
           { token: "function", foreground: "818cf8" },
           { token: "variable", foreground: "cbd5e1" },
           { token: "constant", foreground: "a855f7" },
         ],
         colors: {
-          "editor.background": "#0B1220",
+          "editor.background": "#050F0A",
           "editor.foreground": "#cbd5e1",
-          "editor.lineHighlightBackground": "#111827",
+          "editor.lineHighlightBackground": "#0B1712",
           "editorLineNumber.foreground": "#64748b",
-          "editorLineNumber.activeForeground": "#00C896",
-          "editor.selectionBackground": "#1E293B",
-          "editorCursor.foreground": "#00C896",
-          "editorGutter.background": "#111827",
-          "minimap.background": "#0B1220",
-          "editor.findMatchBackground": "#2563EB33",
-          "editor.findMatchHighlightBackground": "#00C89633",
-          "editorBracketMatch.background": "#00C8961a",
-          "editorBracketMatch.border": "#00C89655",
+          "editorLineNumber.activeForeground": "#22C55E",
+          "editor.selectionBackground": "#142019",
+          "editorCursor.foreground": "#22C55E",
+          "editorGutter.background": "#0B1712",
+          "minimap.background": "#050F0A",
+          "editor.findMatchBackground": "#0F513266",
+          "editor.findMatchHighlightBackground": "#22C55E33",
+          "editorBracketMatch.background": "#22C55E1a",
+          "editorBracketMatch.border": "#22C55E55",
         },
       });
 
@@ -229,9 +229,9 @@ export default function CodeEditor({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-[#0B1220]">
+    <div className="flex-1 flex flex-col min-w-0 bg-[#050F0A]">
       {/* Tabs */}
-      <div className="h-[35px] bg-[#111827] border-b border-white/10 flex items-center overflow-x-auto custom-scrollbar shrink-0">
+      <div className="h-[35px] bg-[#0B1712] border-b border-white/10 flex items-center overflow-x-auto custom-scrollbar shrink-0">
         {sortedFiles.map((file) => {
           const isActive = file.path === activeFilePath;
           const fileName = file.path.split("/").pop() || file.path;
@@ -244,12 +244,12 @@ export default function CodeEditor({
               draggable
               className={`h-full px-3 flex items-center gap-1.5 text-[13px] cursor-pointer shrink-0 border-r border-white/5 group transition-colors ${
                 isActive
-                  ? "bg-[#1E293B] text-white"
-                  : "bg-[#111827] text-[#94A3B8] hover:text-[#CBD5E1] hover:bg-[#1E293B]/50"
+                  ? "bg-[#142019] text-white font-medium"
+                  : "bg-[#0B1712] text-[#94A3B8] hover:text-[#CBD5E1] hover:bg-[#142019]/50"
               }`}
               style={{
                 borderTop: isActive
-                  ? "2px solid #00C896"
+                  ? "2px solid #0F5132"
                   : "2px solid transparent",
               }}
               onClick={() => onTabSelect(file.path)}

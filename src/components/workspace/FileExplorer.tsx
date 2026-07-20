@@ -348,9 +348,9 @@ function TreeItem({
       draggable
       className={`flex items-center gap-1.5 py-[3px] px-2 cursor-pointer group text-[13px] transition-colors ${
         isActive
-          ? "bg-[#00C896]/20 text-[#00C896] font-medium border-l-2 border-[#00C896]"
+          ? "bg-[#0F5132]/30 text-[#22C55E] font-medium border-l-2 border-[#0F5132]"
           : "text-white/70 hover:bg-white/[0.06]"
-      } ${isDragOver ? "bg-[#00C896]/30" : ""}`}
+      } ${isDragOver ? "bg-[#0F5132]/40" : ""}`}
       style={{ paddingLeft: depth * 12 + 20 }}
       onClick={() => onFileSelect(node.path)}
       onContextMenu={(e) => onContextMenu(e, node)}

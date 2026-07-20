@@ -1224,7 +1224,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   return (
-    <div className="h-screen flex flex-col select-none text-white overflow-hidden" style={{ backgroundColor: "#020e08" }}>
+    <div className="h-screen flex flex-col select-none text-white overflow-hidden bg-transparent">
       {/* Top Bar */}
       <TopBar
         project={project}
@@ -1244,7 +1244,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       <div className="flex-1 flex overflow-hidden">
 
         {/* Activity Bar (Far Left, 48px) */}
-        <div className="w-12 bg-[#020e08] border-r border-teal-950/30 flex flex-col justify-between items-center py-1 shrink-0">
+        <div className="w-12 bg-[#0B1712]/90 backdrop-blur-md border-r border-white/10 flex flex-col justify-between items-center py-1 shrink-0">
           <div className="space-y-1">
             {([
               { key: "explorer", icon: Files, title: "Explorer" },

@@ -70,13 +70,13 @@ export default function ProjectCard({
 
   return (
     <div
-      className={`group relative rounded-2xl bg-white/[0.02] border p-5 flex flex-col gap-4 select-none hover:-translate-y-1 transition-all duration-300 ${
+      className={`group relative rounded-2xl bg-[#142019]/80 border p-5 flex flex-col gap-4 select-none hover:-translate-y-1 transition-all duration-300 shadow-xl ${
         project.is_starred
-          ? "border-amber-400/20 hover:border-amber-400/40"
-          : "border-white/[0.06] hover:border-white/[0.12]"
+          ? "border-amber-400/30 hover:border-amber-400/60"
+          : "border-white/10 hover:border-[#0F5132]"
       }`}
       style={{
-        boxShadow: "0 10px 30px rgba(0,0,0,0.2)",
+        boxShadow: "0 10px 30px rgba(0,0,0,0.4)",
       }}
     >
       {/* Star Ribbon / Badge for starred projects */}
@@ -89,20 +89,20 @@ export default function ProjectCard({
       {/* Header Info */}
       <div className="flex items-start justify-between gap-3">
         <div onClick={handleOpen} className="cursor-pointer flex items-center gap-3 min-w-0 flex-1">
-          <div className="w-10 h-10 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#0B1712] border border-white/10 flex items-center justify-center shrink-0">
             {project.framework.toLowerCase().includes("next") ? (
               <span className="text-white text-xs font-bold font-mono">▲</span>
             ) : project.framework.toLowerCase().includes("react") ? (
               <span className="text-blue-400 text-sm">⚛️</span>
             ) : (
-              <Code className="w-4 h-4 text-white/40" />
+              <Code className="w-4 h-4 text-[#22C55E]" />
             )}
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-white group-hover:text-[#00C896] truncate transition-colors leading-snug">
+            <h3 className="text-sm font-bold text-white group-hover:text-[#22C55E] truncate transition-colors leading-snug">
               {project.name}
             </h3>
-            <div className="flex items-center gap-1.5 mt-1 text-[10px] text-white/30">
+            <div className="flex items-center gap-1.5 mt-1 text-[10px] text-[#94A3B8]">
               <Clock className="w-3 h-3" />
               <span>Opened {timeAgo(project.last_opened_at || project.updated_at)}</span>
             </div>

@@ -19,8 +19,7 @@ export default async function ProjectWorkspacePage({
 
   if (!project) {
     return (
-      <main className="min-h-screen flex flex-col items-center justify-center gap-4 text-center px-6"
-        style={{ background: "#020e08" }}>
+      <main className="min-h-screen flex flex-col items-center justify-center gap-4 text-center px-6 bg-transparent">
         <Folder className="w-10 h-10 text-white/20" />
         <h1 className="text-2xl font-bold text-white">Project not found</h1>
         <p className="text-white/40 max-w-sm">

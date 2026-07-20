@@ -207,7 +207,7 @@ export default function NewProjectModal({
             <button
               type="submit"
               disabled={isCreating}
-              className="px-5 py-2 rounded-xl bg-[#00c896] hover:bg-[#00e0a7] text-black font-bold text-xs transition-colors disabled:opacity-40 cursor-pointer flex items-center gap-1.5 shadow-[0_4px_15px_rgba(0,200,150,0.35)]"
+              className="px-5 py-2 rounded-xl bg-[#0F5132] hover:bg-[#14663F] text-white font-bold text-xs transition-colors disabled:opacity-40 cursor-pointer flex items-center gap-1.5 shadow-[0_4px_15px_rgba(34,197,94,0.3)]"
             >
               {isCreating ? (
                 <>

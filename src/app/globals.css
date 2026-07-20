@@ -6,13 +6,15 @@
 ============================================================ */
 
 :root {
-  --bg-primary: #0B1220;
-  --bg-secondary: #111827;
-  --bg-tertiary: #1E293B;
+  --bg-primary: #050F0A;
+  --bg-secondary: #0B1712;
+  --bg-tertiary: #142019;
+  --accent-primary: #0F5132;
+  --accent-primary-hover: #14663F;
+  --accent-primary-glow: #22C55E;
   --accent-blue: #2563EB;
   --accent-purple: #7C3AED;
   --accent-cyan: #06B6D4;
-  --accent-primary: #00C896;
   --text-primary: #FFFFFF;
   --text-secondary: #CBD5E1;
   --text-muted: #94A3B8;
@@ -24,13 +26,15 @@
   --font-sans: var(--font-inter), 'Inter', system-ui, sans-serif;
 
   /* ── Dark AI Theme Palette ── */
-  --color-bg-primary: #0B1220;
-  --color-bg-secondary: #111827;
-  --color-bg-tertiary: #1E293B;
+  --color-bg-primary: #050F0A;
+  --color-bg-secondary: #0B1712;
+  --color-bg-tertiary: #142019;
+  --color-accent-primary: #0F5132;
+  --color-accent-primary-hover: #14663F;
+  --color-accent-primary-glow: #22C55E;
   --color-accent-blue: #2563EB;
   --color-accent-purple: #7C3AED;
   --color-accent-cyan: #06B6D4;
-  --color-accent-primary: #00C896;
   --color-text-primary: #FFFFFF;
   --color-text-secondary: #CBD5E1;
   --color-text-muted: #94A3B8;
@@ -45,19 +49,19 @@
   --color-aurora-mint:   #00FF94;
 
   /* ── Backgrounds ── */
-  --color-bg-base:    #0B1220;
-  --color-bg-raised:  #111827;
-  --color-bg-surface: #1E293B;
-  --color-bg-deep:    #0B1220;
+  --color-bg-base:    #050F0A;
+  --color-bg-raised:  #0B1712;
+  --color-bg-surface: #142019;
+  --color-bg-deep:    #050F0A;
 
   /* ── Legacy aliases ── */
-  --color-background: #0B1220;
+  --color-background: #050F0A;
   --color-foreground: #FFFFFF;
 
   /* ── Brand accent palette (used for cross-page gradients) ── */
   --color-brand-blue:    #2563EB;
   --color-brand-purple:  #7C3AED;
-  --color-brand-accent:  #00C896;
+  --color-brand-accent:  #0F5132;
 }
 
 /* ============================================================
@@ -73,33 +77,17 @@
   }
 
   body {
-    background-color: var(--color-bg-base);
-    background-image:
-      radial-gradient(ellipse 80% 60% at 50% -10%, rgba(0,200,150,0.10) 0%, transparent 60%),
-      radial-gradient(ellipse 60% 50% at 80% 80%, rgba(0,140,80,0.08) 0%, transparent 55%),
-      radial-gradient(ellipse 50% 40% at 10% 70%, rgba(0,255,148,0.05) 0%, transparent 50%);
+    background-color: var(--bg-primary);
+    background-image: linear-gradient(135deg, #050F0A 0%, #050914 100%);
     background-attachment: fixed;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     font-family: var(--font-inter), 'Inter', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* ── Global static large grain overlay (covers every page) ── */
-  body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 9999;
-    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj4KICA8ZmlsdGVyIGlkPSJub2lzZSI+CiAgICA8ZmVUdXJidWxlbmNlIHR5cGU9ImZyYWN0YWxOb2lzZSIgYmFzZUZyZXF1ZW5jeT0iMC4xNSIgbnVtT2N0YXZlcz0iMyIgc3RpdGNoVGlsZXM9InN0aXRjaCIvPgogICAgPGZlQ29sb3JNYXRyaXggdHlwZT0ic2F0dXJhdGUiIHZhbHVlcz0iMCIvPgogIDwvZmlsdGVyPgogIDxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbHRlcj0idXJsKCNub2lzZSkiIG9wYWNpdHk9IjEiLz4KPC9zdmc+");
-    background-repeat: repeat;
-    background-size: 300px 300px;
-    opacity: 0.04;
-  }
-
   ::selection {
-    background: rgba(0,200,150,0.28);
+    background: rgba(15,81,50,0.45);
     color: #ffffff;
   }
 }
@@ -115,26 +103,26 @@
   }
 
   .glass-panel {
-    background: rgba(30, 41, 59, 0.85);
+    background: rgba(20, 32, 25, 0.85);
     backdrop-filter: blur(16px) saturate(160%);
     -webkit-backdrop-filter: blur(16px) saturate(160%);
     border: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .glass-modal {
-    background: rgba(30, 41, 59, 0.90);
+    background: rgba(20, 32, 25, 0.90);
     backdrop-filter: blur(24px) saturate(180%);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
   }
 
   .glow-primary {
-    box-shadow: 0 0 25px rgba(0, 200, 150, 0.20), 0 0 50px rgba(0, 200, 150, 0.08);
+    box-shadow: 0 0 25px rgba(34, 197, 94, 0.25), 0 0 50px rgba(34, 197, 94, 0.10);
   }
 
   .glow-card {
-    box-shadow: 0 0 20px rgba(0, 200, 150, 0.15);
+    box-shadow: 0 0 20px rgba(34, 197, 94, 0.18);
   }
 
   @media (prefers-reduced-motion: reduce) {

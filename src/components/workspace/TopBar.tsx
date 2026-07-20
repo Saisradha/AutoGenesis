@@ -54,10 +54,10 @@ export default function TopBar({
 
   return (
     <div
-      className="h-[38px] border-b border-teal-950/30 flex items-center justify-between px-2 z-30 shrink-0 select-none"
+      className="h-[38px] border-b border-white/10 flex items-center justify-between px-2 z-30 shrink-0 select-none"
       style={{
-        background: "#06180f",
-        color: "#e2e8f0",
+        background: "#0B1712",
+        color: "#CBD5E1",
       }}
     >
       {/* Left: Navigation & Project Info */}
@@ -111,16 +111,16 @@ export default function TopBar({
         <div className="absolute left-2.5 flex items-center pointer-events-none z-10">
           <Sparkles
             className="w-3.5 h-3.5"
-            style={{ color: isGenerating ? "#f59e0b" : "#00C896" }}
+            style={{ color: isGenerating ? "#f59e0b" : "#22C55E" }}
           />
         </div>
         <input
           type="text"
           placeholder="Describe what you want to build or modify..."
-          className="w-full rounded-md py-[5px] pl-8 pr-24 text-xs text-white/80 placeholder:text-white/20 focus:outline-none transition-all disabled:opacity-50"
+          className="w-full rounded-md py-[5px] pl-8 pr-24 text-xs text-white/90 placeholder:text-white/30 focus:outline-none transition-all disabled:opacity-50"
           style={{
-            background: "#3c3c3c",
-            border: "1px solid #5a5a5a",
+            background: "#142019",
+            border: "1px solid rgba(255,255,255,0.15)",
           }}
           value={prompt}
           onChange={(e) => onPromptChange(e.target.value)}
@@ -135,7 +135,7 @@ export default function TopBar({
           <button
             onClick={onGenerate}
             disabled={isGenerating || !prompt.trim()}
-            className="px-2.5 py-[3px] rounded text-[10px] font-semibold bg-[#00c896] hover:bg-[#00e0a7] text-black transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+            className="px-2.5 py-[3px] rounded text-[10px] font-semibold bg-[#0F5132] hover:bg-[#14663F] text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_12px_rgba(34,197,94,0.25)]"
           >
             {isGenerating ? (
               <span className="flex items-center gap-1">

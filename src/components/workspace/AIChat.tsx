@@ -279,26 +279,26 @@ export default function AIChat({
   }
 
   return (
-    <div className="flex flex-col h-full bg-[#1e1e1e] select-text">
+    <div className="flex flex-col h-full bg-[#050F0A] select-text">
       {/* Header */}
-      <div className="h-[35px] border-b border-[#2d2d2d] flex items-center px-3 justify-between bg-[#252526] shrink-0">
-        <span className="text-[11px] font-semibold text-white/70 flex items-center gap-1.5">
-          <Bot className="w-3.5 h-3.5 text-[#00C896]" /> AI Assistant
+      <div className="h-[35px] border-b border-white/10 flex items-center px-3 justify-between bg-[#0B1712] shrink-0">
+        <span className="text-[11px] font-semibold text-white/80 flex items-center gap-1.5">
+          <Bot className="w-3.5 h-3.5 text-[#22C55E]" /> AI Assistant
         </span>
-        <div className="flex items-center gap-1 text-[10px] text-white/30">
+        <div className="flex items-center gap-1 text-[10px] text-[#94A3B8]">
           <Cpu className="w-3 h-3" />
           <span>AutoGenesis-v5</span>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="h-[35px] bg-[#252526] border-b border-[#1e1e1e] flex items-center shrink-0">
+      <div className="h-[35px] bg-[#0B1712] border-b border-white/10 flex items-center shrink-0">
         <button
           onClick={() => setActiveTab("chat")}
           className={`flex-1 h-full flex items-center justify-center text-xs font-semibold border-b-2 cursor-pointer transition-colors ${
             activeTab === "chat"
-              ? "text-white border-[#00c896]"
-              : "text-white/40 hover:text-white/60 border-transparent"
+              ? "text-white border-[#0F5132]"
+              : "text-[#94A3B8] hover:text-[#CBD5E1] border-transparent"
           }`}
         >
           Chat
@@ -307,26 +307,26 @@ export default function AIChat({
           onClick={() => setActiveTab("plan")}
           className={`flex-1 h-full flex items-center justify-center text-xs font-semibold border-b-2 cursor-pointer transition-colors relative ${
             activeTab === "plan"
-              ? "text-white border-[#00c896]"
-              : "text-white/40 hover:text-white/60 border-transparent"
+              ? "text-white border-[#0F5132]"
+              : "text-[#94A3B8] hover:text-[#CBD5E1] border-transparent"
           }`}
         >
           Plan
           {plan && plan.tasks.length > 0 && (
-            <span className="absolute right-3 w-1.5 h-1.5 rounded-full bg-[#00c896]" />
+            <span className="absolute right-3 w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
           )}
         </button>
         <button
           onClick={() => setActiveTab("history")}
           className={`flex-1 h-full flex items-center justify-center text-xs font-semibold border-b-2 cursor-pointer transition-colors relative ${
             activeTab === "history"
-              ? "text-white border-[#00c896]"
-              : "text-white/40 hover:text-white/60 border-transparent"
+              ? "text-white border-[#0F5132]"
+              : "text-[#94A3B8] hover:text-[#CBD5E1] border-transparent"
           }`}
         >
           History
           {historyTasks && historyTasks.length > 0 && (
-            <span className="absolute right-2 text-[9px] bg-zinc-800 text-zinc-400 px-1 rounded">
+            <span className="absolute right-2 text-[9px] bg-[#142019] text-[#94A3B8] px-1 rounded border border-white/10">
               {historyTasks.length}
             </span>
           )}
@@ -335,8 +335,8 @@ export default function AIChat({
           onClick={() => setActiveTab("memory")}
           className={`flex-1 h-full flex items-center justify-center text-xs font-semibold border-b-2 cursor-pointer transition-colors ${
             activeTab === "memory"
-              ? "text-white border-[#00c896]"
-              : "text-white/40 hover:text-white/60 border-transparent"
+              ? "text-white border-[#0F5132]"
+              : "text-[#94A3B8] hover:text-[#CBD5E1] border-transparent"
           }`}
         >
           Memory
@@ -698,12 +698,12 @@ export default function AIChat({
 
           {/* Agent Selector Dropdown */}
           <div className="flex items-center gap-1.5 mb-2 px-1 text-[11px] text-white/40">
-            <Cpu className="w-3.5 h-3.5 text-[#00c896]" />
+            <Cpu className="w-3.5 h-3.5 text-[#22C55E]" />
             <span>Active Agent:</span>
             <select
               value={selectedAgent}
               onChange={(e) => setSelectedAgent(e.target.value)}
-              className="bg-[#020e08] text-[10px] text-[#00c896] border border-teal-950/40 rounded px-1.5 py-0.5 focus:outline-none cursor-pointer"
+              className="bg-[#0B1712] text-[10px] text-[#22C55E] border border-white/10 rounded px-1.5 py-0.5 focus:outline-none cursor-pointer"
             >
               <option value="software-engineer">Software Engineer</option>
               <option value="architect">Architect</option>
@@ -741,7 +741,7 @@ export default function AIChat({
               onClick={() => setShowFilePicker(!showFilePicker)}
               className={`p-1.5 rounded transition-colors cursor-pointer ${
                 showFilePicker
-                  ? "text-[#00c896] bg-[#00c896]/10"
+                  ? "text-[#22C55E] bg-[#0F5132]/30"
                   : "text-white/40 hover:text-white hover:bg-white/10"
               }`}
               title="Attach file from workspace"
@@ -756,12 +756,12 @@ export default function AIChat({
               onPaste={handlePaste}
               disabled={isSending}
               placeholder="Ask AI to modify your code... (Paste images/files with Ctrl+V)"
-              className="flex-1 rounded-md px-3 py-[6px] text-xs bg-[#3c3c3c] border border-white/10 focus:outline-none focus:border-[#007acc] disabled:opacity-50 text-white placeholder:text-white/30"
+              className="flex-1 rounded-md px-3 py-[6px] text-xs bg-[#142019] border border-white/10 focus:outline-none focus:border-[#0F5132] disabled:opacity-50 text-white placeholder:text-white/30"
             />
             <button
               type="submit"
               disabled={(!input.trim() && attachments.length === 0) || isSending}
-              className="p-1.5 rounded bg-[#00c896] hover:bg-[#00e0a7] text-black transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
+              className="p-1.5 rounded bg-[#0F5132] hover:bg-[#14663F] text-white transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_12px_rgba(34,197,94,0.25)]"
             >
               <Send className="w-3.5 h-3.5" />
             </button>

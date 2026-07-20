@@ -117,7 +117,7 @@ export default function SettingsModal({ isOpen, onClose, userEmail }: SettingsMo
         <div className="flex justify-end pt-3 border-t border-white/5">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-[#00c896] hover:bg-[#00e0a7] text-black font-semibold text-xs transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#14663F] text-white font-semibold text-xs transition-colors cursor-pointer shadow-[0_0_12px_rgba(34,197,94,0.25)]"
           >
             Close Settings
           </button>

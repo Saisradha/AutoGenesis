@@ -44,7 +44,7 @@ export default function SearchFilterBar({
             placeholder="Search workspaces by name or prompt..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-[#00C896]/40 focus:bg-white/[0.06] transition-all duration-300"
+            className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#142019]/80 border border-white/10 text-sm text-white placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0F5132] focus:bg-[#142019] transition-all duration-300"
           />
           {searchQuery && (
             <button
@@ -57,13 +57,13 @@ export default function SearchFilterBar({
         </div>
 
         {/* View Mode Buttons */}
-        <div className="flex items-center gap-1 bg-white/[0.03] border border-white/[0.06] p-1 rounded-xl w-full sm:w-auto shrink-0 select-none">
+        <div className="flex items-center gap-1 bg-[#0B1712] border border-white/10 p-1 rounded-xl w-full sm:w-auto shrink-0 select-none">
           <button
             onClick={() => onViewModeChange("active")}
             className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold tracking-wide transition-all ${
               viewMode === "active"
-                ? "bg-[#00C896]/15 text-[#00C896] border border-[#00C896]/30 shadow-sm"
-                : "text-white/45 hover:text-white border border-transparent"
+                ? "bg-[#0F5132] text-white border border-[#22C55E]/40 shadow-sm"
+                : "text-[#94A3B8] hover:text-white border border-transparent"
             }`}
           >
             Active
@@ -72,8 +72,8 @@ export default function SearchFilterBar({
             onClick={() => onViewModeChange("archived")}
             className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold tracking-wide transition-all flex items-center justify-center gap-1.5 ${
               viewMode === "archived"
-                ? "bg-[#00C896]/15 text-[#00C896] border border-[#00C896]/30 shadow-sm"
-                : "text-white/45 hover:text-white border border-transparent"
+                ? "bg-[#0F5132] text-white border border-[#22C55E]/40 shadow-sm"
+                : "text-[#94A3B8] hover:text-white border border-transparent"
             }`}
           >
             <Archive className="w-3.5 h-3.5" />

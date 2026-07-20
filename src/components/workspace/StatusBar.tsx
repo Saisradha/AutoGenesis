@@ -51,7 +51,7 @@ export default function StatusBar({
     <div
       className="h-[22px] flex items-center justify-between px-2.5 text-[11px] select-none shrink-0 border-t z-30"
       style={{
-        backgroundColor: "#111827",
+        backgroundColor: "#0B1712",
         borderColor: "rgba(255, 255, 255, 0.10)",
         color: "#CBD5E1",
       }}

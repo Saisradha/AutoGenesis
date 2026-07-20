@@ -29,8 +29,8 @@ export default function DashboardHeader({
       label: "Active Projects",
       value: projectsCount,
       icon: Cpu,
-      color: "text-[#00C896]",
-      glow: "rgba(0, 200, 150, 0.15)",
+      color: "text-[#22C55E]",
+      glow: "rgba(34, 197, 94, 0.25)",
     },
     {
       label: "Pinned / Starred",
@@ -50,25 +50,25 @@ export default function DashboardHeader({
       label: "Global Templates",
       value: 3,
       icon: Layers,
-      color: "text-blue-400",
-      glow: "rgba(96, 165, 250, 0.15)",
+      color: "text-cyan-400",
+      glow: "rgba(6, 182, 212, 0.15)",
     },
   ];
 
   return (
-    <div className="w-full flex flex-col gap-6 md:flex-row md:items-center md:justify-between py-6 border-b border-white/10">
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 py-2">
       {/* User Greeting Info */}
       <div className="space-y-1">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#00C896] to-[#7C3AED] p-[2px] shadow-[0_0_15px_rgba(0,200,150,0.25)]">
-            <div className="w-full h-full rounded-full bg-[#111827] flex items-center justify-center text-white text-sm font-bold">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#0F5132] via-[#22C55E] to-[#7C3AED] p-[2px] shadow-[0_0_15px_rgba(34,197,94,0.3)]">
+            <div className="w-full h-full rounded-full bg-[#0B1712] flex items-center justify-center text-white text-sm font-bold">
               {greetingName.slice(0, 2).toUpperCase()}
             </div>
           </div>
           <div>
             <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white flex items-center gap-1.5">
               Welcome back,{" "}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#00C896] via-cyan-400 to-[#7C3AED]">
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#22C55E] via-emerald-300 to-cyan-400">
                 {greetingName}
               </span>
             </h1>
@@ -85,7 +85,7 @@ export default function DashboardHeader({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: idx * 0.05 }}
-            className="p-3 rounded-xl bg-[#1E293B]/60 border border-white/10 flex items-center gap-3 hover:border-[#00C896]/30 hover:bg-[#1E293B] transition-all duration-300 relative group overflow-hidden"
+            className="p-3 rounded-xl bg-[#142019]/80 border border-white/10 flex items-center gap-3 hover:border-[#0F5132] hover:bg-[#142019] transition-all duration-300 relative group overflow-hidden shadow-lg"
             style={{
               boxShadow: `0 4px 20px rgba(0,0,0,0.25)`,
             }}

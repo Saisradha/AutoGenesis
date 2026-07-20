@@ -532,14 +532,12 @@ function DashboardContent() {
   };
 
   return (
-    <div
-      className="min-h-screen text-[#CBD5E1] flex flex-col font-sans select-none pb-12 bg-panel-gradient"
-      style={{ backgroundColor: "#0B1220" }}
-    >
+    <div className="min-h-screen text-[#CBD5E1] flex flex-col font-sans select-none pb-12 bg-transparent">
       {/* Top Header bar */}
-      <header className="h-14 border-b border-white/10 bg-[#111827] flex items-center justify-between px-6 shrink-0 z-35">
+      <header className="h-14 border-b border-white/10 bg-[#0B1712] flex items-center justify-between px-6 shrink-0 z-35">
         <div className="flex items-center gap-3 text-xs">
-          <span className="text-[#00C896] font-black tracking-widest uppercase">
+          <span className="text-[#22C55E] font-black tracking-widest uppercase flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#22C55E] shadow-[0_0_8px_#22C55E]" />
             AutoGenesis AI
           </span>
           <span className="text-white/20">|</span>
@@ -548,7 +546,7 @@ function DashboardContent() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className="px-3 py-1.5 rounded-xl bg-[#1E293B] hover:bg-white/10 border border-white/10 text-[#CBD5E1] hover:text-white transition-all cursor-pointer flex items-center justify-center"
+            className="px-3 py-1.5 rounded-xl bg-[#142019] hover:bg-white/10 border border-white/10 text-[#CBD5E1] hover:text-white transition-all cursor-pointer flex items-center justify-center"
           >
             <span className="text-xs font-semibold">Settings</span>
           </button>
@@ -581,32 +579,32 @@ function DashboardContent() {
               setModalInitialValues(undefined);
               setIsNewModalOpen(true);
             }}
-            className="p-5 rounded-2xl bg-white/[0.02] border border-white/[0.05] hover:border-[#00C896]/30 hover:bg-white/[0.03] transition-all cursor-pointer group flex items-center justify-between"
+            className="p-5 rounded-2xl bg-[#142019]/80 border border-white/10 hover:border-[#0F5132] hover:bg-[#142019] transition-all cursor-pointer group flex items-center justify-between shadow-lg"
           >
             <div className="space-y-1">
-              <h3 className="text-sm font-bold text-white group-hover:text-[#00C896] transition-colors">
+              <h3 className="text-sm font-bold text-white group-hover:text-[#22C55E] transition-colors">
                 New Workspace
               </h3>
-              <p className="text-[10px] text-white/35">Initialize project from prompt</p>
+              <p className="text-[10px] text-[#94A3B8]">Initialize project from prompt</p>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-[#00C896]/10 border border-[#00C896]/20 flex items-center justify-center text-[#00C896]">
+            <div className="w-8 h-8 rounded-lg bg-[#0F5132]/40 border border-[#0F5132] flex items-center justify-center text-[#22C55E]">
               <Plus className="w-4 h-4" />
             </div>
           </div>
 
           <div
             onClick={() => fileInputRef.current?.click()}
-            className={`p-5 rounded-2xl bg-white/[0.02] border border-white/[0.05] hover:border-[#00C896]/30 hover:bg-white/[0.03] transition-all cursor-pointer group flex items-center justify-between ${
+            className={`p-5 rounded-2xl bg-[#142019]/80 border border-white/10 hover:border-[#0F5132] hover:bg-[#142019] transition-all cursor-pointer group flex items-center justify-between shadow-lg ${
               importing ? "pointer-events-none opacity-50" : ""
             }`}
           >
             <div className="space-y-1">
-              <h3 className="text-sm font-bold text-white group-hover:text-[#00C896] transition-colors">
+              <h3 className="text-sm font-bold text-white group-hover:text-[#22C55E] transition-colors">
                 Import ZIP folder
               </h3>
-              <p className="text-[10px] text-white/35">Import existing local app files</p>
+              <p className="text-[10px] text-[#94A3B8]">Import existing local app files</p>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-[#00C896]/10 border border-[#00C896]/20 flex items-center justify-center text-[#00C896]">
+            <div className="w-8 h-8 rounded-lg bg-[#0F5132]/40 border border-[#0F5132] flex items-center justify-center text-[#22C55E]">
               <Upload className="w-4 h-4" />
             </div>
             <input
