@@ -72,23 +72,23 @@ export default function ActivityPanel({
   }, [files]);
 
   return (
-    <div className="flex flex-col h-full bg-[#1b1b1c] text-white/90 overflow-hidden font-sans border-l border-[#2d2d2d]">
+    <div className="flex flex-col h-full bg-[#050F0A]/90 backdrop-blur-md text-[#CBD5E1] overflow-hidden font-sans border-l border-white/10">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-[#1e1e1f] border-b border-[#2d2d2d] shrink-0">
+      <div className="flex items-center justify-between px-4 py-3 bg-[#0B1712] border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-[#00c896]" />
-          <span className="text-xs font-bold uppercase tracking-wider text-white/80">
+          <Activity className="w-4 h-4 text-[#22C55E]" />
+          <span className="text-xs font-bold uppercase tracking-wider text-white">
             Activity & Execution Panel
           </span>
         </div>
-        <div className="flex items-center gap-1.5 bg-[#252526] px-2 py-0.5 rounded border border-white/5">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#00c896] animate-pulse" />
-          <span className="text-[10px] font-mono text-white/50">{framework} mode</span>
+        <div className="flex items-center gap-1.5 bg-[#142019] px-2 py-0.5 rounded-lg border border-white/10">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E] animate-pulse" />
+          <span className="text-[10px] font-mono text-[#22C55E]">{framework} mode</span>
         </div>
       </div>
 
       {/* Tabs bar */}
-      <div className="flex items-center bg-[#181819] border-b border-[#2d2d2d] px-2 gap-1 shrink-0 overflow-x-auto select-none no-scrollbar">
+      <div className="flex items-center bg-[#0B1712]/80 border-b border-white/10 px-2 gap-1 shrink-0 overflow-x-auto select-none no-scrollbar">
         {(
           [
             { id: "all", label: "Overview", icon: Layers },
@@ -106,8 +106,8 @@ export default function ActivityPanel({
               onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium border-b-2 transition-all cursor-pointer ${
                 isActive
-                  ? "border-[#00c896] text-[#00c896] bg-[#1e1e1f]"
-                  : "border-transparent text-white/40 hover:text-white/70 hover:bg-white/[0.02]"
+                  ? "border-[#22C55E] text-[#22C55E] bg-[#142019]"
+                  : "border-transparent text-[#94A3B8] hover:text-white hover:bg-white/[0.03]"
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -118,13 +118,13 @@ export default function ActivityPanel({
       </div>
 
       {/* Tab Panels */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-5 custom-scrollbar bg-[#1e1e1f]">
+      <div className="flex-1 overflow-y-auto p-4 space-y-5 custom-scrollbar bg-[#050F0A]/90">
         
         {/* VIEW: OVERVIEW / ALL */}
         {activeTab === "all" && (
           <>
             {/* Project Quick Status Card */}
-            <div className="bg-gradient-to-br from-[#252526] to-[#1e1e1f] rounded-lg border border-white/5 p-4 space-y-3 shadow-md">
+            <div className="bg-gradient-to-br from-[#142019] via-[#0B1712] to-[#050F0A] rounded-xl border border-white/10 p-4 space-y-3 shadow-lg">
               <div className="flex justify-between items-start">
                 <div>
                   <h3 className="text-sm font-semibold text-white/95">{projectName}</h3>

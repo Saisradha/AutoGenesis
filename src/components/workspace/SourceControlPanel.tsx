@@ -48,21 +48,21 @@ export default function SourceControlPanel({
   const lastCommit = gitStatus?.lastCommit;
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-[#252526]">
+    <div className="flex flex-col h-full overflow-hidden bg-[#050F0A]/90 backdrop-blur-md text-[#CBD5E1]">
       {/* Header */}
-      <div className="px-3 py-2 border-b border-white/5 flex items-center justify-between">
-        <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest">
-          Source Control
+      <div className="px-3 py-2 border-b border-white/10 bg-[#0B1712] flex items-center justify-between">
+        <span className="text-[10px] font-bold text-[#94A3B8] uppercase tracking-widest flex items-center gap-1.5">
+          <GitBranch className="w-3.5 h-3.5 text-[#22C55E]" /> Source Control
         </span>
         <div className="flex gap-1">
           <button
             onClick={onRefresh}
             disabled={isSyncing}
-            className="p-1 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer disabled:opacity-30"
+            className="p-1 rounded hover:bg-white/10 text-[#94A3B8] hover:text-white transition-colors cursor-pointer disabled:opacity-30"
             title="Refresh Git Status"
           >
             {isSyncing ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#22C55E]" />
             ) : (
               <RotateCcw className="w-3.5 h-3.5" />
             )}
@@ -71,21 +71,21 @@ export default function SourceControlPanel({
       </div>
 
       {/* GitHub Repository Connection */}
-      <div className="px-3 py-2 border-b border-white/5 space-y-2">
-        <div className="flex items-center gap-1.5 text-[10px] text-white/40 font-bold uppercase tracking-wider">
-          <Globe className="w-3 h-3 text-[#00c896]" />
+      <div className="px-3 py-2 border-b border-white/10 space-y-2 bg-[#0B1712]/50">
+        <div className="flex items-center gap-1.5 text-[10px] text-[#94A3B8] font-bold uppercase tracking-wider">
+          <Globe className="w-3.5 h-3.5 text-[#22C55E]" />
           <span>GitHub Remote (Origin)</span>
         </div>
         <input
           value={remoteUrl}
           onChange={(e) => onRemoteUrlChange(e.target.value)}
           placeholder="https://github.com/user/repo.git"
-          className="w-full text-xs px-2.5 py-1.5 rounded bg-[#3c3c3c] border border-white/10 text-white placeholder:text-white/20 focus:outline-none focus:border-[#007acc]"
+          className="w-full text-xs px-2.5 py-1.5 rounded-lg bg-[#142019] border border-white/10 text-white placeholder:text-white/30 focus:outline-none focus:border-[#0F5132]"
         />
       </div>
 
       {/* Commit Input Form */}
-      <form onSubmit={handleCommitSubmit} className="px-3 py-2 border-b border-white/5 space-y-2">
+      <form onSubmit={handleCommitSubmit} className="px-3 py-2.5 border-b border-white/10 space-y-2 bg-[#0B1712]/30">
         <input
           value={commitMessage}
           onChange={(e) => setCommitMessage(e.target.value)}
@@ -95,12 +95,12 @@ export default function SourceControlPanel({
               handleCommitSubmit(e);
             }
           }}
-          className="w-full text-xs px-2.5 py-1.5 rounded bg-[#3c3c3c] border border-white/10 text-white placeholder:text-white/25 focus:outline-none focus:border-[#007acc]"
+          className="w-full text-xs px-2.5 py-1.5 rounded-lg bg-[#142019] border border-white/10 text-white placeholder:text-white/30 focus:outline-none focus:border-[#0F5132]"
         />
         <button
           type="submit"
           disabled={isSyncing || (!commitMessage.trim() && pendingChanges.length === 0)}
-          className="w-full py-1.5 rounded bg-[#007acc] hover:bg-[#0098ff] text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+          className="w-full py-2 rounded-xl bg-gradient-to-r from-[#0F5132] to-[#14663F] hover:from-[#14663F] hover:to-[#22C55E] text-white font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shadow-[0_0_15px_rgba(34,197,94,0.25)]"
         >
           {isSyncing ? (
             <>
@@ -115,20 +115,20 @@ export default function SourceControlPanel({
       </form>
 
       {/* Branch Info */}
-      <div className="px-3 py-2 border-b border-white/5 flex items-center justify-between text-xs">
+      <div className="px-3 py-2 border-b border-white/10 flex items-center justify-between text-xs bg-[#0B1712]/60">
         <div className="flex items-center gap-2">
-          <GitBranch className="w-3.5 h-3.5 text-[#00c896]" />
-          <span className="text-white/80 font-semibold">
+          <GitBranch className="w-3.5 h-3.5 text-[#22C55E]" />
+          <span className="text-white font-semibold">
             {gitStatus?.branch || "main"}
           </span>
         </div>
         <div className="flex items-center gap-1">
           {gitStatus?.connected ? (
-            <span className="text-[10px] text-green-400 font-bold flex items-center gap-1">
+            <span className="text-[10px] text-[#22C55E] font-bold flex items-center gap-1">
               <Check className="w-3 h-3" /> Connected
             </span>
           ) : (
-            <span className="text-[10px] text-white/30 font-semibold">
+            <span className="text-[10px] text-[#94A3B8] font-semibold">
               Local Only
             </span>
           )}

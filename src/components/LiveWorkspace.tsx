@@ -1238,6 +1238,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         saveStatus={saveStatus}
         isChatSending={isChatSending}
         onRun={handleRunProject}
+        onToggleTerminal={() => setIsTerminalOpen((prev) => !prev)}
+        isTerminalOpen={isTerminalOpen}
       />
 
       {/* Main workspace frame */}

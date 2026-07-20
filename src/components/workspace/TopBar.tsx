@@ -18,6 +18,7 @@ import {
   Rocket,
   Bot,
   Check,
+  Terminal,
 } from "lucide-react";
 import type { Project } from "@/types/project";
 
@@ -33,6 +34,8 @@ interface TopBarProps {
   saveStatus?: "saved" | "saving" | "unsaved";
   isChatSending?: boolean;
   onRun?: () => void;
+  onToggleTerminal?: () => void;
+  isTerminalOpen?: boolean;
 }
 
 export default function TopBar({
@@ -47,6 +50,8 @@ export default function TopBar({
   saveStatus = "saved",
   isChatSending = false,
   onRun,
+  onToggleTerminal,
+  isTerminalOpen = false,
 }: TopBarProps) {
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
@@ -166,6 +171,20 @@ export default function TopBar({
             }`}
           />
         </div>
+
+        {/* Terminal Toggle Button */}
+        <button
+          onClick={onToggleTerminal}
+          title={isTerminalOpen ? "Hide Terminal Console" : "Open Terminal Console (Ctrl+`)"}
+          className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer mr-1 ${
+            isTerminalOpen
+              ? "bg-[#0F5132] text-[#22C55E] border border-[#22C55E]/40 shadow-[0_0_12px_rgba(34,197,94,0.2)]"
+              : "bg-[#142019] text-[#CBD5E1] hover:text-white border border-white/10 hover:border-[#22C55E]/50 shadow-sm"
+          }`}
+        >
+          <Terminal className="w-3.5 h-3.5 text-[#22C55E]" />
+          <span>Terminal</span>
+        </button>
 
         {/* Run */}
         <button
