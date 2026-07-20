@@ -59,9 +59,8 @@ export default function DeployModal({
         initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 16 }}
-        className="relative w-full max-w-md rounded-2xl overflow-hidden flex flex-col aurora-border bg-[#06180f]"
+        className="relative w-full max-w-md rounded-2xl overflow-hidden flex flex-col glass-modal border border-white/10"
         style={{
-          border: "1px solid rgba(255,255,255,0.08)",
           boxShadow: "0 40px 80px rgba(0,0,0,0.7)",
         }}
       >

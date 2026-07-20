@@ -1682,6 +1682,18 @@ app.get("/health", (_req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
+server.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(
+      `\n❌ Port ${PORT} is already in use by another process.\n` +
+      `To resolve this, terminate the existing process listening on port ${PORT} or set a different PORT in backend/.env.\n`
+    );
+    process.exit(1);
+  } else {
+    console.error("Server error:", err);
+  }
+});
+
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`AutoGenesis backend listening on port ${PORT}`);
   console.log(`Allowed CORS origins: ${ALLOWED_ORIGINS.join(", ")}`);
@@ -1689,3 +1701,4 @@ server.listen(PORT, "0.0.0.0", () => {
     `AI Model: ${process.env.AI_MODEL || "openrouter/free"}`
   );
 });
+

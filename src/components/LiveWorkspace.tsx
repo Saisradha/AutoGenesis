@@ -569,6 +569,14 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         });
       }
 
+      const imageFiles = attachments.filter((a) => a.type === "image");
+      if (imageFiles.length > 0) {
+        promptContent += "\n\n[Images Attached by User]:";
+        imageFiles.forEach((img) => {
+          promptContent += `\n\n### Image: ${img.name}\n${img.content}`;
+        });
+      }
+
       const displayContent = content + (attachments.length > 0 ? ` (Attached ${attachments.length} files)` : "");
       const userMsg = await addChat(supabase, project.id, "user", displayContent);
       setChats((prev) => [...prev, userMsg]);

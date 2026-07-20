@@ -138,29 +138,31 @@ export default function CodeEditor({
         };
       };
 
-      // Custom deep green space theme for AutoGenesis
+      // Custom dark AI theme for AutoGenesis
       m.editor.defineTheme("autogenesis-dark", {
         base: "vs-dark",
         inherit: true,
         rules: [
-          { token: "comment", foreground: "4b5563", fontStyle: "italic" },
-          { token: "keyword", foreground: "00FF94", fontStyle: "bold" },
-          { token: "string", foreground: "6EFFC4" },
-          { token: "number", foreground: "FF6EC7" },
+          { token: "comment", foreground: "64748b", fontStyle: "italic" },
+          { token: "keyword", foreground: "00C896", fontStyle: "bold" },
+          { token: "string", foreground: "38bdf8" },
+          { token: "number", foreground: "c084fc" },
           { token: "type", foreground: "00C896" },
-          { token: "function", foreground: "7C4DFF" },
-          { token: "variable", foreground: "e2e8f0" },
-          { token: "constant", foreground: "6A5CFF" },
+          { token: "function", foreground: "818cf8" },
+          { token: "variable", foreground: "cbd5e1" },
+          { token: "constant", foreground: "a855f7" },
         ],
         colors: {
-          "editor.background": "#020e08",
-          "editor.foreground": "#e2e8f0",
-          "editor.lineHighlightBackground": "#051c11",
-          "editorLineNumber.foreground": "#0d4a2d",
+          "editor.background": "#0B1220",
+          "editor.foreground": "#cbd5e1",
+          "editor.lineHighlightBackground": "#111827",
+          "editorLineNumber.foreground": "#64748b",
           "editorLineNumber.activeForeground": "#00C896",
-          "editor.selectionBackground": "#0b3922",
+          "editor.selectionBackground": "#1E293B",
           "editorCursor.foreground": "#00C896",
-          "editor.findMatchBackground": "#0a4e32",
+          "editorGutter.background": "#111827",
+          "minimap.background": "#0B1220",
+          "editor.findMatchBackground": "#2563EB33",
           "editor.findMatchHighlightBackground": "#00C89633",
           "editorBracketMatch.background": "#00C8961a",
           "editorBracketMatch.border": "#00C89655",
@@ -227,9 +229,9 @@ export default function CodeEditor({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-[#020e08]">
+    <div className="flex-1 flex flex-col min-w-0 bg-[#0B1220]">
       {/* Tabs */}
-      <div className="h-[35px] bg-[#06180f] border-b border-teal-950/30 flex items-center overflow-x-auto custom-scrollbar shrink-0">
+      <div className="h-[35px] bg-[#111827] border-b border-white/10 flex items-center overflow-x-auto custom-scrollbar shrink-0">
         {sortedFiles.map((file) => {
           const isActive = file.path === activeFilePath;
           const fileName = file.path.split("/").pop() || file.path;
@@ -240,15 +242,15 @@ export default function CodeEditor({
             <div
               key={file.path}
               draggable
-              className={`h-full px-3 flex items-center gap-1.5 text-[13px] cursor-pointer shrink-0 border-r border-teal-950/30 group ${
+              className={`h-full px-3 flex items-center gap-1.5 text-[13px] cursor-pointer shrink-0 border-r border-white/5 group transition-colors ${
                 isActive
-                  ? "bg-[#020e08] text-white/90"
-                  : "bg-[#051209] text-white/40 hover:text-white/70 hover:bg-[#0b2418]/65"
+                  ? "bg-[#1E293B] text-white"
+                  : "bg-[#111827] text-[#94A3B8] hover:text-[#CBD5E1] hover:bg-[#1E293B]/50"
               }`}
               style={{
                 borderTop: isActive
-                  ? "1px solid #00C896"
-                  : "1px solid transparent",
+                  ? "2px solid #00C896"
+                  : "2px solid transparent",
               }}
               onClick={() => onTabSelect(file.path)}
               onContextMenu={(e) => {

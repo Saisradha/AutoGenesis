@@ -5,13 +5,35 @@
    v2.1 — Deep Space + Emerald Aurora
 ============================================================ */
 
+:root {
+  --bg-primary: #0B1220;
+  --bg-secondary: #111827;
+  --bg-tertiary: #1E293B;
+  --accent-blue: #2563EB;
+  --accent-purple: #7C3AED;
+  --accent-cyan: #06B6D4;
+  --accent-primary: #00C896;
+  --text-primary: #FFFFFF;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+}
+
 @theme {
   /* Wire Tailwind's font-sans utility to the next/font-optimized Inter
-     variable set on <body> in layout.tsx. Without this, the font-sans
-     utility class (applied to <body>) silently wins over the @layer base
-     body { font-family } rule below, since utility-layer rules take
-     precedence over base-layer rules regardless of selector specificity. */
+     variable set on <body> in layout.tsx. */
   --font-sans: var(--font-inter), 'Inter', system-ui, sans-serif;
+
+  /* ── Dark AI Theme Palette ── */
+  --color-bg-primary: #0B1220;
+  --color-bg-secondary: #111827;
+  --color-bg-tertiary: #1E293B;
+  --color-accent-blue: #2563EB;
+  --color-accent-purple: #7C3AED;
+  --color-accent-cyan: #06B6D4;
+  --color-accent-primary: #00C896;
+  --color-text-primary: #FFFFFF;
+  --color-text-secondary: #CBD5E1;
+  --color-text-muted: #94A3B8;
 
   /* ── Aurora Palette ── */
   --color-aurora-cyan:   #00C896;
@@ -23,24 +45,19 @@
   --color-aurora-mint:   #00FF94;
 
   /* ── Backgrounds ── */
-  --color-bg-base:    #020e08;
-  --color-bg-raised:  #06180f;
-  --color-bg-surface: #0b2418;
-  --color-bg-deep:    #051209;
-
-  /* ── Text ── */
-  --color-text-primary:   #FFFFFF;
-  --color-text-secondary: rgba(255,255,255,0.72);
-  --color-text-tertiary:  rgba(255,255,255,0.40);
+  --color-bg-base:    #0B1220;
+  --color-bg-raised:  #111827;
+  --color-bg-surface: #1E293B;
+  --color-bg-deep:    #0B1220;
 
   /* ── Legacy aliases ── */
-  --color-background: #020e08;
+  --color-background: #0B1220;
   --color-foreground: #FFFFFF;
 
   /* ── Brand accent palette (used for cross-page gradients) ── */
-  --color-brand-blue:    #0099FF;
-  --color-brand-purple:  #7C4DFF;
-  --color-brand-accent:  #00D4AA;
+  --color-brand-blue:    #2563EB;
+  --color-brand-purple:  #7C3AED;
+  --color-brand-accent:  #00C896;
 }
 
 /* ============================================================
@@ -91,6 +108,43 @@
    UTILITY CLASSES
 ============================================================ */
 @layer utilities {
+
+  /* ── Dark AI Theme Utilities ── */
+  .bg-panel-gradient {
+    background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
+  }
+
+  .glass-panel {
+    background: rgba(30, 41, 59, 0.85);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .glass-modal {
+    background: rgba(30, 41, 59, 0.90);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  }
+
+  .glow-primary {
+    box-shadow: 0 0 25px rgba(0, 200, 150, 0.20), 0 0 50px rgba(0, 200, 150, 0.08);
+  }
+
+  .glow-card {
+    box-shadow: 0 0 20px rgba(0, 200, 150, 0.15);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 
   /* ── Glass Morphism ── */
   .aurora-glass {

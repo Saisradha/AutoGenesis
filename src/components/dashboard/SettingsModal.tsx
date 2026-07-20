@@ -36,9 +36,9 @@ export default function SettingsModal({ isOpen, onClose, userEmail }: SettingsMo
         initial={{ opacity: 0, scale: 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.97 }}
-        className="relative w-full max-w-md rounded-2xl overflow-hidden border border-[#2d2d2d] bg-[#1a1a1b] p-6 space-y-5"
+        className="relative w-full max-w-md rounded-2xl overflow-hidden border border-white/10 glass-modal p-6 space-y-5 shadow-2xl"
         style={{
-          boxShadow: "0 25px 50px -12px rgba(0,0,0,0.6)",
+          boxShadow: "0 25px 50px -12px rgba(0,0,0,0.7)",
         }}
       >
         {/* Header */}

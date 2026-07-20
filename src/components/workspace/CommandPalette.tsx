@@ -157,11 +157,9 @@ export default function CommandPalette({
 
       {/* Palette */}
       <div
-        className="relative w-full max-w-lg rounded-lg overflow-hidden"
+        className="relative w-full max-w-lg rounded-xl overflow-hidden glass-modal border border-white/10"
         style={{
-          backgroundColor: "#252526",
-          border: "1px solid #3c3c3c",
-          boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
+          boxShadow: "0 25px 60px rgba(0,0,0,0.7)",
         }}
       >
         {/* Search Input */}

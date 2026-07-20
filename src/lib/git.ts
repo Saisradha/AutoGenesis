@@ -34,18 +34,36 @@ export async function fetchGitStatus(
   projectId: string,
   files?: Array<{ path: string; content: string }>
 ): Promise<GitStatus> {
-  const response = await fetch("/api/git/status", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId, files }),
-  });
+  try {
+    const response = await fetch("/api/git/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectId, files }),
+    });
 
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    throw new Error(errData.error || `HTTP error ${response.status}`);
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      return {
+        connected: false,
+        branch: "main",
+        lastCommit: null,
+        syncStatus: "error",
+        pendingChanges: [],
+        error: errData.error || `HTTP error ${response.status}`,
+      };
+    }
+
+    return await response.json();
+  } catch (err) {
+    return {
+      connected: false,
+      branch: "main",
+      lastCommit: null,
+      syncStatus: "error",
+      pendingChanges: [],
+      error: err instanceof Error ? err.message : "Git status unavailable",
+    };
   }
-
-  return response.json();
 }
 
 /**

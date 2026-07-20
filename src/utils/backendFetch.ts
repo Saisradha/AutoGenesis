@@ -14,7 +14,6 @@ export async function backendFetch(
   path: string,
   options: BackendFetchOptions = {}
 ): Promise<Response> {
-  const url = `${BACKEND_URL}${path}`;
   const { body, headers, ...restOptions } = options;
 
   const fetchHeaders: HeadersInit = {
@@ -22,19 +21,44 @@ export async function backendFetch(
     ...headers,
   };
 
+  const primaryUrl = `${BACKEND_URL}${path}`;
+  
+  // Alternative fallback hostname in case IPv4 / IPv6 alias fails in Windows / Node fetch
+  const fallbackHost = BACKEND_URL.includes("127.0.0.1")
+    ? BACKEND_URL.replace("127.0.0.1", "localhost")
+    : BACKEND_URL.replace("localhost", "127.0.0.1");
+  const fallbackUrl = `${fallbackHost}${path}`;
+
+  const urlsToTry = [primaryUrl, fallbackUrl];
+  let lastError: unknown = null;
+
+  for (const url of urlsToTry) {
+    try {
+      const response = await fetch(url, {
+        ...restOptions,
+        headers: fetchHeaders,
+        body: body ? JSON.stringify(body) : undefined,
+        cache: "no-store",
+      });
+      return response;
+    } catch (error: unknown) {
+      lastError = error;
+    }
+  }
+
+  // Quick retry on primary URL after a tiny delay if initial attempts failed
   try {
-    const response = await fetch(url, {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return await fetch(primaryUrl, {
       ...restOptions,
       headers: fetchHeaders,
       body: body ? JSON.stringify(body) : undefined,
       cache: "no-store",
     });
-    return response;
-  } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : String(error);
-    console.error(`Backend fetch failed for URL: ${url}. Error:`, error);
-    
-    // Throw a specific error that the caller can identify or format
+  } catch (finalErr) {
+    const msg = finalErr instanceof Error ? finalErr.message : String(finalErr);
+    console.error(`Backend fetch failed for URL: ${primaryUrl}. Error:`, finalErr);
+
     throw new Error(
       `Backend connection failed (${msg}). Please verify that the backend server is running and accessible at ${BACKEND_URL}`
     );

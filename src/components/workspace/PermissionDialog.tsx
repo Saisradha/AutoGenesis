@@ -80,7 +80,7 @@ export default function PermissionDialog({
           initial={{ opacity: 0, scale: 0.95, y: 15 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          className="relative w-full max-w-lg bg-[#18181b]/95 border border-zinc-800/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+          className="relative w-full max-w-lg glass-modal border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
         >
           {/* Header */}
           <div className="p-6 border-b border-zinc-800/60 bg-gradient-to-r from-teal-500/5 to-transparent">

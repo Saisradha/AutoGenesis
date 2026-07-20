@@ -23,6 +23,9 @@ import {
   Brain,
   History,
   Plus,
+  Upload,
+  Folder,
+  Image as ImageIcon,
 } from "lucide-react";
 import type { ChatMessage } from "@/types/chat";
 import type { ProjectFile } from "@/types/file";
@@ -107,16 +110,15 @@ export default function AIChat({
   const [newMemoryKey, setNewMemoryKey] = useState("");
   const [newMemoryValue, setNewMemoryValue] = useState("");
 
+  const [isDragging, setIsDragging] = useState(false);
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isSending, progressSteps]);
 
-  const handleFileAttach = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const uploadedFiles = e.target.files;
-    if (!uploadedFiles) return;
-
-    for (let i = 0; i < uploadedFiles.length; i++) {
-      const file = uploadedFiles[i];
+  const processFiles = (fileList: FileList | File[]) => {
+    for (let i = 0; i < fileList.length; i++) {
+      const file = fileList[i];
       const reader = new FileReader();
 
       if (file.type.startsWith("image/")) {
@@ -125,7 +127,7 @@ export default function AIChat({
             setAttachments((prev) => [
               ...prev,
               {
-                name: file.name,
+                name: file.name || `pasted-image-${Date.now()}.png`,
                 type: "image",
                 content: event.target!.result as string,
               },
@@ -139,7 +141,7 @@ export default function AIChat({
             setAttachments((prev) => [
               ...prev,
               {
-                name: file.name,
+                name: file.name || `file-${Date.now()}.txt`,
                 type: "file",
                 content: event.target!.result as string,
               },
@@ -149,8 +151,55 @@ export default function AIChat({
         reader.readAsText(file);
       }
     }
+  };
 
+  const handleFileAttach = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const uploadedFiles = e.target.files;
+    if (uploadedFiles && uploadedFiles.length > 0) {
+      processFiles(uploadedFiles);
+    }
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items || items.length === 0) return;
+
+    const filesToProcess: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind === "file") {
+        const file = item.getAsFile();
+        if (file) filesToProcess.push(file);
+      }
+    }
+
+    if (filesToProcess.length > 0) {
+      e.preventDefault();
+      processFiles(filesToProcess);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      processFiles(e.dataTransfer.files);
+    }
   };
 
   const attachWorkspaceFile = (file: ProjectFile) => {
@@ -631,8 +680,22 @@ export default function AIChat({
       {activeTab === "chat" && (
         <form
           onSubmit={handleSubmit}
-          className="p-2.5 border-t border-teal-950/20 bg-[#06180f] shrink-0"
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`p-2.5 border-t transition-colors shrink-0 relative ${
+            isDragging
+              ? "border-[#00c896] bg-[#0a291a]"
+              : "border-teal-950/20 bg-[#06180f]"
+          }`}
         >
+          {isDragging && (
+            <div className="absolute inset-0 bg-[#00c896]/10 backdrop-blur-sm border-2 border-dashed border-[#00c896] rounded flex items-center justify-center text-xs font-semibold text-[#00c896] z-10 pointer-events-none">
+              <Upload className="w-4 h-4 mr-1.5 animate-bounce" />
+              Drop image or file to attach
+            </div>
+          )}
+
           {/* Agent Selector Dropdown */}
           <div className="flex items-center gap-1.5 mb-2 px-1 text-[11px] text-white/40">
             <Cpu className="w-3.5 h-3.5 text-[#00c896]" />
@@ -658,25 +721,42 @@ export default function AIChat({
               multiple
               ref={fileInputRef}
               onChange={handleFileAttach}
+              accept="image/*,text/*,.js,.ts,.tsx,.jsx,.css,.html,.json,.md,.py,.c,.cpp,.h,.java,.go,.rs,.sh"
               className="hidden"
             />
 
+            {/* Upload from Computer button */}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="p-1.5 rounded text-white/40 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              title="Upload file or image from computer (or paste Ctrl+V)"
+            >
+              <Paperclip className="w-4 h-4" />
+            </button>
+
+            {/* Attach from Workspace button */}
             <button
               type="button"
               onClick={() => setShowFilePicker(!showFilePicker)}
-              className="p-1.5 rounded text-white/30 hover:text-white/60 hover:bg-white/5 transition-colors cursor-pointer"
-              title="Attach file"
+              className={`p-1.5 rounded transition-colors cursor-pointer ${
+                showFilePicker
+                  ? "text-[#00c896] bg-[#00c896]/10"
+                  : "text-white/40 hover:text-white hover:bg-white/10"
+              }`}
+              title="Attach file from workspace"
             >
-              <Paperclip className="w-4 h-4" />
+              <Folder className="w-4 h-4" />
             </button>
 
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onPaste={handlePaste}
               disabled={isSending}
-              placeholder="Ask AI to modify your code..."
-              className="flex-1 rounded-md px-3 py-[6px] text-xs bg-[#3c3c3c] border border-white/10 focus:outline-none focus:border-[#007acc] disabled:opacity-50 text-white placeholder:text-white/20"
+              placeholder="Ask AI to modify your code... (Paste images/files with Ctrl+V)"
+              className="flex-1 rounded-md px-3 py-[6px] text-xs bg-[#3c3c3c] border border-white/10 focus:outline-none focus:border-[#007acc] disabled:opacity-50 text-white placeholder:text-white/30"
             />
             <button
               type="submit"

@@ -533,28 +533,28 @@ function DashboardContent() {
 
   return (
     <div
-      className="min-h-screen text-[#cccccc] flex flex-col font-sans select-none pb-12"
-      style={{ backgroundColor: "#020a0e" }}
+      className="min-h-screen text-[#CBD5E1] flex flex-col font-sans select-none pb-12 bg-panel-gradient"
+      style={{ backgroundColor: "#0B1220" }}
     >
       {/* Top Header bar */}
-      <header className="h-14 border-b border-white/[0.06] bg-[#020a0e] flex items-center justify-between px-6 shrink-0 z-35">
+      <header className="h-14 border-b border-white/10 bg-[#111827] flex items-center justify-between px-6 shrink-0 z-35">
         <div className="flex items-center gap-3 text-xs">
-          <span className="text-[#00c896] font-black tracking-widest uppercase">
+          <span className="text-[#00C896] font-black tracking-widest uppercase">
             AutoGenesis AI
           </span>
           <span className="text-white/20">|</span>
-          <span className="text-white/40">Visual Studio Code Welcome</span>
+          <span className="text-[#94A3B8]">Workspace Dashboard</span>
         </div>
         <div className="flex items-center gap-3">
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className="px-3 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-white/50 hover:text-white transition-all cursor-pointer flex items-center justify-center"
+            className="px-3 py-1.5 rounded-xl bg-[#1E293B] hover:bg-white/10 border border-white/10 text-[#CBD5E1] hover:text-white transition-all cursor-pointer flex items-center justify-center"
           >
             <span className="text-xs font-semibold">Settings</span>
           </button>
           <button
             onClick={handleLogout}
-            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-red-500/10 to-red-600/10 hover:from-red-500/20 hover:to-red-600/20 text-red-400 text-xs font-semibold border border-red-500/20 transition-all cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-semibold border border-red-500/20 transition-all cursor-pointer"
           >
             Log Out
           </button>

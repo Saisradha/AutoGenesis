@@ -197,9 +197,9 @@ export default function TerminalPanel({
   ];
 
   return (
-    <div className="flex flex-col h-full bg-[#1e1e1e]">
+    <div className="flex flex-col h-full bg-[#0B1220]">
       {/* Header tabs */}
-      <div className="h-[35px] border-b border-[#2d2d2d] flex items-center px-3 shrink-0 bg-[#252526] justify-between">
+      <div className="h-[35px] border-b border-white/10 flex items-center px-3 shrink-0 bg-[#111827] justify-between">
         <div className="flex items-center gap-1 overflow-x-auto">
           {panelTabs.map((tab) => (
             <button
@@ -207,8 +207,8 @@ export default function TerminalPanel({
               onClick={() => setPanelTab(tab.id)}
               className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium border-b-2 transition-colors cursor-pointer shrink-0 ${
                 panelTab === tab.id
-                  ? "text-white/90 border-[#007acc]"
-                  : "text-white/40 hover:text-white/60 border-transparent"
+                  ? "text-white border-[#00C896]"
+                  : "text-[#94A3B8] hover:text-[#CBD5E1] border-transparent"
               }`}
             >
               {tab.icon}
