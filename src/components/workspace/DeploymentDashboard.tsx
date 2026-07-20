@@ -1137,13 +1137,21 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
               </h3>
 
               {/* Guidance Info Banner */}
-              <div className="mb-4 p-4 rounded-xl bg-[#0F5132]/20 border border-[#22C55E]/30 text-xs text-[#CBD5E1] space-y-1.5 font-sans">
+              <div className="mb-4 p-4 rounded-2xl bg-[#0F5132]/20 border border-[#22C55E]/30 text-xs text-[#CBD5E1] space-y-2 font-sans">
                 <div className="flex items-center gap-2 font-bold text-[#22C55E]">
-                  <Globe className="w-4 h-4" /> Domain Deployment & Live Preview Guide
+                  <Globe className="w-4 h-4" /> Real-World Custom Domain & DNS Setup Guide
                 </div>
-                <p className="text-[11px] leading-relaxed">
-                  Linking a domain reserves routing for your built application. Click <strong className="text-[#22C55E]">Open Live Site</strong> below to preview your project's generated site build in real-time, or access it directly at <code className="text-[#22C55E] font-mono">http://127.0.0.1:5000/workspaces/{projectId}/index.html</code>.
-                </p>
+                <div className="text-[11px] leading-relaxed space-y-1.5 text-white/80">
+                  <p>
+                    🌐 <strong>Real Internet Domain:</strong> To connect a domain you own (e.g. <code className="text-[#22C55E] font-mono">eshopp.com</code>), add a <strong>CNAME Record</strong> pointing to <code className="text-[#22C55E] font-mono">cname.autogenesis.sh</code> or an <strong>A Record</strong> to <code className="text-[#22C55E] font-mono">76.76.21.21</code> in your domain registrar (GoDaddy, Namecheap, Cloudflare).
+                  </p>
+                  <p>
+                    💻 <strong>Local PC Testing:</strong> If you don't own <code className="text-[#22C55E] font-mono">eshopp.com</code> yet, add <code className="text-[#22C55E] font-mono">127.0.0.1 eshopp.com</code> to your OS <code className="text-amber-300 font-mono">hosts</code> file to test custom domain routing locally.
+                  </p>
+                  <p>
+                    ⚡ <strong>Instant Dev Preview:</strong> Click <strong className="text-[#22C55E]">Local Sandbox</strong> below to open and interact with your compiled website immediately!
+                  </p>
+                </div>
               </div>
 
               <div className="space-y-3">
