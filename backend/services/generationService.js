@@ -11,14 +11,15 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 // Fallback models pool (mix of free-tier endpoints and extremely low-cost paid models)
 const FREE_MODELS = [
   "openrouter/free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen-2.5-coder-32b-instruct:free",
-  "google/gemini-2.5-flash:free",
+  "google/gemma-4-26b-a4b-it:free",
+  "cohere/north-mini-code:free",
+  "openai/gpt-oss-20b:free",
+  "google/gemma-4-31b-it:free",
 ];
 
 
 const MODEL = process.env.AI_MODEL || "openrouter/free";
-const MAX_PROMPT_LENGTH = 4000;
+const MAX_PROMPT_LENGTH = 32000;
 
 /**
  * Validates a raw prompt string.
@@ -32,7 +33,7 @@ function validatePrompt(rawPrompt) {
     throw new Error("Prompt cannot be empty.");
   }
   if (prompt.length > MAX_PROMPT_LENGTH) {
-    throw new Error(`Prompt must be ${MAX_PROMPT_LENGTH} characters or fewer.`);
+    return prompt.slice(0, MAX_PROMPT_LENGTH);
   }
   return prompt;
 }
@@ -410,21 +411,29 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
         let buffer = "";
         let hasError = false;
 
-        // Stream token timeout: if we don't receive any code tokens within 90 seconds, cancel the stream
-        let receivedToken = false;
-        const tokenTimeout = setTimeout(() => {
-          if (!receivedToken && !hasError) {
-            console.warn(`Model ${model} stream hung (no tokens in 90s). Cancelling reader...`);
-            hasError = true;
-            errorsReport.push(`${model}: Token generation timeout (90s)`);
-            reader.cancel().catch(() => {});
-          }
-        }, 90000);
+        // Reset inactivity timer whenever bytes arrive from the stream
+        let inactivityTimeout;
+        const resetInactivityTimeout = () => {
+          if (inactivityTimeout) clearTimeout(inactivityTimeout);
+          inactivityTimeout = setTimeout(() => {
+            if (!hasError) {
+              console.warn(`Model ${model} stream hung (no activity in 120s). Cancelling reader...`);
+              hasError = true;
+              errorsReport.push(`${model}: Inactivity timeout (120s)`);
+              reader.cancel().catch(() => {});
+            }
+          }, 120000); // 120s idle timeout
+        };
+
+        resetInactivityTimeout();
 
         try {
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;
+
+            // Reset inactivity timeout on any incoming stream activity (including SSE keep-alive pings)
+            resetInactivityTimeout();
 
             buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
@@ -450,12 +459,8 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
                 break;
               }
 
-              const delta = parsed.choices?.[0]?.delta?.content;
+              const delta = parsed.choices?.[0]?.delta?.content || parsed.choices?.[0]?.text;
               if (delta) {
-                if (!receivedToken) {
-                  receivedToken = true;
-                  clearTimeout(tokenTimeout);
-                }
                 fullText += delta;
                 onEvent({ type: "token", content: delta });
               }
@@ -463,7 +468,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
             if (hasError) break;
           }
         } finally {
-          clearTimeout(tokenTimeout);
+          if (inactivityTimeout) clearTimeout(inactivityTimeout);
         }
 
         if (hasError || fullText.length === 0) {

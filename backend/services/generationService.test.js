@@ -16,9 +16,9 @@ test("rejects non-string input", () => {
   assert.throws(() => validatePrompt(undefined), /must be a string/);
 });
 
-test("rejects a prompt over the max length", () => {
-  const tooLong = "x".repeat(MAX_PROMPT_LENGTH + 1);
-  assert.throws(() => validatePrompt(tooLong), /fewer/);
+test("safely truncates a prompt over the max length", () => {
+  const tooLong = "x".repeat(MAX_PROMPT_LENGTH + 100);
+  assert.equal(validatePrompt(tooLong).length, MAX_PROMPT_LENGTH);
 });
 
 test("accepts and trims a valid prompt", () => {

@@ -36,6 +36,12 @@ interface TopBarProps {
   onRun?: () => void;
   onToggleTerminal?: () => void;
   isTerminalOpen?: boolean;
+  onOpenGitDiff?: () => void;
+  onOpenFeedback?: () => void;
+  onOpenObservability?: () => void;
+  onOpenBilling?: () => void;
+  onOpenTeam?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export default function TopBar({
@@ -52,6 +58,12 @@ export default function TopBar({
   onRun,
   onToggleTerminal,
   isTerminalOpen = false,
+  onOpenGitDiff,
+  onOpenFeedback,
+  onOpenObservability,
+  onOpenBilling,
+  onOpenTeam,
+  onOpenAdmin,
 }: TopBarProps) {
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
@@ -277,6 +289,55 @@ export default function TopBar({
                 >
                   Deploy
                 </button>
+                <div className="border-t border-white/10 my-1" />
+                {onOpenGitDiff && (
+                  <button
+                    onClick={() => { setShowSettings(false); onOpenGitDiff(); }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-indigo-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Enterprise Git & Diff
+                  </button>
+                )}
+                {onOpenObservability && (
+                  <button
+                    onClick={() => { setShowSettings(false); onOpenObservability(); }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-cyan-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Observability & Telemetry
+                  </button>
+                )}
+                {onOpenBilling && (
+                  <button
+                    onClick={() => { setShowSettings(false); onOpenBilling(); }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-emerald-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Billing & Subscription
+                  </button>
+                )}
+                {onOpenTeam && (
+                  <button
+                    onClick={() => { setShowSettings(false); onOpenTeam(); }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-indigo-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Team & RBAC
+                  </button>
+                )}
+                {onOpenFeedback && (
+                  <button
+                    onClick={() => { setShowSettings(false); onOpenFeedback(); }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-amber-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Beta Feedback
+                  </button>
+                )}
+                {onOpenAdmin && (
+                  <button
+                    onClick={() => { setShowSettings(false); onOpenAdmin(); }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-purple-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Beta Admin Control
+                  </button>
+                )}
               </div>
             </>
           )}

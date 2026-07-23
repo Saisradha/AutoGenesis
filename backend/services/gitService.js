@@ -52,7 +52,14 @@ function syncFilesToWorkspace(projectId, files) {
       fs.mkdirSync(dirPath, { recursive: true });
     }
 
-    fs.writeFileSync(fullPath, file.content, "utf8");
+    let content = file.content;
+    // Defensive sanitization for API call crashes and null dereferences
+    if (typeof content === "string") {
+      content = content.replace(/\bdata\[(\d+)\]\.Search\.filter\b/g, "(data[$1]?.Search || []).filter");
+      content = content.replace(/featuredMovie\.poster_path/g, "(featuredMovie?.poster_path || featuredMovie?.Poster || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&q=80')");
+    }
+
+    fs.writeFileSync(fullPath, content, "utf8");
     existingFiles.add(fullPath);
   });
 

@@ -34,6 +34,14 @@ import CompanyDashboard from "./workspace/CompanyDashboard";
 import DeploymentDashboard from "./workspace/DeploymentDashboard";
 import { EngineeringDashboard } from "./qa/EngineeringDashboard";
 
+// Phase 12 Modals
+import { GitDiffModal } from "./workspace/GitDiffModal";
+import { FeedbackModal } from "./workspace/FeedbackModal";
+import { ObservabilityDashboard } from "./workspace/ObservabilityDashboard";
+import { BillingModal } from "./workspace/BillingModal";
+import { TeamModal } from "./workspace/TeamModal";
+import { AdminPanelModal } from "./workspace/AdminPanelModal";
+
 // Icons for Activity Bar
 import {
   Files, Search, GitBranch, Play, Grid,
@@ -111,6 +119,14 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [pendingGoal, setPendingGoal] = useState("");
   const [pendingExplanation, setPendingExplanation] = useState("");
+
+  // Phase 12 Enterprise Modals state
+  const [isGitDiffModalOpen, setIsGitDiffModalOpen] = useState(false);
+  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
+  const [isObservabilityOpen, setIsObservabilityOpen] = useState(false);
+  const [isBillingModalOpen, setIsBillingModalOpen] = useState(false);
+  const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
+  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
 
   const updateStep = useCallback((stepId: string, status: ProgressStep["status"], message?: string, percent?: number) => {
     setProgressSteps((prev) =>
@@ -1011,14 +1027,16 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   async function handleRunProject() {
     addLog("Synchronizing workspace files to disk for run...", "info");
     try {
-      const payload = files.map((f) => ({ path: f.path, content: f.content }));
-      // Sync to disk
-      await syncGitRepository(project.id, payload, remoteUrl, "Auto-sync before run");
+      if (files.length > 0) {
+        const payload = files.map((f) => ({ path: f.path, content: f.content }));
+        // Sync to disk
+        await syncGitRepository(project.id, payload, remoteUrl, "Auto-sync before run");
+      }
       
       const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
       const htmlFile = files.find((f) => f.path.endsWith(".html"));
       const entryFile = htmlFile ? htmlFile.path : "index.html";
-      const runUrl = `${backendUrl.replace(/\/$/, "")}/workspaces/${project.id}/${entryFile}`;
+      const runUrl = `${backendUrl.replace(/\/$/, "")}/workspaces/${project.id}/${entryFile}?t=${Date.now()}`;
       
       addLog(`Project running! Opening preview window...`, "success");
       window.open(runUrl, "_blank");
@@ -1242,6 +1260,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         onRun={handleRunProject}
         onToggleTerminal={() => setIsTerminalOpen((prev) => !prev)}
         isTerminalOpen={isTerminalOpen}
+        onOpenGitDiff={() => setIsGitDiffModalOpen(true)}
+        onOpenFeedback={() => setIsFeedbackModalOpen(true)}
+        onOpenObservability={() => setIsObservabilityOpen(true)}
+        onOpenBilling={() => setIsBillingModalOpen(true)}
+        onOpenTeam={() => setIsTeamModalOpen(true)}
+        onOpenAdmin={() => setIsAdminModalOpen(true)}
       />
 
       {/* Main workspace frame */}
@@ -1545,6 +1569,36 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         onApprove={handleApproveChanges}
         onReject={handleRejectChanges}
         onReviewFile={handleReviewFile}
+      />
+
+      {/* Phase 12 Enterprise Modals */}
+      <GitDiffModal
+        isOpen={isGitDiffModalOpen}
+        onClose={() => setIsGitDiffModalOpen(false)}
+        projectId={project.id}
+      />
+      <FeedbackModal
+        isOpen={isFeedbackModalOpen}
+        onClose={() => setIsFeedbackModalOpen(false)}
+        projectId={project.id}
+      />
+      <ObservabilityDashboard
+        isOpen={isObservabilityOpen}
+        onClose={() => setIsObservabilityOpen(false)}
+        projectId={project.id}
+      />
+      <BillingModal
+        isOpen={isBillingModalOpen}
+        onClose={() => setIsBillingModalOpen(false)}
+      />
+      <TeamModal
+        isOpen={isTeamModalOpen}
+        onClose={() => setIsTeamModalOpen(false)}
+        projectId={project.id}
+      />
+      <AdminPanelModal
+        isOpen={isAdminModalOpen}
+        onClose={() => setIsAdminModalOpen(false)}
       />
     </div>
   );

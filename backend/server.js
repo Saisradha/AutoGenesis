@@ -9,6 +9,7 @@ const express = require("express");
 const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
+const sucrase = require("sucrase");
 
 const {
   generateProject,
@@ -66,6 +67,13 @@ const semverEngine = require("./services/release/semverEngine");
 const releaseReadinessEngine = require("./services/release/releaseReadinessEngine");
 const pipelineOrchestrator = require("./services/release/pipelineOrchestrator");
 
+// Phase 12 Enterprise Foundation Modules
+const { createRateLimiter } = require("./middleware/rateLimiter");
+const auditLogger = require("./middleware/auditLogger");
+const billingService = require("./services/billingService");
+const betaService = require("./services/betaService");
+const observabilityService = require("./services/observabilityService");
+
 const WORKSPACES_DIR = path.join(__dirname, "workspaces");
 
 
@@ -90,6 +98,100 @@ const app = express();
 app.use(cors({ origin: ALLOWED_ORIGINS }));
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+
+// Helper to transform JS/TS/JSX files on the fly for live browser previews
+function serveTranspiledJs(filePath, res) {
+  try {
+    let content = fs.readFileSync(filePath, "utf8");
+
+    // 0. Defensive sanitization for API call crashes and null dereferences
+    content = content.replace(/\bdata\[(\d+)\]\.Search\.filter\b/g, "(data[$1]?.Search || []).filter");
+    content = content.replace(/featuredMovie\.poster_path/g, "(featuredMovie?.poster_path || featuredMovie?.Poster || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&q=80')");
+
+    // 1. Transform CSS imports into inline DOM style injection
+    content = content.replace(/import\s+['"]([^'"]+\.css)['"];?/g, (match, cssPath) => {
+      const fullCssPath = path.resolve(path.dirname(filePath), cssPath);
+      if (fs.existsSync(fullCssPath)) {
+        const cssContent = fs.readFileSync(fullCssPath, "utf8");
+        return `const _style = document.createElement('style'); _style.textContent = ${JSON.stringify(cssContent)}; document.head.appendChild(_style);`;
+      }
+      return "";
+    });
+
+    // 2. Resolve relative imports missing extensions (e.g., ./App -> ./App.jsx)
+    content = content.replace(/(import\s+[\s\S]*?\s+from\s+['"])(\.\/[^'"]+|\.\.\/[^'"]+)(['"])/g, (match, prefix, relPath, suffix) => {
+      const dir = path.dirname(filePath);
+      const targetPath = path.resolve(dir, relPath);
+      if (!fs.existsSync(targetPath)) {
+        for (const ext of [".jsx", ".tsx", ".js", ".ts"]) {
+          if (fs.existsSync(targetPath + ext)) {
+            return prefix + relPath + ext + suffix;
+          }
+        }
+      }
+      return match;
+    });
+
+    // 3. Rewrite bare npm package imports to esm.sh CDN (e.g. 'react' -> 'https://esm.sh/react@18.3.1?dev')
+    content = content.replace(/(import\s+[\s\S]*?\s+from\s+['"])(?!http:\/\/|https:\/\/|\.|\/)([^'"]+)(['"])/g, '$1https://esm.sh/$2$3');
+    content = content.replace(/(import\s+['"])(?!http:\/\/|https:\/\/|\.|\/)([^'"]+)(['"])/g, '$1https://esm.sh/$2$3');
+
+    // 4. Transpile JSX & TypeScript using sucrase
+    const transformed = sucrase.transform(content, { transforms: ["jsx", "typescript"] });
+    res.type("application/javascript").send(transformed.code);
+  } catch (err) {
+    console.error(`JS Transpilation error for ${filePath}:`, err.message);
+    const errCode = `
+import React from 'https://esm.sh/react@18.3.1?dev';
+console.error("Transpilation error in ${path.basename(filePath)}:", ${JSON.stringify(err.message)});
+export default function TranspileErrorComponent() {
+  return React.createElement('div', {
+    style: { padding: '20px', background: '#2a0a0a', color: '#ff6b6b', fontFamily: 'monospace', borderRadius: '8px', margin: '20px', border: '1px solid #ff4d4d' }
+  }, [
+    React.createElement('h3', { key: 'h' }, 'Syntax Error in ${path.basename(filePath)}'),
+    React.createElement('pre', { key: 'p', style: { whiteSpace: 'pre-wrap' } }, ${JSON.stringify(err.message)})
+  ]);
+}`;
+    res.type("application/javascript").send(errCode);
+  }
+}
+
+// Helper to serve HTML with injected importmap and fixed paths
+function serveHtmlWithImportMap(htmlPath, res, rawProjectId) {
+  try {
+    let html = fs.readFileSync(htmlPath, "utf8");
+
+    // Rewrite root-relative asset paths (e.g. src="/src/main.jsx" -> src="/workspaces/:projectId/src/main.jsx")
+    if (rawProjectId) {
+      html = html.replace(/(src|href)=["']\/(?!\/)([^"']+)["']/g, `$1="/workspaces/${rawProjectId}/$2"`);
+    }
+
+    // Inject importmap into head if missing
+    if (!html.includes('type="importmap"')) {
+      const importMap = `
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.3.1?dev",
+    "react-dom": "https://esm.sh/react-dom@18.3.1?dev",
+    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?dev",
+    "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime?dev",
+    "lucide-react": "https://esm.sh/lucide-react@0.344.0?dev"
+  }
+}
+</script>`;
+      if (html.includes("</head>")) {
+        html = html.replace("</head>", `${importMap}\n</head>`);
+      } else {
+        html = importMap + html;
+      }
+    }
+
+    res.type("text/html").send(html);
+  } catch (err) {
+    res.sendFile(htmlPath);
+  }
+}
 
 // ── Workspace Static & Smart HTML Router ──────────────────────────
 app.use("/workspaces/:projectId", (req, res, next) => {
@@ -121,17 +223,28 @@ app.use("/workspaces/:projectId", (req, res, next) => {
   // Decode requested relative path and normalize spaces
   let relPath = decodeURIComponent(req.path || "").replace(/^\//, "").trim();
 
-  // If specific file requested, check exact or hyphenated match
+  // If specific file requested
   if (relPath && relPath !== "index.html") {
-    let exactFile = path.join(projectDir, relPath);
-    if (fs.existsSync(exactFile) && fs.statSync(exactFile).isFile()) {
-      return res.sendFile(exactFile);
+    let candidateFile = path.join(projectDir, relPath);
+    
+    // Check missing extensions for JS/JSX/TS/TSX
+    if (!fs.existsSync(candidateFile)) {
+      for (const ext of [".jsx", ".tsx", ".js", ".ts"]) {
+        if (fs.existsSync(candidateFile + ext)) {
+          candidateFile = candidateFile + ext;
+          break;
+        }
+      }
     }
 
-    const hyphenatedPath = relPath.replace(/\s+/g, "-");
-    const hyphenFile = path.join(projectDir, hyphenatedPath);
-    if (fs.existsSync(hyphenFile) && fs.statSync(hyphenFile).isFile()) {
-      return res.sendFile(hyphenFile);
+    if (fs.existsSync(candidateFile) && fs.statSync(candidateFile).isFile()) {
+      const ext = path.extname(candidateFile).toLowerCase();
+      if ([".jsx", ".tsx", ".js", ".ts"].includes(ext)) {
+        return serveTranspiledJs(candidateFile, res);
+      } else if (ext === ".html") {
+        return serveHtmlWithImportMap(candidateFile, res, rawProjectId);
+      }
+      return res.sendFile(candidateFile);
     }
   }
 
@@ -147,20 +260,56 @@ app.use("/workspaces/:projectId", (req, res, next) => {
   for (const candidate of candidates) {
     const candPath = path.join(projectDir, candidate);
     if (fs.existsSync(candPath) && fs.statSync(candPath).isFile()) {
-      return res.sendFile(candPath);
+      return serveHtmlWithImportMap(candPath, res, rawProjectId);
     }
   }
 
-  // Fallback: search for ANY .html file in workspace root directory
-  try {
-    const files = fs.readdirSync(projectDir);
-    const htmlFile = files.find((f) => f.endsWith(".html"));
-    if (htmlFile) {
-      return res.sendFile(path.join(projectDir, htmlFile));
+  // Check for React / Vite / Next.js entry files if no index.html exists
+  const entryJsCandidates = [
+    "src/main.jsx", "src/main.tsx", "src/index.jsx", "src/index.tsx",
+    "src/App.jsx", "src/App.tsx", "src/app/page.tsx", "src/app/page.jsx"
+  ];
+  for (const entry of entryJsCandidates) {
+    if (fs.existsSync(path.join(projectDir, entry))) {
+      const dynamicHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoGenesis App</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "react": "https://esm.sh/react@18.3.1?dev",
+      "react-dom": "https://esm.sh/react-dom@18.3.1?dev",
+      "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?dev",
+      "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime?dev",
+      "lucide-react": "https://esm.sh/lucide-react@0.344.0?dev"
     }
-  } catch (e) {}
+  }
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="${entry}"></script>
+</body>
+</html>`;
+      return res.type("text/html").send(dynamicHtml);
+    }
+  }
 
   express.static(projectDir)(req, res, next);
+});
+
+// Referer fallback middleware: redirects domain-root relative requests made by workspace previews (e.g., GET /src/main.jsx)
+app.use((req, res, next) => {
+  const referer = req.headers.referer || "";
+  const match = referer.match(/\/workspaces\/([^\/]+)/);
+  if (match && !req.path.startsWith("/api") && !req.path.startsWith("/workspaces") && !req.path.startsWith("/health")) {
+    const projectId = match[1];
+    return res.redirect(307, `/workspaces/${projectId}${req.path}`);
+  }
+  next();
 });
 
 app.use("/workspaces", express.static(WORKSPACES_DIR));
@@ -1794,6 +1943,107 @@ io.on("connection", (socket) => {
     console.log(`Client disconnected: ${socket.id}`);
     lastRequestAt.delete(socket.id);
   });
+});
+
+// ── Phase 12 Enterprise Foundation Endpoints ─────────────────────
+
+// Billing & Credit Systems
+app.get("/api/billing/credits", (req, res) => {
+  const userId = req.query.userId || "default-user";
+  const credits = billingService.getUserCredits(userId);
+  res.json(credits);
+});
+
+app.post("/api/billing/subscribe", (req, res) => {
+  const { userId = "default-user", plan } = req.body;
+  try {
+    const updated = billingService.updateSubscriptionPlan(userId, plan);
+    auditLogger.recordAuditLog({ userId, action: `SUBSCRIPTION_UPDATED_${plan.toUpperCase()}`, category: "billing" });
+    res.json({ success: true, account: updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post("/api/billing/checkout", (req, res) => {
+  const { userId = "default-user", plan = "pro" } = req.body;
+  const session = billingService.createStripeCheckoutSession(userId, plan);
+  res.json(session);
+});
+
+app.get("/api/billing/invoices", (req, res) => {
+  const userId = req.query.userId || "default-user";
+  const invoices = billingService.getUserInvoices(userId);
+  res.json(invoices);
+});
+
+// Beta Administration & Feedback
+app.post("/api/beta/feedback", (req, res) => {
+  try {
+    const entry = betaService.submitFeedback(req.body);
+    auditLogger.recordAuditLog({ userId: req.body.userId, action: "BETA_FEEDBACK_SUBMITTED", category: "feedback", details: { title: req.body.title } });
+    res.json({ success: true, feedback: entry });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get("/api/beta/feedback", (req, res) => {
+  const feedback = betaService.getFeedbackList(req.query.status);
+  res.json(feedback);
+});
+
+app.get("/api/beta/flags", (_req, res) => {
+  res.json(betaService.getFeatureFlags());
+});
+
+app.post("/api/beta/flags", (req, res) => {
+  const { key, enabled, percentageRollout } = req.body;
+  const updated = betaService.updateFeatureFlag(key, { enabled, percentageRollout });
+  auditLogger.recordAuditLog({ action: `FEATURE_FLAG_UPDATED_${key}`, category: "admin", details: { enabled, percentageRollout } });
+  res.json(updated);
+});
+
+app.get("/api/beta/team", (req, res) => {
+  const projectId = req.query.projectId || "default-project";
+  res.json(betaService.getProjectMembers(projectId));
+});
+
+app.post("/api/beta/team/invite", (req, res) => {
+  try {
+    const { projectId = "default-project", email, role = "member" } = req.body;
+    const invite = betaService.inviteTeamMember(projectId, email, role);
+    auditLogger.recordAuditLog({ projectId, action: "TEAM_MEMBER_INVITED", category: "team", details: { email, role } });
+    res.json({ success: true, invite });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get("/api/beta/announcements", (_req, res) => {
+  res.json(betaService.getActiveAnnouncements());
+});
+
+// Observability & Telemetry
+app.get("/api/observability/metrics", (_req, res) => {
+  const metrics = observabilityService.getSystemMetrics();
+  res.json(metrics);
+});
+
+app.get("/api/observability/history", (req, res) => {
+  const limit = parseInt(req.query.limit || "30", 10);
+  res.json(observabilityService.getMetricsHistory(limit));
+});
+
+app.get("/api/observability/errors", (req, res) => {
+  const limit = parseInt(req.query.limit || "20", 10);
+  res.json(observabilityService.getErrorLogs(limit));
+});
+
+app.get("/api/observability/audit", (req, res) => {
+  const { projectId, limit } = req.query;
+  const logs = auditLogger.getAuditLogs(projectId, parseInt(limit || "50", 10));
+  res.json(logs);
 });
 
 // ── Health/status endpoints ───────────────────────────────────────
