@@ -123,6 +123,9 @@ function serveTranspiledJs(filePath, res, rawProjectId, projectDir) {
     content = content.replace(/\bdata\[(\d+)\]\.Search\.filter\b/g, "(data[$1]?.Search || []).filter");
     content = content.replace(/featuredMovie\.poster_path/g, "(featuredMovie?.poster_path || featuredMovie?.Poster || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&q=80')");
 
+    // 0.5 Convert BrowserRouter to HashRouter for preview subpath compatibility
+    content = content.replace(/\bBrowserRouter\b/g, "HashRouter");
+
     // 1. Transform CSS imports into inline DOM style injection
     content = content.replace(/import\s+['"]([^'"]+\.css)['"];?/g, (match, cssPath) => {
       const fullCssPath = path.resolve(path.dirname(filePath), cssPath);
@@ -238,6 +241,16 @@ function serveHtmlWithImportMap(htmlPath, res, rawProjectId) {
       html = html.replace(/(src|href)=["']\/(?!\/)([^"']+)["']/g, `$1="/workspaces/${rawProjectId}/$2"`);
     }
 
+    // Inject Tailwind CSS CDN if missing
+    if (!html.includes('cdn.tailwindcss.com')) {
+      const tailwindScript = `<script src="https://cdn.tailwindcss.com"></script>`;
+      if (html.includes("</head>")) {
+        html = html.replace("</head>", `${tailwindScript}\n</head>`);
+      } else {
+        html = tailwindScript + html;
+      }
+    }
+
     // Always inject or update importmap
     const importMapScript = `<script type="importmap">\n${JSON.stringify(PREVIEW_IMPORTMAP, null, 2)}\n</script>`;
     if (html.includes('type="importmap"')) {
@@ -250,9 +263,10 @@ function serveHtmlWithImportMap(htmlPath, res, rawProjectId) {
       }
     }
 
-    // Inject global Runtime Error Boundary & Diagnostic Overlay
+    // Inject global Runtime Error Boundary & Hash Router initializer
     const errorBoundaryScript = `
 <script>
+if (!window.location.hash) { try { history.replaceState(null, '', '#/'); } catch(e) {} }
 window.addEventListener('error', function(e) {
   console.error('[Preview Runtime Error]', e.error || e.message);
   var root = document.getElementById('root') || document.body;
