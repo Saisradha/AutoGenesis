@@ -1,0 +1,62 @@
+<svg width="500" height="300" viewBox="0 0 500 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Gradient A Left (Dark Blue to Electric Blue) -->
+    <linearGradient id="ag_a_left" x1="80" y1="240" x2="190" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#041E68" />
+      <stop offset="45%" stop-color="#0B56E2" />
+      <stop offset="100%" stop-color="#0076FF" />
+    </linearGradient>
+
+    <!-- Gradient A Crossbar -->
+    <linearGradient id="ag_a_cross" x1="120" y1="180" x2="210" y2="165" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#041E68" />
+      <stop offset="100%" stop-color="#0D5BE1" />
+    </linearGradient>
+
+    <!-- Gradient A to G Bridge (Electric Blue to Indigo Purple) -->
+    <linearGradient id="ag_bridge" x1="190" y1="40" x2="350" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0076FF" />
+      <stop offset="40%" stop-color="#3B82F6" />
+      <stop offset="75%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+
+    <!-- Gradient G Top & Body (Indigo Purple to Bright Magenta/Fuchsia) -->
+    <linearGradient id="ag_g_main" x1="220" y1="40" x2="450" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6B21A8" />
+      <stop offset="35%" stop-color="#8B5CF6" />
+      <stop offset="70%" stop-color="#C026D3" />
+      <stop offset="100%" stop-color="#E026C8" />
+    </linearGradient>
+  </defs>
+
+  <!-- 1. A LEFT LEG (Slanted Blue Stem) -->
+  <path
+    d="M 80 240 L 190 40 H 235 L 125 240 Z"
+    fill="url(#ag_a_left)"
+  />
+
+  <!-- 2. A CROSSBAR (Sleek Inner Wave) -->
+  <path
+    d="M 115 175 C 150 155 190 150 220 165 C 185 195 145 200 115 175 Z"
+    fill="url(#ag_a_cross)"
+  />
+
+  <!-- 3. A RIGHT ARCH (Connecting to G Bowl) -->
+  <path
+    d="M 190 40 C 215 40 245 80 270 135 L 305 195 C 330 238 375 248 420 220 C 380 262 315 260 275 210 L 235 140 C 215 100 200 60 190 40 Z"
+    fill="url(#ag_bridge)"
+  />
+
+  <!-- 4. G TOP BAR -->
+  <path
+    d="M 230 40 H 425 C 445 40 450 55 440 70 L 425 85 H 255 C 240 85 230 65 230 40 Z"
+    fill="url(#ag_g_main)"
+  />
+
+  <!-- 5. G BODY (Curved Wall & Inner Shelf Bar) -->
+  <path
+    d="M 300 225 C 365 242 445 210 445 135 V 110 C 445 98 435 90 420 90 H 330 C 318 90 312 98 312 110 V 125 H 400 V 135 C 400 180 345 198 300 185 Z"
+    fill="url(#ag_g_main)"
+  />
+</svg>

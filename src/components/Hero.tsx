@@ -7,6 +7,7 @@ import {
   Sparkles, ArrowRight, Activity, Zap, Globe, Code2, Cpu, Shield,
 } from "lucide-react";
 import HeroParticles from "./HeroParticles";
+import { LogoIcon } from "./Logo";
 
 
 // ──────────────────────────────────────────────────────────
@@ -202,7 +203,7 @@ export default function Hero() {
             backdropFilter: "blur(16px)",
           }}
         >
-          <Sparkles className="w-3.5 h-3.5 text-[#00C896]" />
+          <LogoIcon size={18} />
           <span className="text-sm text-white/60 font-medium">
             Introducing AutoGenesis v1.0
           </span>

@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, Sparkles } from "lucide-react";
+import { Menu, X } from "lucide-react";
+import { AutoGenesisLogo } from "@/components/Logo";
 
 export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -50,16 +51,8 @@ export default function Navbar() {
         <div className="container mx-auto px-6 h-16 flex items-center justify-between">
 
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div
-              className="w-8 h-8 rounded-xl flex items-center justify-center transition-all duration-300 group-hover:shadow-[0_0_20px_rgba(0,200,150,0.4)]"
-              style={{ background: "linear-gradient(135deg, #00C896, #7C4DFF)" }}
-            >
-              <Sparkles className="w-4 h-4 text-white" />
-            </div>
-            <span className="font-bold text-lg tracking-tight text-white">
-              AutoGenesis
-            </span>
+          <Link href="/" className="flex items-center group">
+            <AutoGenesisLogo size="md" className="transition-all duration-300 group-hover:drop-shadow-[0_0_12px_rgba(0,200,150,0.5)]" />
           </Link>
 
           {/* Desktop nav */}

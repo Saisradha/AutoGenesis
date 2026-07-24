@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Mail, MessageSquare, Disc, Sparkles } from "lucide-react";
+import { Mail, MessageSquare, Disc } from "lucide-react";
+import { AutoGenesisLogo } from "@/components/Logo";
 
 const SOCIAL_LINKS = [
   { Icon: Mail, href: "mailto:hello@autogenesis.dev", label: "Email us" },
@@ -47,14 +48,8 @@ export default function Footer() {
 
           {/* Brand */}
           <div className="col-span-1 md:col-span-2">
-            <div className="flex items-center gap-2.5 mb-6">
-              <div
-                className="w-8 h-8 rounded-xl flex items-center justify-center"
-                style={{ background: "linear-gradient(135deg, #00C896, #7C4DFF)" }}
-              >
-                <Sparkles className="w-4 h-4 text-white" />
-              </div>
-              <span className="font-bold text-lg tracking-tight text-white">AutoGenesis</span>
+            <div className="mb-6">
+              <AutoGenesisLogo size="md" />
             </div>
             <p className="mb-8 max-w-sm leading-relaxed text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>
               The world&apos;s first AI Operating System for autonomous product creation.

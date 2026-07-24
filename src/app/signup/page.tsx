@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight, Mail, User, Eye, EyeOff, Sparkles, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
+import { LogoIcon } from "@/components/Logo";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -262,15 +263,8 @@ function SignUpContent() {
             <div className="su-card-inner" style={{ padding: "28px 32px 28px", display: "flex", flexDirection: "column", alignItems: "center" }}>
 
               {/* Logo */}
-              <div style={{
-                width: 44, height: 44, borderRadius: 14,
-                background: "linear-gradient(135deg, rgba(0,200,150,0.2), rgba(124,77,255,0.2))",
-                border: "1px solid rgba(0,200,150,0.2)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                marginBottom: 10,
-                boxShadow: "0 0 20px rgba(0,200,150,0.15), inset 0 1px 0 rgba(255,255,255,0.15)",
-              }}>
-                <Sparkles style={{ width: 22, height: 22, color: "#00C896" }} />
+              <div style={{ marginBottom: 10 }}>
+                <LogoIcon size={44} />
               </div>
 
               {/* Heading */}
