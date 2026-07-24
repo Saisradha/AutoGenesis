@@ -99,8 +99,23 @@ app.use(cors({ origin: ALLOWED_ORIGINS }));
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
+// Shared Importmap definition for browser preview execution
+const PREVIEW_IMPORTMAP = {
+  imports: {
+    "react": "https://esm.sh/react@18.3.1?dev",
+    "react-dom": "https://esm.sh/react-dom@18.3.1?dev",
+    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?dev",
+    "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime?dev",
+    "react-router-dom": "https://esm.sh/react-router-dom@6.22.3?dev&deps=react@18.3.1",
+    "framer-motion": "https://esm.sh/framer-motion@11.0.8?dev&deps=react@18.3.1",
+    "lucide-react": "https://esm.sh/lucide-react@0.344.0?dev&deps=react@18.3.1",
+    "clsx": "https://esm.sh/clsx@2.1.0",
+    "tailwind-merge": "https://esm.sh/tailwind-merge@2.2.1"
+  }
+};
+
 // Helper to transform JS/TS/JSX files on the fly for live browser previews
-function serveTranspiledJs(filePath, res) {
+function serveTranspiledJs(filePath, res, rawProjectId, projectDir) {
   try {
     let content = fs.readFileSync(filePath, "utf8");
 
@@ -118,38 +133,95 @@ function serveTranspiledJs(filePath, res) {
       return "";
     });
 
-    // 2. Resolve relative imports missing extensions (e.g., ./App -> ./App.jsx)
-    content = content.replace(/(import\s+[\s\S]*?\s+from\s+['"])(\.\/[^'"]+|\.\.\/[^'"]+)(['"])/g, (match, prefix, relPath, suffix) => {
-      const dir = path.dirname(filePath);
-      const targetPath = path.resolve(dir, relPath);
-      if (!fs.existsSync(targetPath)) {
-        for (const ext of [".jsx", ".tsx", ".js", ".ts"]) {
-          if (fs.existsSync(targetPath + ext)) {
-            return prefix + relPath + ext + suffix;
+    // 2. Resolve @/ alias & relative imports missing extensions or pointing to directories
+    content = content.replace(/(import\s+[\s\S]*?\s+from\s+['"])([^'"]+)(['"])/g, (match, prefix, importPath, suffix) => {
+      // If it's a bare package mapped in importmap
+      if (PREVIEW_IMPORTMAP.imports[importPath]) {
+        return match;
+      }
+
+      // Handle bare npm package imports
+      if (!importPath.startsWith(".") && !importPath.startsWith("/") && !importPath.startsWith("@/") && !importPath.startsWith("http://") && !importPath.startsWith("https://")) {
+        if (importPath.startsWith("@shadcn/ui/")) {
+          const compName = importPath.split("/").pop();
+          return `${prefix}/api/preview-mock/ui/${compName}${suffix}`;
+        }
+        return `${prefix}https://esm.sh/${importPath}?deps=react@18.3.1${suffix}`;
+      }
+
+      // Resolve @/ path aliases (e.g. '@/components/Button' or '@/App')
+      if (importPath.startsWith("@/") && projectDir && rawProjectId) {
+        const subPath = importPath.slice(2);
+        const candidates = [
+          path.join(projectDir, "src", subPath),
+          path.join(projectDir, subPath)
+        ];
+        let foundPath = null;
+        for (const cand of candidates) {
+          if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+            foundPath = cand;
+            break;
+          }
+          for (const ext of [".tsx", ".jsx", ".ts", ".js"]) {
+            if (fs.existsSync(cand + ext)) {
+              foundPath = cand + ext;
+              break;
+            }
+          }
+          if (!foundPath && fs.existsSync(cand) && fs.statSync(cand).isDirectory()) {
+            for (const ext of ["/index.tsx", "/index.jsx", "/index.ts", "/index.js"]) {
+              if (fs.existsSync(cand + ext)) {
+                foundPath = cand + ext;
+                break;
+              }
+            }
+          }
+          if (foundPath) break;
+        }
+        if (foundPath) {
+          const relFromWorkspace = path.relative(projectDir, foundPath).replace(/\\/g, "/");
+          return `${prefix}/workspaces/${rawProjectId}/${relFromWorkspace}${suffix}`;
+        }
+      }
+
+      // Resolve relative imports (./App, ../components/Layout, etc.)
+      if (importPath.startsWith("./") || importPath.startsWith("../")) {
+        const dir = path.dirname(filePath);
+        const resolved = path.resolve(dir, importPath);
+
+        if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
+          for (const ext of [".tsx", ".jsx", ".ts", ".js"]) {
+            if (fs.existsSync(resolved + ext)) {
+              return prefix + importPath + ext + suffix;
+            }
+          }
+          if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
+            for (const ext of ["/index.tsx", "/index.jsx", "/index.ts", "/index.js"]) {
+              if (fs.existsSync(path.join(resolved, ext))) {
+                return prefix + importPath + ext + suffix;
+              }
+            }
           }
         }
       }
+
       return match;
     });
 
-    // 3. Rewrite bare npm package imports to esm.sh CDN (e.g. 'react' -> 'https://esm.sh/react@18.3.1?dev')
-    content = content.replace(/(import\s+[\s\S]*?\s+from\s+['"])(?!http:\/\/|https:\/\/|\.|\/)([^'"]+)(['"])/g, '$1https://esm.sh/$2$3');
-    content = content.replace(/(import\s+['"])(?!http:\/\/|https:\/\/|\.|\/)([^'"]+)(['"])/g, '$1https://esm.sh/$2$3');
-
-    // 4. Transpile JSX & TypeScript using sucrase
+    // 3. Transpile JSX & TypeScript using sucrase
     const transformed = sucrase.transform(content, { transforms: ["jsx", "typescript"] });
     res.type("application/javascript").send(transformed.code);
   } catch (err) {
     console.error(`JS Transpilation error for ${filePath}:`, err.message);
     const errCode = `
-import React from 'https://esm.sh/react@18.3.1?dev';
+import React from 'react';
 console.error("Transpilation error in ${path.basename(filePath)}:", ${JSON.stringify(err.message)});
 export default function TranspileErrorComponent() {
   return React.createElement('div', {
-    style: { padding: '20px', background: '#2a0a0a', color: '#ff6b6b', fontFamily: 'monospace', borderRadius: '8px', margin: '20px', border: '1px solid #ff4d4d' }
+    style: { padding: '24px', background: '#0f172a', color: '#f87171', fontFamily: 'system-ui, sans-serif', borderRadius: '12px', margin: '24px', border: '1px solid #334155' }
   }, [
-    React.createElement('h3', { key: 'h' }, 'Syntax Error in ${path.basename(filePath)}'),
-    React.createElement('pre', { key: 'p', style: { whiteSpace: 'pre-wrap' } }, ${JSON.stringify(err.message)})
+    React.createElement('h3', { key: 'h', style: { color: '#f43f5e', margin: '0 0 12px 0' } }, 'Syntax / Build Error in ${path.basename(filePath)}'),
+    React.createElement('pre', { key: 'p', style: { whiteSpace: 'pre-wrap', fontFamily: 'monospace', background: '#020617', padding: '12px', borderRadius: '6px' } }, ${JSON.stringify(err.message)})
   ]);
 }`;
     res.type("application/javascript").send(errCode);
@@ -166,25 +238,40 @@ function serveHtmlWithImportMap(htmlPath, res, rawProjectId) {
       html = html.replace(/(src|href)=["']\/(?!\/)([^"']+)["']/g, `$1="/workspaces/${rawProjectId}/$2"`);
     }
 
-    // Inject importmap into head if missing
-    if (!html.includes('type="importmap"')) {
-      const importMap = `
-<script type="importmap">
-{
-  "imports": {
-    "react": "https://esm.sh/react@18.3.1?dev",
-    "react-dom": "https://esm.sh/react-dom@18.3.1?dev",
-    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?dev",
-    "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime?dev",
-    "lucide-react": "https://esm.sh/lucide-react@0.344.0?dev"
-  }
-}
-</script>`;
+    // Always inject or update importmap
+    const importMapScript = `<script type="importmap">\n${JSON.stringify(PREVIEW_IMPORTMAP, null, 2)}\n</script>`;
+    if (html.includes('type="importmap"')) {
+      html = html.replace(/<script type="importmap">[\s\S]*?<\/script>/gi, importMapScript);
+    } else {
       if (html.includes("</head>")) {
-        html = html.replace("</head>", `${importMap}\n</head>`);
+        html = html.replace("</head>", `${importMapScript}\n</head>`);
       } else {
-        html = importMap + html;
+        html = importMapScript + html;
       }
+    }
+
+    // Inject global Runtime Error Boundary & Diagnostic Overlay
+    const errorBoundaryScript = `
+<script>
+window.addEventListener('error', function(e) {
+  console.error('[Preview Runtime Error]', e.error || e.message);
+  var root = document.getElementById('root') || document.body;
+  if (root && (!root.children || root.children.length === 0 || root.innerText.trim() === '')) {
+    var errBox = document.createElement('div');
+    errBox.style = 'padding: 24px; background: #0f172a; color: #f87171; border: 1px solid #334155; border-radius: 12px; font-family: system-ui, sans-serif; margin: 24px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);';
+    errBox.innerHTML = '<h3 style="margin:0 0 8px 0; color:#f43f5e; font-size:16px;">Runtime Exception Caught</h3><p style="font-size:13px; color:#cbd5e1; font-family:monospace; background:#020617; padding:10px; border-radius:6px; margin:8px 0;">' + (e.message || 'Script execution error') + '</p><p style="font-size:11px; color:#94a3b8;">Location: ' + (e.filename || 'script') + ':' + (e.lineno || 0) + '</p>';
+    root.appendChild(errBox);
+  }
+});
+window.addEventListener('unhandledrejection', function(e) {
+  console.error('[Unhandled Rejection]', e.reason);
+});
+</script>`;
+
+    if (html.includes("</head>")) {
+      html = html.replace("</head>", `${errorBoundaryScript}\n</head>`);
+    } else {
+      html = errorBoundaryScript + html;
     }
 
     res.type("text/html").send(html);
@@ -192,6 +279,24 @@ function serveHtmlWithImportMap(htmlPath, res, rawProjectId) {
     res.sendFile(htmlPath);
   }
 }
+
+// UI component mock provider for missing component libraries in previews
+app.get("/api/preview-mock/ui/:componentName", (req, res) => {
+  const comp = req.params.componentName || "Component";
+  const name = comp.charAt(0).toUpperCase() + comp.slice(1);
+  const code = `
+import React from 'react';
+export const ${name} = ({ children, className, variant, size, ...props }) => {
+  return React.createElement('button', {
+    className: \`px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-medium shadow-sm transition-colors \${className || ''}\`,
+    ...props
+  }, children || '${name}');
+};
+export default ${name};
+`;
+  const transformed = sucrase.transform(code, { transforms: ["jsx", "typescript"] });
+  res.type("application/javascript").send(transformed.code);
+});
 
 // ── Workspace Static & Smart HTML Router ──────────────────────────
 app.use("/workspaces/:projectId", (req, res, next) => {
@@ -227,12 +332,23 @@ app.use("/workspaces/:projectId", (req, res, next) => {
   if (relPath && relPath !== "index.html") {
     let candidateFile = path.join(projectDir, relPath);
     
-    // Check missing extensions for JS/JSX/TS/TSX
-    if (!fs.existsSync(candidateFile)) {
-      for (const ext of [".jsx", ".tsx", ".js", ".ts"]) {
+    // Check missing extensions or directory index fallback
+    if (!fs.existsSync(candidateFile) || fs.statSync(candidateFile).isDirectory()) {
+      let resolved = false;
+      for (const ext of [".tsx", ".jsx", ".ts", ".js"]) {
         if (fs.existsSync(candidateFile + ext)) {
           candidateFile = candidateFile + ext;
+          resolved = true;
           break;
+        }
+      }
+      if (!resolved && fs.existsSync(candidateFile) && fs.statSync(candidateFile).isDirectory()) {
+        for (const ext of ["/index.tsx", "/index.jsx", "/index.ts", "/index.js"]) {
+          if (fs.existsSync(path.join(candidateFile, ext))) {
+            candidateFile = path.join(candidateFile, ext);
+            resolved = true;
+            break;
+          }
         }
       }
     }
@@ -240,7 +356,7 @@ app.use("/workspaces/:projectId", (req, res, next) => {
     if (fs.existsSync(candidateFile) && fs.statSync(candidateFile).isFile()) {
       const ext = path.extname(candidateFile).toLowerCase();
       if ([".jsx", ".tsx", ".js", ".ts"].includes(ext)) {
-        return serveTranspiledJs(candidateFile, res);
+        return serveTranspiledJs(candidateFile, res, rawProjectId, projectDir);
       } else if (ext === ".html") {
         return serveHtmlWithImportMap(candidateFile, res, rawProjectId);
       }
