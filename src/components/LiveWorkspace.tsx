@@ -549,10 +549,20 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         triggerAutoSync(`feat: AI generated project - ${trimmed}`, saved);
       }
     } catch (err: unknown) {
-      console.error(err);
-      addLog(`Error: ${err instanceof Error ? err.message : "Generation failed"}`, "error");
-      await updateProjectStatus(supabase, project.id, "failed");
-      setProject((prev) => ({ ...prev, status: "failed" }));
+      const isAbort =
+        err instanceof Error &&
+        (err.name === "AbortError" ||
+          err.message.toLowerCase().includes("aborted") ||
+          err.message.toLowerCase().includes("cancelled"));
+
+      if (isAbort) {
+        addLog("Generation stream was cancelled or timed out.", "info");
+      } else {
+        console.error(err);
+        addLog(`Error: ${err instanceof Error ? err.message : "Generation failed"}`, "error");
+        await updateProjectStatus(supabase, project.id, "failed");
+        setProject((prev) => ({ ...prev, status: "failed" }));
+      }
     } finally {
       setIsGenerating(false);
     }

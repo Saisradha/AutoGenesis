@@ -22,7 +22,13 @@ export async function POST(request: Request) {
 
     // 3. Call Express backend to get generation
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 120_000); // 2 min total timeout
+    let timeoutId = setTimeout(() => controller.abort(), 300_000); // 5 min timeout for LLM generation
+
+    // Link request cancellation signal to controller
+    request.signal.addEventListener("abort", () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    });
 
     const response = await backendFetch("/api/generate", {
       method: "POST",
@@ -40,7 +46,6 @@ export async function POST(request: Request) {
     }
 
     // 4. Manually proxy the SSE stream to avoid undici "Error in input stream"
-    //    when Next.js directly forwards response.body on long-running connections.
     const backendReader = response.body?.getReader();
     if (!backendReader) {
       clearTimeout(timeoutId);
@@ -57,25 +62,37 @@ export async function POST(request: Request) {
           while (true) {
             const { done, value } = await backendReader.read();
             if (done) break;
+
+            // Reset timeout on every incoming backend chunk / heartbeat
+            clearTimeout(timeoutId);
+            timeoutId = setTimeout(() => controller.abort(), 300_000);
+
             streamController.enqueue(value);
           }
         } catch (err) {
-          // If the backend stream errors, send an SSE error event instead of crashing
+          const isAborted = controller.signal.aborted || request.signal.aborted;
           const errMsg = err instanceof Error ? err.message : "Stream interrupted";
-          console.error("SSE proxy stream error:", errMsg);
+          if (!isAborted) {
+            console.error("SSE proxy stream error:", errMsg);
+          }
           const errorEvent = `data: ${JSON.stringify({
             type: "error",
-            message: `Stream interrupted: ${errMsg}`,
+            message: isAborted ? "Generation timed out or was cancelled." : `Stream interrupted: ${errMsg}`,
           })}\n\n`;
-          streamController.enqueue(encoder.encode(errorEvent));
+          try {
+            streamController.enqueue(encoder.encode(errorEvent));
+          } catch {}
         } finally {
           clearTimeout(timeoutId);
           backendReader.releaseLock();
-          streamController.close();
+          try {
+            streamController.close();
+          } catch {}
         }
       },
       cancel() {
         clearTimeout(timeoutId);
+        controller.abort();
         backendReader.cancel().catch(() => {});
       },
     });

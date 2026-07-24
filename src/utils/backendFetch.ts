@@ -33,6 +33,9 @@ export async function backendFetch(
   let lastError: unknown = null;
 
   for (const url of urlsToTry) {
+    if (restOptions.signal?.aborted) {
+      throw new Error("This operation was aborted");
+    }
     try {
       const response = await fetch(url, {
         ...restOptions,
@@ -43,7 +46,14 @@ export async function backendFetch(
       return response;
     } catch (error: unknown) {
       lastError = error;
+      if (restOptions.signal?.aborted || (error instanceof Error && (error.name === "AbortError" || error.message.includes("aborted")))) {
+        throw error;
+      }
     }
+  }
+
+  if (restOptions.signal?.aborted) {
+    throw new Error("This operation was aborted");
   }
 
   // Quick retry on primary URL after a tiny delay if initial attempts failed
@@ -56,6 +66,9 @@ export async function backendFetch(
       cache: "no-store",
     });
   } catch (finalErr) {
+    if (restOptions.signal?.aborted || (finalErr instanceof Error && (finalErr.name === "AbortError" || finalErr.message.includes("aborted")))) {
+      throw finalErr;
+    }
     const msg = finalErr instanceof Error ? finalErr.message : String(finalErr);
     console.error(`Backend fetch failed for URL: ${primaryUrl}. Error:`, finalErr);
 
