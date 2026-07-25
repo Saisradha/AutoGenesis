@@ -87,11 +87,14 @@ const ALLOWED_ORIGINS = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
 
 const metricsService = require("./services/metricsService");
 
+const { httpLoggerMiddleware } = require("./middleware/structuredLogger");
+
 const app = express();
 
 app.use(cors({ origin: ALLOWED_ORIGINS }));
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+app.use(httpLoggerMiddleware);
 
 // Metrics middleware
 app.use((req, res, next) => {
