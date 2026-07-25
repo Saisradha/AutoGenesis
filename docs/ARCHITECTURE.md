@@ -1,77 +1,134 @@
-# AutoGenesis System Architecture & Production Documentation
+# System Architecture
 
-## Executive Overview
+[Back to Documentation Index](file:///c:/Mini-project_/AutoGenesis/docs/README.md) | [Previous: Features](file:///c:/Mini-project_/AutoGenesis/docs/Features.md)
 
-**AutoGenesis** is a full-stack, enterprise-grade AI software engineering platform. It provides developers and teams with an autonomous AI coding environment, Git synchronization, multi-provider deployment engine, real-time observability, and billing infrastructure.
+---
+
+## Overall Architecture Overview
+
+AutoGenesis follows a decoupled **Client-Server Architecture** comprising a Next.js 16 frontend app, an Express 5 backend server, a real-time WebSocket layer via Socket.io, an OpenRouter AI orchestration pipeline, and a Supabase PostgreSQL database.
 
 ```mermaid
-flowchart TD
-    subgraph Client["Next.js 16 Web Application"]
-        UI["Monaco Editor IDE"]
-        GitPanel["Git & Visual Diff Engine"]
-        AIUI["AI Chat & Task Execution"]
-        DeployUI["Cloud Deployment Hub"]
-        ObsUI["Observability Telemetry"]
+graph TB
+    subgraph Client Layer [Next.js 16 Frontend]
+        UI[Workspace & Dashboard UI]
+        Monaco[Monaco Code Editor]
+        SucrasePreview[Sucrase In-Browser Preview Iframe]
+        SocketClient[Socket.io Client]
     end
 
-    subgraph Backend["Node.js / Express Services"]
-        OrchestrationService["AI Task Orchestrator & Patcher"]
-        GitService["Git Version Control Engine"]
-        DeploymentEngine["Multi-Provider Deployer (Vercel/Docker/Netlify)"]
-        SecurityMiddleware["Rate Limiter & Audit Logger"]
-        BillingService["Stripe & Credits Manager"]
-        BetaService["Feedback & Feature Flags Engine"]
+    subgraph API Layer [Next.js Server API Routes]
+        AuthRoutes[/api/auth/*]
+        GitRoutes[/api/git/*]
+        ProjectRoutes[/api/project/*]
     end
 
-    subgraph Storage["Databases & Caches"]
-        SupabaseDB["Supabase PostgreSQL (Migrations 0001-0011)"]
-        LocalFileSystem["Isolated Workspace Worktrees"]
-        TelemetryCache["Memory Telemetry & Audit Stores"]
+    subgraph Backend Layer [Node.js Express 5 Engine]
+        SocketServer[Socket.io Server]
+        Planner[AI Planner Subsystem]
+        Editor[AI Editor Subsystem]
+        Patcher[AI Patching Engine]
+        MemoryService[Context Memory Manager]
+        DocEngine[Documentation Generator]
     end
 
-    Client <-->|REST API + Socket.IO| Backend
-    Backend <--> SupabaseDB
-    Backend <--> LocalFileSystem
-    Backend <--> TelemetryCache
+    subgraph Cloud Infrastructure
+        OpenRouter[OpenRouter AI Platform - Gemini 2.0 / Llama 4]
+        Supabase[(Supabase PostgreSQL Database + SSR Auth)]
+    end
+
+    UI <--> SocketClient
+    SocketClient <-->|WebSocket Stream| SocketServer
+    UI <--> AuthRoutes
+    UI <--> GitRoutes
+    UI <--> ProjectRoutes
+    
+    AuthRoutes <--> Supabase
+    ProjectRoutes <--> Supabase
+    
+    SocketServer <--> Planner
+    SocketServer <--> Editor
+    SocketServer <--> Patcher
+    Planner <--> OpenRouter
+    Editor <--> OpenRouter
+    Patcher <--> OpenRouter
+    
+    SucrasePreview <---|AST Transpiled JS| Monaco
 ```
 
 ---
 
-## Core System Layers
+## 1. Frontend Architecture (`src/`)
 
-### 1. Workspace & Monaco IDE Layer (`src/components/LiveWorkspace.tsx`)
-- High-performance web-based IDE powered by Monaco Editor (`@monaco-editor/react`).
-- Auto-save state persistence with session snapshots in local storage and database.
-- Integrated terminal, visual side-by-side git diff viewer, task history, and command palette (`Ctrl+K`).
+- **Framework**: Next.js 16 (App Router) with React 19 server/client components.
+- **State Management**: React State (`useState`, `useReducer`), Context API, and ref hooks.
+- **Client Transpilation Pipeline**: When code is generated or edited, modern JSX/TSX is transpiled inside the browser using **Sucrase**. Transpiled ECMAScript is injected into a sandboxed `<iframe>` to achieve sub-10ms hot reloading without requiring remote web server builds.
 
-### 2. AI Task Orchestration Engine (`backend/services/generationService.js`, `backend/ai/`)
-- Decomposes complex user goals into atomic execution steps.
-- Multi-tool streaming generator supporting code creation, file modifications, terminal command execution, and test runs.
-- Self-healing retry loop: automatically analyzes errors and applies corrective diff patches.
-- Context compression & token budget management.
+---
 
-### 3. Enterprise Git Engine (`backend/services/gitService.js`, `src/components/workspace/GitDiffModal.tsx`)
-- Full branch management (create, switch, merge, pull, push).
-- Side-by-side diff viewer with single-click commit restoration.
-- Upstream GitHub sync support.
+## 2. Backend Architecture (`backend/`)
 
-### 4. Multi-Provider Deployment Engine (`backend/services/deployment/`)
-- Unified interface for multiple deployment adapters:
-  - **Vercel** (`vercel.json` generator)
-  - **Docker** (`Dockerfile` & `docker-compose.yml` builder)
-  - **Netlify** (`netlify.toml` publisher)
-  - **Node.js Process Runner**
-- Built-in domain SSL manager, secrets environment manager, real-time log stream, and single-click rollback engine.
+- **Framework**: Express 5 on Node.js >= 20.
+- **Communication Protocol**: Dual HTTP REST and Socket.io WebSockets (`PORT 5000`).
+- **AI Modules**:
+  - `planner.js`: Analyzes user prompt and generates high-level project architecture & file tree blueprint.
+  - `editor.js`: Generates full code for individual files.
+  - `patcher.js`: Applies localized diff modifications for chat edits.
+  - `healer.js`: Resolves AST syntax errors.
+  - `memory.js`: Manages rolling conversational window & project context.
+  - `docEngine.js`: Compiles markdown documentation.
 
-### 5. Security & Rate Limiting (`backend/middleware/rateLimiter.js`, `backend/middleware/auditLogger.js`)
-- Sliding-window rate limiter on high-cost endpoints (`/api/ai/*`, `/api/git/*`).
-- Compliance audit logger tracking user actions, IP addresses, and timestamps.
-- Input validation, CSP header enforcement, and secret encryption at rest.
+---
 
-### 6. Billing & Subscription Engine (`backend/services/billingService.js`, `src/components/workspace/BillingModal.tsx`)
-- Tiers: **Free** (500 credits/mo), **Pro** ($29/mo - 2,000 credits), **Enterprise** ($99/mo - 10,000 credits).
-- Stripe Checkout integration and automated credit usage deduction.
+## 3. Real-Time Generation Sequence Diagram
 
-### 7. Observability & Telemetry (`backend/services/observabilityService.js`, `src/components/workspace/ObservabilityDashboard.tsx`)
-- Real-time CPU, RAM, heap usage metrics.
-- API latency monitoring and error stack trace inspector.
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Frontend as Next.js Client
+    participant Backend as Express Socket.io Server
+    participant AI as OpenRouter API
+    participant Disk as Local File Workspace
+
+    User->>Frontend: Enters Prompt ("Build a SaaS landing page")
+    Frontend->>Backend: emit("generation:start", { prompt, model })
+    Backend->>AI: Send Architecture Planning Prompt
+    AI-->>Backend: Return JSON File Tree Blueprint
+    Backend-->>Frontend: emit("generation:plan", { plan })
+    
+    loop For Each File in Blueprint
+        Backend->>AI: Send File Generation Request
+        AI-->>Backend: Stream File Code
+        Backend->>Disk: Write File to backend/workspaces/<id>/
+        Backend-->>Frontend: emit("generation:file_created", { path, content })
+        Frontend->>Frontend: Transpile JS with Sucrase & update Iframe
+    end
+    
+    Backend->>Backend: Run Analyzer & DocEngine
+    Backend-->>Frontend: emit("generation:complete", { summary })
+```
+
+---
+
+## 4. Component Hierarchy
+
+```mermaid
+graph TD
+    RootLayout[RootLayout src/app/layout.tsx]
+    
+    RootLayout --> DashboardPage[DashboardPage src/app/dashboard/page.tsx]
+    RootLayout --> WorkspacePage[WorkspacePage src/app/workspace/page.tsx]
+    
+    WorkspacePage --> LiveWorkspace[LiveWorkspace src/components/LiveWorkspace.tsx]
+    
+    LiveWorkspace --> HeaderBar[HeaderBar / Action Toolbar]
+    LiveWorkspace --> FileExplorer[FileExplorer src/components/workspace/FileExplorer.tsx]
+    LiveWorkspace --> MonacoEditor[MonacoEditorWrapper src/components/workspace/MonacoEditorWrapper.tsx]
+    LiveWorkspace --> LivePreview[LivePreview src/components/workspace/LivePreview.tsx]
+    LiveWorkspace --> AIChatSidebar[AIChatSidebar src/components/workspace/AIChatSidebar.tsx]
+```
+
+---
+
+[Next: Tech Stack ➔](file:///c:/Mini-project_/AutoGenesis/docs/Tech-Stack.md)
