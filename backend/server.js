@@ -85,11 +85,25 @@ const ALLOWED_ORIGINS = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+const metricsService = require("./services/metricsService");
+
 const app = express();
 
 app.use(cors({ origin: ALLOWED_ORIGINS }));
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+
+// Metrics middleware
+app.use((req, res, next) => {
+  metricsService.recordHttpRequest();
+  next();
+});
+
+// Prometheus Metrics Endpoint
+app.get("/metrics", (req, res) => {
+  res.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+  res.send(metricsService.generatePrometheusMetrics());
+});
 
 // Shared Importmap definition for browser preview execution
 const PREVIEW_IMPORTMAP = {
