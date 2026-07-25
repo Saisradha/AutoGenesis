@@ -102,10 +102,22 @@ app.use((req, res, next) => {
   next();
 });
 
+const errorTracker = require("./services/errorTracker");
+
 // Prometheus Metrics Endpoint
 app.get("/metrics", (req, res) => {
   res.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
   res.send(metricsService.generatePrometheusMetrics());
+});
+
+// Admin Error Tracking Dashboard Endpoint
+app.get("/api/admin/errors", (req, res) => {
+  const { limit, category } = req.query;
+  const errors = errorTracker.getRecentErrors(
+    parseInt(limit, 10) || 50,
+    category
+  );
+  res.json({ success: true, count: errors.length, errors });
 });
 
 // Shared Importmap definition for browser preview execution
