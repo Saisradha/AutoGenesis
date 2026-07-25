@@ -77,16 +77,8 @@ const observabilityService = require("./services/observabilityService");
 const WORKSPACES_DIR = path.join(__dirname, "workspaces");
 
 
-// ── Environment validation ──────────────────────────────────────────────
-const REQUIRED_ENV_VARS = ["OPENROUTER_API_KEY"];
-const missing = REQUIRED_ENV_VARS.filter((key) => !process.env[key]);
-if (missing.length > 0) {
-  console.error(
-    `Missing required environment variable(s): ${missing.join(", ")}.\n` +
-      "Create backend/.env (see backend/.env.example) before starting the server."
-  );
-  process.exit(1);
-}
+const { validateEnv } = require("./middleware/envValidator");
+validateEnv();
 
 const ALLOWED_ORIGINS = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
   .split(",")
