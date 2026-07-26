@@ -125,13 +125,19 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
   const allFileChanges = [];
   const explanations = [];
 
+  // Build file tree representation for documentation engines
+  let fileTreeStr = "";
+  if (index && index.files) {
+    fileTreeStr = Object.keys(index.files).map(f => `├── ${f}`).join("\n");
+  }
+
   // Auto-synthesize PRD.md & ImplementationPlan.md (with empty content guard)
   try {
     if (progressCallback) progressCallback("planning", "Generating Product Requirements Document (PRD.md)...");
-    const prdMd = await plannerService.generatePRD(prompt);
+    const prdMd = await plannerService.generatePRD(prompt, "react", fileTreeStr);
     
     if (progressCallback) progressCallback("planning", "Generating Implementation Plan (ImplementationPlan.md)...");
-    const implPlanMd = await plannerService.generateImplementationPlan(prompt, prdMd);
+    const implPlanMd = await plannerService.generateImplementationPlan(prompt, prdMd, fileTreeStr);
 
     // Only write PRD if content is substantial (>50 chars)
     if (prdMd && prdMd.trim().length > 50) {

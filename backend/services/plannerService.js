@@ -1,7 +1,7 @@
 /**
  * AutoGenesis AI Planning Service — AI Product Manager & Systems Architect Engine v2
  * Generates project-specific Product Requirements Documents (PRD.md) and
- * Technical Implementation Plans (ImplementationPlan.md).
+ * Technical Implementation Plans (ImplementationPlan.md) with complete project folder trees.
  */
 
 const path = require("path");
@@ -12,9 +12,9 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
 
 /**
- * Generate an AI Product Manager PRD (PRD.md)
+ * Generate an AI Product Manager PRD (PRD.md) with complete project structure
  */
-async function generatePRD(prompt, framework = "react") {
+async function generatePRD(prompt, framework = "react", fileTreeStr = "") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     throw new Error("OPENROUTER_API_KEY is not set.");
@@ -63,8 +63,10 @@ The PRD MUST be formatted in clean, rich Markdown and include the following 18 c
 ## 11. Non-Functional Requirements
 - Performance SLAs (<100ms response), Security (OWASP, RBAC, Encryption), Accessibility (WCAG 2.1 AA), SEO, Observability.
 
-## 12. Information Architecture, Navigation & Sitemap
+## 12. Information Architecture, Complete Project Folder Structure & Sitemap
+- MANDATORY: Include an exhaustive ASCII directory tree (\`\`\`text ... \`\`\`) mapping EVERY file and folder in the project architecture.
 - Complete sitemap tree, navigation hierarchy, active route states, and deep linking structure.
+${fileTreeStr ? `\nEXISTING WORKSPACE FILE TREE:\n${fileTreeStr}\n` : ""}
 
 ## 13. UI/UX Design System Guidelines
 - Color Palette (Primary, Secondary, Surface, Text), Typography scale, Grid spacing, Component styling, Micro-animations.
@@ -99,7 +101,7 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
         model: MODEL,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: buildMultimodalMessage(`FRAMEWORK TARGET: ${framework}\n\nUSER PROMPT: ${prompt}`) },
+          { role: "user", content: buildMultimodalMessage(`FRAMEWORK TARGET: ${framework}\n\nUSER PROMPT: ${prompt}${fileTreeStr ? `\n\nPROJECT FILES:\n${fileTreeStr}` : ""}`) },
         ],
         max_tokens: 12000,
         temperature: 0.3,
@@ -115,19 +117,19 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
     const markdown = data.choices?.[0]?.message?.content || "";
     if (markdown.trim().length < 100) {
       console.warn("[PlannerService] PRD generation returned short content, generating domain-tailored fallback.");
-      return generateDomainPRDFallback(prompt, framework);
+      return generateDomainPRDFallback(prompt, framework, fileTreeStr);
     }
     return markdown.trim();
   } catch (error) {
     console.error("PRD Generation Error:", error.message);
-    return generateDomainPRDFallback(prompt, framework);
+    return generateDomainPRDFallback(prompt, framework, fileTreeStr);
   }
 }
 
 /**
- * Generate an AI Lead Architect Implementation Plan (ImplementationPlan.md)
+ * Generate an AI Lead Architect Implementation Plan (ImplementationPlan.md) with complete project structure
  */
-async function generateImplementationPlan(prompt, prdContent) {
+async function generateImplementationPlan(prompt, prdContent, fileTreeStr = "") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     throw new Error("OPENROUTER_API_KEY is not set.");
@@ -151,8 +153,10 @@ The document MUST be formatted in Markdown and include the following sections:
 ## 3. Engineering Dependency Graph
 - Visual Mermaid diagram (\`\`\`mermaid graph TD ... \`\`\`) illustrating task dependencies from DB → Auth → API → UI → Testing → Deploy.
 
-## 4. File-Level Implementation Map
+## 4. Complete Project Directory Structure & File Map
+- MANDATORY: Include an exhaustive ASCII directory tree (\`\`\`text ... \`\`\`) showing the complete project folder hierarchy, all component locations, page routes, backend scripts, styling tokens, and static assets.
 - Folder structure tree, new files to create, files to modify, API routes, component hierarchy, database migrations.
+${fileTreeStr ? `\nEXISTING WORKSPACE FILE TREE:\n${fileTreeStr}\n` : ""}
 
 ## 5. Multi-Phase Execution Plan
 Detailed breakdown across 8-10 phases (Architecture, DB, Auth, Core Backend, Component Library, Pages, Interactivity, Testing, Security, Deploy).
@@ -194,7 +198,7 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
         model: MODEL,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: buildMultimodalMessage(`USER PROMPT: ${prompt}\n\nPRD SPECIFICATION:\n${prdContent}`) },
+          { role: "user", content: buildMultimodalMessage(`USER PROMPT: ${prompt}\n\nPRD SPECIFICATION:\n${prdContent}${fileTreeStr ? `\n\nPROJECT FILES:\n${fileTreeStr}` : ""}`) },
         ],
         max_tokens: 12000,
         temperature: 0.3,
@@ -210,19 +214,19 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
     const markdown = data.choices?.[0]?.message?.content || "";
     if (markdown.trim().length < 100) {
       console.warn("[PlannerService] Implementation Plan returned short content, generating domain fallback.");
-      return generateDomainPlanFallback(prompt, prdContent);
+      return generateDomainPlanFallback(prompt, prdContent, fileTreeStr);
     }
     return markdown.trim();
   } catch (error) {
     console.error("Implementation Plan Generation Error:", error.message);
-    return generateDomainPlanFallback(prompt, prdContent);
+    return generateDomainPlanFallback(prompt, prdContent, fileTreeStr);
   }
 }
 
 /**
  * Domain-specific PRD Fallback Generator (Guarantees zero empty files and rich domain docs)
  */
-function generateDomainPRDFallback(prompt, framework) {
+function generateDomainPRDFallback(prompt, framework, fileTreeStr = "") {
   const title = prompt.length > 60 ? prompt.slice(0, 60) + "..." : prompt;
   return `# Product Requirements Document (PRD) — ${title}
 
@@ -275,11 +279,20 @@ This document defines the product requirements for **${prompt}**, designed as a 
 - **Security**: Strict input sanitization, HTTPS enforcement, CORS origin policies.
 - **SEO & Accessibility**: Semantic HTML5 tags (\`<header>\`, \`<main>\`, \`<nav>\`, \`<footer>\`), ARIA attributes.
 
-## 12. Information Architecture, Navigation & Sitemap
-- \`/index.html\` (Home / Hero / Overview)
-- \`/pages/features.html\` (Feature Showcase & Filter Tabs)
-- \`/pages/details.html\` (Item Details & Deep View)
-- \`/pages/contact.html\` (Contact & Support Form)
+## 12. Information Architecture, Complete Project Folder Structure & Sitemap
+\`\`\`text
+project-root/
+├── PRD.md                       # Product Requirements Document
+├── ImplementationPlan.md        # Technical execution plan
+├── index.html                   # Home page / Hero / Landing layout
+├── style.css                    # Design system, glassmorphism tokens, CSS utilities
+├── script.js                    # Interactive controllers, filter tabs, modal managers
+${fileTreeStr ? fileTreeStr : `├── pages/                       # Multi-page application views
+│   ├── features.html            # Feature showcase page
+│   ├── details.html             # Item details page
+│   └── contact.html             # Support & contact form`}
+└── assets/                      # Shared media assets & SVGs
+\`\`\`
 
 ## 13. UI/UX Design System Guidelines
 - **Color Palette**: Slate 900 (\`#0F172A\`), Slate 800 (\`#1E293B\`), Indigo Accent (\`#6366F1\`), Pink Secondary (\`#EC4899\`).
@@ -306,7 +319,7 @@ This document defines the product requirements for **${prompt}**, designed as a 
 /**
  * Domain-specific Implementation Plan Fallback Generator
  */
-function generateDomainPlanFallback(prompt, prdContent) {
+function generateDomainPlanFallback(prompt, prdContent, fileTreeStr = "") {
   return `# Technical Implementation Plan — ${prompt}
 
 ## 1. System Architecture & Topology
@@ -328,12 +341,20 @@ graph TD
     Test --> Deploy[Production Deployment]
 \`\`\`
 
-## 4. File-Level Implementation Map
-- \`index.html\` — Main landing hero & primary navigation
-- \`style.css\` — Design tokens, color palette, glassmorphism, responsive utilities
-- \`script.js\` — Navigation controller, modal managers, form validation, filter logic
-- \`PRD.md\` — Comprehensive Product Requirements Document
-- \`ImplementationPlan.md\` — Technical execution spec
+## 4. Complete Project Directory Structure & File Map
+\`\`\`text
+project-root/
+├── PRD.md                       # Product Requirements Document
+├── ImplementationPlan.md        # Technical execution plan
+├── index.html                   # Home page / Hero / Landing layout
+├── style.css                    # Design system, glassmorphism tokens, CSS utilities
+├── script.js                    # Interactive controllers, filter tabs, modal managers
+${fileTreeStr ? fileTreeStr : `├── pages/                       # Multi-page application views
+│   ├── features.html            # Feature showcase page
+│   ├── details.html             # Item details page
+│   └── contact.html             # Support & contact form`}
+└── assets/                      # Shared media assets & SVGs
+\`\`\`
 
 ## 5. Multi-Phase Execution Plan
 
