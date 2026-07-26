@@ -130,7 +130,9 @@ class BaseAdapter {
       cloudflare: "pages.dev",
     }[this.name] || "local.net";
 
-    const cleanProjectName = `autogenesis-${projectId.substring(0, 8)}`;
+    const cleanProjectName = this.name === "vercel" 
+      ? `autogenesis-${projectId.substring(0, 8)}-sradha` 
+      : `autogenesis-${projectId.substring(0, 8)}`;
     const cloudTargetUrl = environment === "production" 
       ? `https://${cleanProjectName}.${suffix}`
       : `https://${cleanProjectName}-${environment}-${deployId.substring(4)}.${suffix}`;

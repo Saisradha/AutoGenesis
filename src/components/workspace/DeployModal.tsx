@@ -151,7 +151,9 @@ export default function DeployModal({
   const cleanId = projectId ? projectId.substring(0, 8) : "workspace";
   
   const cloudSuffix = provider === "netlify" ? "netlify.app" : provider === "cloudflare" ? "pages.dev" : "vercel.app";
-  const webTargetUrl = `https://autogenesis-${cleanId}.${cloudSuffix}`;
+  const webTargetUrl = provider === "vercel" 
+    ? `https://autogenesis-${cleanId}-sradha.vercel.app` 
+    : `https://autogenesis-${cleanId}.${cloudSuffix}`;
   const localPreviewUrl = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
 
   const isCloudVerified = activeUrl && !activeUrl.includes("127.0.0.1") && !activeUrl.includes("localhost");
