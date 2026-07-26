@@ -1582,16 +1582,16 @@ app.get("/api/deployment/status", (req, res) => {
     if (fs.existsSync(historyPath)) {
       try {
         history = JSON.parse(fs.readFileSync(historyPath, "utf8"));
-        history = history.map((item) => ({
-          ...item,
-          url: `http://127.0.0.1:5000/workspaces/${projectId}`,
-          localUrl: `http://127.0.0.1:5000/workspaces/${projectId}`,
-          cloudTargetUrl:
-            item.cloudTargetUrl ||
-            (item.url && !item.url.includes("127.0.0.1")
-              ? item.url
-              : `https://${projectId.toLowerCase().replace(/[^a-z0-9]/g, "-")}.vercel.app`),
-        }));
+        history = history.map((item) => {
+          const isLiveCloud = item.url && !item.url.includes("127.0.0.1") && !item.url.includes("local");
+          const realUrl = isLiveCloud ? item.url : `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
+          return {
+            ...item,
+            url: realUrl,
+            localUrl: `http://127.0.0.1:5000/workspaces/${projectId}/index.html`,
+            cloudTargetUrl: item.cloudTargetUrl || realUrl,
+          };
+        });
       } catch (e) {}
     }
 

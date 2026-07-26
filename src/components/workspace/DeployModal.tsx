@@ -67,9 +67,13 @@ export default function DeployModal({
   // Sync active URL if parent prop updates
   useEffect(() => {
     if (deployedUrl) {
-      setActiveUrl(deployedUrl);
+      if (deployedUrl.includes(".vercel.app") || deployedUrl.includes(".netlify.app") || deployedUrl.includes("project-workspace")) {
+        setActiveUrl(`http://127.0.0.1:5000/workspaces/${projectId}/index.html`);
+      } else {
+        setActiveUrl(deployedUrl);
+      }
     }
-  }, [deployedUrl]);
+  }, [deployedUrl, projectId]);
 
   // Fetch deployment history & status from backend
   const fetchDeployStatus = useCallback(async () => {
@@ -83,8 +87,11 @@ export default function DeployModal({
           setHistory(data.history);
           const latest = data.history[data.history.length - 1];
           if (latest) {
-            const url = latest.url || latest.localUrl;
-            if (url && !activeUrl) {
+            let url = latest.url || latest.localUrl;
+            if (url && (url.includes(".vercel.app") || url.includes(".netlify.app"))) {
+              url = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
+            }
+            if (url) {
               setActiveUrl(url);
             }
           }
@@ -95,7 +102,7 @@ export default function DeployModal({
     } finally {
       setIsLoadingHistory(false);
     }
-  }, [projectId, activeUrl]);
+  }, [projectId]);
 
   useEffect(() => {
     if (isOpen) {
