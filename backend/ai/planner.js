@@ -1,7 +1,7 @@
 const { SYSTEM_PLANNER, getPromptForAgent } = require("./prompts");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "openrouter/free";
+const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
 
 /**
  * Phase 5 — Mode-aware execution plan generator.
