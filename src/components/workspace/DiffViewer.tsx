@@ -16,6 +16,7 @@ interface DiffViewerProps {
   diffLines: DiffLine[];
   onAccept: () => void;
   onReject: () => void;
+  onAcceptAll?: () => void;
 }
 
 export default function DiffViewer({
@@ -25,6 +26,7 @@ export default function DiffViewer({
   diffLines = [],
   onAccept,
   onReject,
+  onAcceptAll,
 }: DiffViewerProps) {
   const [viewMode, setViewMode] = useState<"unified" | "split">("unified");
 
@@ -242,14 +244,22 @@ export default function DiffViewer({
               onClick={onReject}
               className="px-4 py-2 border border-red-900/30 hover:border-red-900/50 bg-red-950/10 text-red-400 hover:bg-red-950/20 font-bold text-xs rounded-xl transition-all cursor-pointer"
             >
-              Reject Changes
+              Reject
             </button>
             <button
               onClick={onAccept}
-              className="px-5 py-2 bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-400 hover:to-emerald-500 font-bold text-xs text-white rounded-xl shadow-lg shadow-teal-500/10 hover:shadow-teal-500/25 flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-4 py-2 border border-teal-500/30 bg-teal-500/10 hover:bg-teal-500/20 font-bold text-xs text-teal-300 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
             >
-              <Check className="w-4 h-4" /> Accept & Apply Changes
+              <Check className="w-3.5 h-3.5" /> Accept
             </button>
+            {onAcceptAll && (
+              <button
+                onClick={onAcceptAll}
+                className="px-5 py-2 bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-400 hover:to-emerald-500 font-bold text-xs text-white rounded-xl shadow-lg shadow-teal-500/20 flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <CheckSquare className="w-3.5 h-3.5" /> Accept All
+              </button>
+            )}
           </div>
         </div>
       </motion.div>
