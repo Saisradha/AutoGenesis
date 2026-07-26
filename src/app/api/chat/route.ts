@@ -4,13 +4,9 @@ import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
 export async function POST(request: Request) {
   try {
-    // 1. Authenticate user
+    // 1. Authenticate user (support local anonymous mode)
     const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
 
     // 2. Parse request body
     const body = await request.json();

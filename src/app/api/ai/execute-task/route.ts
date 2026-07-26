@@ -5,10 +5,7 @@ import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
 
     const { projectId, task } = await request.json();
     if (!projectId || !task) {
