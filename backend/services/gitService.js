@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
+const { execSync, execFileSync } = require("child_process");
 
 const WORKSPACES_DIR = path.join(__dirname, "..", "workspaces");
 
@@ -120,25 +120,42 @@ function gitInit(projectId) {
 }
 
 /**
- * Stage and commit changes
+ * Stage and commit changes safely
  */
 function gitCommit(projectId, message) {
   const workspacePath = getWorkspacePath(projectId);
   gitInit(projectId);
 
-  // Check if there are any changes
+  // Check if there are any pending changes
   const status = runGitCommand(workspacePath, "git status --porcelain");
   if (!status) {
     return false; // No changes to commit
   }
 
+  // 1. Stage all changes
   runGitCommand(workspacePath, "git add .");
-  
-  const commitMsg = message || "chore: update workspace files";
-  // Safe committing: handle quotes
-  const escapedMsg = commitMsg.replace(/"/g, '\\"');
-  runGitCommand(workspacePath, `git commit -m "${escapedMsg}"`);
-  return true;
+
+  // 2. Format & sanitize commit message (single line title, max 120 chars)
+  let cleanMsg = (message || "chore: update workspace files").trim();
+  cleanMsg = cleanMsg.split("\n")[0].trim();
+  if (cleanMsg.length > 120) {
+    cleanMsg = cleanMsg.slice(0, 117) + "...";
+  }
+  if (!cleanMsg) {
+    cleanMsg = "chore: update workspace files";
+  }
+
+  try {
+    execFileSync("git", ["commit", "-m", cleanMsg], {
+      cwd: workspacePath,
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    return true;
+  } catch (error) {
+    console.warn("gitCommit warning:", error.stderr || error.message);
+    return false;
+  }
 }
 
 /**
@@ -152,21 +169,27 @@ function gitPush(projectId, remoteUrl) {
     throw new Error("Remote repository URL is required for push.");
   }
 
-  // Configure remote origin
+  // Configure remote origin safely
   try {
-    runGitCommand(workspacePath, "git remote remove origin");
+    execFileSync("git", ["remote", "remove", "origin"], {
+      cwd: workspacePath,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
   } catch (e) {
     // Ignore error if origin didn't exist
   }
 
-  runGitCommand(workspacePath, `git remote add origin ${remoteUrl}`);
+  execFileSync("git", ["remote", "add", "origin", remoteUrl], {
+    cwd: workspacePath,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
 
   // Push main branch to origin
   try {
-    // Perform git push. Timeout after 15 seconds to prevent hanging on authentication prompts
-    execSync("git push -u origin main", {
+    execFileSync("git", ["push", "-u", "origin", "main"], {
       cwd: workspacePath,
       timeout: 15000,
+      encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
     });
     return "success";
