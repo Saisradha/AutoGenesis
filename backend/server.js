@@ -2336,18 +2336,17 @@ const PORT = process.env.PORT || 5000;
 
 server.on("error", async (err) => {
   if (err.code === "EADDRINUSE") {
+    console.warn(`\n⚠️ Port ${PORT} is currently occupied by an existing backend process. Restarting on port ${PORT}...`);
     try {
-      const checkRes = await fetch(`http://127.0.0.1:${PORT}/health`).catch(() => null);
-      if (checkRes && checkRes.ok) {
-        console.log(`\n✅ AutoGenesis Backend is ALREADY active and listening on port ${PORT}.`);
-        process.exit(0);
+      if (process.platform === "win32") {
+        require("child_process").execSync(`for /f "tokens=5" %a in ('netstat -aon ^| findstr :${PORT} ^| findstr LISTENING') do taskkill /F /PID %a`, { stdio: "ignore" });
+      } else {
+        require("child_process").execSync(`fuser -k ${PORT}/tcp`, { stdio: "ignore" });
       }
     } catch (e) {}
-
-    console.log(
-      `\nℹ️ Port ${PORT} is already in use by an active backend instance. Server ready at http://127.0.0.1:${PORT}\n`
-    );
-    process.exit(0);
+    setTimeout(() => {
+      server.listen(PORT, "0.0.0.0");
+    }, 1000);
   } else {
     console.error("Server error:", err);
   }
