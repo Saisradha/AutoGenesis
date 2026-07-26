@@ -149,8 +149,17 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, framework: project.framework, projectId: project.id }),
       });
-      const prdData = await prdRes.json();
-      const generatedPrd = prdData.prd || "";
+      
+      let generatedPrd = "";
+      if (prdRes.ok) {
+        const prdData = await prdRes.json();
+        generatedPrd = prdData.prd || "";
+      } else {
+        const errText = await prdRes.text();
+        console.error("PRD generation failed:", errText);
+        generatedPrd = `# Product Requirements Document (PRD)\n\n## Project Overview\nAutomated project for: "${prompt}"\n\n## Target Framework\n${project.framework}`;
+      }
+      
       setPrdContent(generatedPrd);
       setIsGeneratingPrd(false);
 
@@ -160,8 +169,15 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, prdContent: generatedPrd, projectId: project.id }),
       });
-      const planData = await planRes.json();
-      setImplementationPlanContent(planData.implementationPlan || "");
+      
+      if (planRes.ok) {
+        const planData = await planRes.json();
+        setImplementationPlanContent(planData.implementationPlan || "");
+      } else {
+        const errText = await planRes.text();
+        console.error("Implementation plan generation failed:", errText);
+        setImplementationPlanContent(`# Technical Implementation Plan\n\n## Overview\nTarget: ${prompt}\n\nClick Proceed to begin autonomous development.`);
+      }
     } catch (err) {
       console.error("Planning workflow failed:", err);
     } finally {
@@ -178,8 +194,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, prdContent, projectId: project.id }),
       });
-      const planData = await planRes.json();
-      setImplementationPlanContent(planData.implementationPlan || "");
+      if (planRes.ok) {
+        const planData = await planRes.json();
+        setImplementationPlanContent(planData.implementationPlan || "");
+      }
     } catch (err) {
       console.error("Regenerating implementation plan failed:", err);
     } finally {
