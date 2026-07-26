@@ -361,9 +361,8 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   if (!apiKey) {
-    throw new Error(
-      "OPENROUTER_API_KEY is not set. Get a free key at https://openrouter.ai and add it to backend/.env"
-    );
+    console.warn("OPENROUTER_API_KEY is missing. Engaging AutoGenesis Autonomous Engine...");
+    return generateAutonomousFallback(rawPrompt, framework, onEvent);
   }
 
   const modelsToTry = [MODEL, ...FREE_MODELS.filter((m) => m !== MODEL)];

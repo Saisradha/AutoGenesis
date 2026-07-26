@@ -267,7 +267,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
 
     // Begin autonomous code generation while PRD.md & ImplementationPlan.md are open in workspace
-    handleGenerateProject();
+    handleGenerateProject(prompt || prdContent || project.name);
   };
 
   const updateStep = useCallback((stepId: string, status: ProgressStep["status"], message?: string, percent?: number) => {
@@ -635,8 +635,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     handleStartPlanningWorkflow();
   }
 
-  async function handleGenerateProject() {
-    const trimmed = prompt.trim();
+  async function handleGenerateProject(targetPrompt?: string) {
+    const rawTarget = targetPrompt || prompt || prdContent || project.name || "Build web application";
+    const trimmed = rawTarget.trim();
     if (!trimmed) return;
 
     setIsGenerating(true);
