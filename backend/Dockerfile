@@ -11,7 +11,8 @@ RUN npm ci --only=production
 FROM node:20-alpine AS runner
 WORKDIR /app
 
-ENV NODE_ENV production
+ENV NODE_ENV=production
+ENV PORT=5000
 
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 expressjs
@@ -26,8 +27,6 @@ RUN mkdir -p workspaces logs && chown -R expressjs:nodejs /app
 USER expressjs
 
 EXPOSE 5000
-
-ENV PORT 5000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:5000/api/company/status || exit 1
