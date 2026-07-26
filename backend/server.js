@@ -989,8 +989,6 @@ app.post("/api/ai/orchestrate", async (req, res) => {
 });
 
 // ── REST API: Git Integration Routes (Phase 5 / Phase 12) ───────────
-const gitService = require("./services/gitService");
-
 app.post("/api/git/status", async (req, res) => {
   try {
     const { projectId, files } = req.body;
