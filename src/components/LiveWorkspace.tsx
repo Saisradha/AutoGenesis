@@ -163,6 +163,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       setPrdContent(generatedPrd);
       setIsGeneratingPrd(false);
 
+      if (generatedPrd) {
+        batchUpsertFiles(supabase, project.id, [{ path: "PRD.md", content: generatedPrd }])
+          .then((updated) => setFiles(updated))
+          .catch((err) => console.error("Error saving PRD.md to workspace:", err));
+      }
+
       // Step 2: Automatically generate ImplementationPlan.md using PRD
       const planRes = await fetch("/api/plan/implementation-plan", {
         method: "POST",
@@ -170,13 +176,21 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         body: JSON.stringify({ prompt, prdContent: generatedPrd, projectId: project.id }),
       });
       
+      let generatedPlan = "";
       if (planRes.ok) {
         const planData = await planRes.json();
-        setImplementationPlanContent(planData.implementationPlan || "");
+        generatedPlan = planData.implementationPlan || "";
       } else {
         const errText = await planRes.text();
         console.error("Implementation plan generation failed:", errText);
-        setImplementationPlanContent(`# Technical Implementation Plan\n\n## Overview\nTarget: ${prompt}\n\nClick Proceed to begin autonomous development.`);
+        generatedPlan = `# Technical Implementation Plan\n\n## Overview\nTarget: ${prompt}\n\nClick Proceed to begin autonomous development.`;
+      }
+
+      setImplementationPlanContent(generatedPlan);
+      if (generatedPlan) {
+        batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: generatedPlan }])
+          .then((updated) => setFiles(updated))
+          .catch((err) => console.error("Error saving ImplementationPlan.md to workspace:", err));
       }
     } catch (err) {
       console.error("Planning workflow failed:", err);
@@ -196,7 +210,13 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       });
       if (planRes.ok) {
         const planData = await planRes.json();
-        setImplementationPlanContent(planData.implementationPlan || "");
+        const newPlan = planData.implementationPlan || "";
+        setImplementationPlanContent(newPlan);
+        if (newPlan) {
+          batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: newPlan }])
+            .then((updated) => setFiles(updated))
+            .catch((err) => console.error("Error updating ImplementationPlan.md:", err));
+        }
       }
     } catch (err) {
       console.error("Regenerating implementation plan failed:", err);
@@ -205,8 +225,40 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   };
 
-  const handleProceedToGeneration = () => {
+  const handleProceedToGeneration = async () => {
     setIsPlanningModalOpen(false);
+
+    // Save Prompt.md, PRD.md, and ImplementationPlan.md into workspace files immediately
+    const filesToUpsert: UnsavedFile[] = [
+      { path: "Prompt.md", content: prompt },
+      { path: "PRD.md", content: prdContent },
+      { path: "ImplementationPlan.md", content: implementationPlanContent },
+    ].filter((f) => f.content && f.content.trim().length > 0);
+
+    if (filesToUpsert.length > 0) {
+      try {
+        const savedPlanningFiles = await batchUpsertFiles(supabase, project.id, filesToUpsert);
+        setFiles(savedPlanningFiles);
+
+        // Open PRD.md & ImplementationPlan.md in editor tabs so they are visible while code gen runs
+        const prdFile = savedPlanningFiles.find((f) => f.path === "PRD.md");
+        const planFile = savedPlanningFiles.find((f) => f.path === "ImplementationPlan.md");
+        
+        const openPaths = [
+          prdFile?.path,
+          planFile?.path,
+        ].filter(Boolean) as string[];
+
+        if (openPaths.length > 0) {
+          setOpenFilePaths(openPaths);
+          setActiveFilePath(prdFile?.path || openPaths[0]);
+        }
+      } catch (err) {
+        console.error("Failed to save planning files to workspace:", err);
+      }
+    }
+
+    // Begin autonomous code generation while PRD.md & ImplementationPlan.md are open in workspace
     handleGenerateProject();
   };
 
@@ -604,8 +656,15 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       }
 
       if (generatedFiles.length > 0) {
-        addLog(`Synchronizing ${generatedFiles.length} generated files...`, "info");
-        const saved = await batchUpsertFiles(supabase, project.id, generatedFiles);
+        // Merge planning documents into workspace files alongside generated code
+        const planningDocs: UnsavedFile[] = [];
+        if (prompt) planningDocs.push({ path: "Prompt.md", content: prompt });
+        if (prdContent) planningDocs.push({ path: "PRD.md", content: prdContent });
+        if (implementationPlanContent) planningDocs.push({ path: "ImplementationPlan.md", content: implementationPlanContent });
+
+        const allFilesToSave = [...planningDocs, ...generatedFiles];
+        addLog(`Synchronizing ${allFilesToSave.length} workspace files...`, "info");
+        const saved = await batchUpsertFiles(supabase, project.id, allFilesToSave);
         setFiles(saved);
 
         const entry = saved.find(
