@@ -72,6 +72,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
   const [project, setProject] = useState<Project>(initialProject);
   const [prompt, setPrompt] = useState(project.prompt ?? "");
+  const [lastPromptSent, setLastPromptSent] = useState<string>(project.prompt ?? "");
   const [isGenerating, setIsGenerating] = useState(false);
   const [isChatSending, setIsChatSending] = useState(false);
 
@@ -732,6 +733,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   async function handleSendChatMessage(content: string, attachments: Attachment[], agentMode: string = "software-engineer") {
     if ((!content.trim() && attachments.length === 0) || isChatSending) return;
 
+    if (content.trim()) {
+      setLastPromptSent(content);
+    }
     setIsChatSending(true);
     addLog(`AI autonomous orchestration started.`, "info");
 
@@ -820,6 +824,18 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       setIsChatSending(false);
     }
   }
+
+  const handleRetry = useCallback(() => {
+    const targetPrompt = lastPromptSent.trim() || prompt.trim();
+    if (!targetPrompt) {
+      addLog("No prompt available to retry.", "error");
+      return;
+    }
+    addLog(`Retrying AI operation for: "${targetPrompt.slice(0, 40)}..."`, "info");
+    setActiveActivity("copilot");
+    setIsSidebarOpen(true);
+    handleSendChatMessage(targetPrompt, [], "software-engineer");
+  }, [lastPromptSent, prompt]);
 
   // Helper to generate descriptive commit messages for single files
   function generateSingleFileCommitMessage(change: any, goal: string): string {
@@ -1421,6 +1437,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         prompt={prompt}
         onPromptChange={setPrompt}
         onGenerate={handleGenerate}
+        onRetry={handleRetry}
         onDownloadZip={handleDownloadZip}
         onDeploy={() => setIsDeployOpen(true)}
         isGenerating={isGenerating}
@@ -1602,6 +1619,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                 <AIChat
                   messages={chats}
                   onSendMessage={handleSendChatMessage}
+                  onRetry={handleRetry}
                   isSending={isChatSending}
                   files={files}
                   plan={plan}

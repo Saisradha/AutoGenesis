@@ -19,6 +19,7 @@ import {
   Bot,
   Check,
   Terminal,
+  RotateCcw,
 } from "lucide-react";
 import type { Project } from "@/types/project";
 
@@ -27,6 +28,7 @@ interface TopBarProps {
   prompt: string;
   onPromptChange: (value: string) => void;
   onGenerate: () => void;
+  onRetry?: () => void;
   onDownloadZip: () => void;
   onDeploy: () => void;
   isGenerating: boolean;
@@ -49,6 +51,7 @@ export default function TopBar({
   prompt,
   onPromptChange,
   onGenerate,
+  onRetry,
   onDownloadZip,
   onDeploy,
   isGenerating,
@@ -161,6 +164,18 @@ export default function TopBar({
               "Plan & Build"
             )}
           </button>
+
+          {onRetry && (
+            <button
+              onClick={onRetry}
+              disabled={isGenerating || isChatSending}
+              title="Retry last AI generation / re-send prompt"
+              className="px-2.5 py-[3px] rounded text-[10px] font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer shadow-sm shrink-0 flex items-center gap-1"
+            >
+              <RotateCcw className="w-2.5 h-2.5 text-amber-400" />
+              <span>Retry</span>
+            </button>
+          )}
         </div>
 
         {/* Floating Multiline Prompt Viewer Popover */}

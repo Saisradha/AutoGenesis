@@ -26,6 +26,7 @@ import {
   Upload,
   Folder,
   Image as ImageIcon,
+  RotateCcw,
 } from "lucide-react";
 import type { ChatMessage } from "@/types/chat";
 import type { ProjectFile } from "@/types/file";
@@ -58,6 +59,7 @@ export interface MemoryItem {
 interface AIChatProps {
   messages: ChatMessage[];
   onSendMessage: (content: string, attachments: Attachment[], agentMode: string) => void;
+  onRetry?: () => void;
   isSending: boolean;
   files?: ProjectFile[];
   
@@ -87,6 +89,7 @@ const quickActions = [
 export default function AIChat({
   messages,
   onSendMessage,
+  onRetry,
   isSending,
   files = [],
   plan = null,
@@ -764,9 +767,22 @@ export default function AIChat({
               type="submit"
               disabled={(!input.trim() && attachments.length === 0) || isSending}
               className="p-1.5 rounded bg-[#0F5132] hover:bg-[#14663F] text-white transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_12px_rgba(34,197,94,0.25)]"
+              title="Send message"
             >
               <Send className="w-3.5 h-3.5" />
             </button>
+
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                disabled={isSending}
+                title="Retry last AI prompt or generation"
+                className="p-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </form>
       )}
