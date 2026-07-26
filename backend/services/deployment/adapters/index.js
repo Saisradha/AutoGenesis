@@ -141,7 +141,8 @@ class BaseAdapter {
       : `http://127.0.0.1:5000/workspaces/${projectId}/`;
     
     const isLocalProvider = this.name === "docker" || this.name === "local";
-    const url = isLocalProvider ? localUrl : cloudTargetUrl;
+    // Default to local sandbox URL unless verified by live provider API with authentication token
+    const url = localUrl;
 
     // Read environment keys & domain configs to display in deploy phase
     const envManager = require("../envManager");
@@ -380,7 +381,23 @@ class VercelAdapter extends BaseAdapter {
           }
         }
 
-        const vRes = await fetch("https://api.vercel.com/v13/deployments?skipAutoDetectionConfirmation=1", {
+        // Fetch Vercel User Info to resolve teamId for team tokens
+        let teamId = null;
+        try {
+          const uRes = await fetch("https://api.vercel.com/v2/user", {
+            headers: { Authorization: `Bearer ${vercelToken}` },
+          });
+          if (uRes.ok) {
+            const uData = await uRes.json();
+            if (uData.user && uData.user.defaultTeamId) {
+              teamId = uData.user.defaultTeamId;
+            }
+          }
+        } catch (e) {}
+
+        const deployEndpoint = `https://api.vercel.com/v13/deployments?skipAutoDetectionConfirmation=1${teamId ? `&teamId=${teamId}` : ""}`;
+
+        const vRes = await fetch(deployEndpoint, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${vercelToken}`,
@@ -396,13 +413,19 @@ class VercelAdapter extends BaseAdapter {
 
         if (vRes.ok) {
           const vData = await vRes.json();
-          const vercelLiveUrl = (vData.alias && vData.alias[0]) ? `https://${vData.alias[0]}` : (vData.url ? `https://${vData.url}` : null);
+          const vercelLiveUrl = vData.alias && vData.alias[0] 
+            ? `https://${vData.alias[0]}` 
+            : (vData.url ? `https://${vData.url}` : null);
+          
           if (vercelLiveUrl) {
             const baseResult = await super.deploy(projectId, environment, envVars);
             baseResult.url = vercelLiveUrl;
             baseResult.cloudTargetUrl = vercelLiveUrl;
             return baseResult;
           }
+        } else {
+          const errText = await vRes.text();
+          console.warn("Vercel API error:", vRes.status, errText);
         }
       } catch (err) {
         console.warn("Vercel API live deploy attempt failed:", err.message);

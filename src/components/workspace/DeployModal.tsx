@@ -154,9 +154,10 @@ export default function DeployModal({
   const webTargetUrl = `https://autogenesis-${cleanId}.${cloudSuffix}`;
   const localPreviewUrl = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
 
-  // Always use working local preview URL for Visit Site unless a verified cloud deployment exists
   const isCloudVerified = activeUrl && !activeUrl.includes("127.0.0.1") && !activeUrl.includes("localhost");
-  const primaryDisplayUrl = isCloudVerified ? activeUrl : localPreviewUrl;
+  const primaryDisplayUrl = isCloudVerified 
+    ? activeUrl 
+    : (provider === "docker" ? localPreviewUrl : webTargetUrl);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none" role="dialog" aria-modal="true">
