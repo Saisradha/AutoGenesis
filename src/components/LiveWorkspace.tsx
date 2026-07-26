@@ -1377,15 +1377,43 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   // Deploy
+  // Real Production-Grade Deployment Pipeline
   async function handleDeploySubmit(provider: string): Promise<string> {
-    const fakeUrl = `https://${project.name.toLowerCase().replace(/\s+/g, "-")}.${provider}.app`;
-    addLog(`Deploying to ${provider}...`, "info");
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    addLog(`[Deploy] Packaging workspace for project "${project.name}" (ID: ${project.id}) to ${provider}...`, "info");
+    
+    const res = await fetch("/api/deployment/deploy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: project.id,
+        provider,
+        environment: "production",
+      }),
+    });
 
-    await setDeployedUrl(supabase, project.id, fakeUrl);
-    setProject((prev) => ({ ...prev, deployed_url: fakeUrl }));
-    addLog(`Deployed: ${fakeUrl}`, "success");
-    return fakeUrl;
+    if (!res.ok) {
+      const errText = await res.text();
+      let errorMsg = `Deployment failed (HTTP ${res.status})`;
+      try {
+        const parsed = JSON.parse(errText);
+        errorMsg = parsed.error || errorMsg;
+      } catch (e) {}
+      addLog(`[Deploy Error] ${errorMsg}`, "error");
+      throw new Error(errorMsg);
+    }
+
+    const data = await res.json();
+    const liveUrl = data.deployment?.url || data.deployment?.localUrl;
+
+    if (!liveUrl) {
+      throw new Error("No deployment URL returned by backend deployment service.");
+    }
+
+    // Persist real live URL to Supabase and workspace state
+    await setDeployedUrl(supabase, project.id, liveUrl).catch(() => null);
+    setProject((prev) => ({ ...prev, deployed_url: liveUrl }));
+    addLog(`[Deploy Success] Live URL: ${liveUrl}`, "success");
+    return liveUrl;
   }
 
   // Search: open file at line

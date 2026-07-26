@@ -135,8 +135,12 @@ class BaseAdapter {
       ? `https://${cleanProjectName}.${suffix}`
       : `https://${cleanProjectName}-${environment}-${deployId.substring(4)}.${suffix}`;
 
+    const hasIndexHtml = fs.existsSync(path.join(workspacePath, "index.html"));
+    const localUrl = hasIndexHtml 
+      ? `http://127.0.0.1:5000/workspaces/${projectId}/index.html`
+      : `http://127.0.0.1:5000/workspaces/${projectId}/`;
+    
     const url = cloudTargetUrl;
-    const localUrl = `http://127.0.0.1:5000/workspaces/${projectId}`;
 
     // Read environment keys & domain configs to display in deploy phase
     const envManager = require("../envManager");

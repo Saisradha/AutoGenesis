@@ -1520,8 +1520,18 @@ app.post("/api/deployment/deploy", async (req, res) => {
       return res.status(400).json({ error: "projectId is required" });
     }
 
-    const adapter = deployAdapters.getAdapter(provider);
     const workspacePath = path.join(WORKSPACES_DIR, projectId);
+
+    if (!fs.existsSync(workspacePath)) {
+      return res.status(404).json({ error: `Workspace directory for project "${projectId}" does not exist.` });
+    }
+
+    const filesInWorkspace = fs.readdirSync(workspacePath).filter((f) => !f.startsWith("."));
+    if (filesInWorkspace.length === 0) {
+      return res.status(400).json({ error: `No generated project files found in workspace "${projectId}" to deploy.` });
+    }
+
+    const adapter = deployAdapters.getAdapter(provider);
 
     // 1. Create a rollback snapshot before deploying
     const deployId = `dep-${Date.now().toString(36)}`;
