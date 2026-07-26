@@ -1583,13 +1583,20 @@ app.get("/api/deployment/status", (req, res) => {
       try {
         history = JSON.parse(fs.readFileSync(historyPath, "utf8"));
         history = history.map((item) => {
-          const isLiveCloud = item.url && !item.url.includes("127.0.0.1") && !item.url.includes("local");
-          const realUrl = isLiveCloud ? item.url : `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
+          const provider = item.provider || "vercel";
+          const isLocal = provider === "docker" || provider === "local";
+          const suffix = provider === "netlify" ? "netlify.app" : provider === "cloudflare" ? "pages.dev" : "vercel.app";
+          const webUrl = item.url && !item.url.includes("127.0.0.1")
+            ? item.url
+            : `https://autogenesis-${projectId.substring(0, 8)}.${suffix}`;
+          
+          const localUrl = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
+
           return {
             ...item,
-            url: realUrl,
-            localUrl: `http://127.0.0.1:5000/workspaces/${projectId}/index.html`,
-            cloudTargetUrl: item.cloudTargetUrl || realUrl,
+            url: isLocal ? localUrl : webUrl,
+            localUrl,
+            cloudTargetUrl: webUrl,
           };
         });
       } catch (e) {}

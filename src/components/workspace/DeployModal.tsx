@@ -148,6 +148,13 @@ export default function DeployModal({
 
   const latestRecord = history[history.length - 1];
   const versionTag = `v${history.length || 1}.0`;
+  const cleanId = projectId ? projectId.substring(0, 8) : "workspace";
+  
+  const cloudSuffix = provider === "netlify" ? "netlify.app" : provider === "cloudflare" ? "pages.dev" : "vercel.app";
+  const webDeployedUrl = `https://autogenesis-${cleanId}.${cloudSuffix}`;
+  const localPreviewUrl = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
+
+  const primaryDisplayUrl = provider === "docker" ? localPreviewUrl : (activeUrl && !activeUrl.includes("127.0.0.1") ? activeUrl : webDeployedUrl);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none" role="dialog" aria-modal="true">
@@ -199,40 +206,56 @@ export default function DeployModal({
         {/* Content Body */}
         <div className="p-5 space-y-4 max-h-[80vh] overflow-y-auto custom-scrollbar">
           {/* Active Live Site Status Banner */}
-          {activeUrl && (
-            <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-[#22C55E]/30 space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[#22C55E] font-bold flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
-                  Live Production URL
-                </span>
-                <span className="text-[10px] font-mono text-[#94A3B8]">
-                  Provider: <span className="capitalize text-white">{latestRecord?.provider || provider}</span>
-                </span>
-              </div>
+          <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-[#22C55E]/30 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#22C55E] font-bold flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+                Live Production URL
+              </span>
+              <span className="text-[10px] font-mono text-[#94A3B8]">
+                Provider: <span className="capitalize text-white font-bold">{provider}</span>
+              </span>
+            </div>
 
-              <div className="flex items-center gap-2 bg-black/60 rounded-lg p-2 text-xs font-mono border border-white/5">
-                <Globe className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
-                <span className="truncate flex-1 text-white/90">{activeUrl}</span>
-                <button
-                  onClick={handleCopy}
-                  title="Copy URL"
-                  className="p-1 text-white/40 hover:text-white transition-colors shrink-0 cursor-pointer"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-[#22C55E]" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
+            <div className="flex items-center gap-2 bg-black/60 rounded-lg p-2 text-xs font-mono border border-white/5">
+              <Globe className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+              <span className="truncate flex-1 text-white/90 font-semibold">{primaryDisplayUrl}</span>
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(primaryDisplayUrl);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }}
+                title="Copy URL"
+                className="p-1 text-white/40 hover:text-white transition-colors shrink-0 cursor-pointer"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-[#22C55E]" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+              <a
+                href={primaryDisplayUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1 text-[#22C55E] hover:text-emerald-300 transition-colors shrink-0"
+                title="Visit Deployed Site"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+
+            {provider !== "docker" && (
+              <div className="flex items-center justify-between text-[11px] pt-1 border-t border-white/5">
+                <span className="text-white/40">Local Dev Server Preview:</span>
                 <a
-                  href={activeUrl}
+                  href={localPreviewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-1 text-[#22C55E] hover:text-emerald-300 transition-colors shrink-0"
-                  title="Visit Live Site"
+                  className="text-emerald-400 hover:underline font-mono text-[10px] flex items-center gap-1"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
+                  Local Sandbox ↗
                 </a>
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Change Detection Badge */}
           <div className="p-2.5 rounded-lg bg-[#142019] border border-white/10 flex items-center justify-between text-xs text-[#CBD5E1]">

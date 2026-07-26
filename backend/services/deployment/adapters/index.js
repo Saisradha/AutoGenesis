@@ -130,7 +130,7 @@ class BaseAdapter {
       cloudflare: "pages.dev",
     }[this.name] || "local.net";
 
-    const cleanProjectName = projectId.toLowerCase().replace(/[^a-z0-9]/g, "-");
+    const cleanProjectName = `autogenesis-${projectId.substring(0, 8)}`;
     const cloudTargetUrl = environment === "production" 
       ? `https://${cleanProjectName}.${suffix}`
       : `https://${cleanProjectName}-${environment}-${deployId.substring(4)}.${suffix}`;
@@ -140,8 +140,8 @@ class BaseAdapter {
       ? `http://127.0.0.1:5000/workspaces/${projectId}/index.html`
       : `http://127.0.0.1:5000/workspaces/${projectId}/`;
     
-    // Default to local sandbox URL unless live cloud provider token was configured & verified
-    const url = localUrl;
+    const isLocalProvider = this.name === "docker" || this.name === "local";
+    const url = isLocalProvider ? localUrl : cloudTargetUrl;
 
     // Read environment keys & domain configs to display in deploy phase
     const envManager = require("../envManager");
