@@ -11,10 +11,8 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 // Fallback models pool (mix of free-tier endpoints and extremely low-cost paid models)
 const FREE_MODELS = [
   "openrouter/free",
-  "google/gemma-4-26b-a4b-it:free",
-  "cohere/north-mini-code:free",
-  "openai/gpt-oss-20b:free",
-  "google/gemma-4-31b-it:free",
+  "google/gemini-2.0-flash-exp:free",
+  "openrouter/auto",
 ];
 
 

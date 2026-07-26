@@ -6,10 +6,9 @@ const path = require("path");
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const FALLBACK_MODELS = [
   process.env.AI_MODEL || "openrouter/free",
+  "openrouter/free",
   "google/gemini-2.0-flash-exp:free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen-2.5-coder-32b-instruct:free",
-  "deepseek/deepseek-r1:free",
+  "openrouter/auto",
 ];
 
 /**
