@@ -41,6 +41,7 @@ import { ObservabilityDashboard } from "./workspace/ObservabilityDashboard";
 import { BillingModal } from "./workspace/BillingModal";
 import { TeamModal } from "./workspace/TeamModal";
 import { AdminPanelModal } from "./workspace/AdminPanelModal";
+import PlanningModal from "./workspace/PlanningModal";
 
 // Icons for Activity Bar
 import {
@@ -127,6 +128,69 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [isBillingModalOpen, setIsBillingModalOpen] = useState(false);
   const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+
+  // Planning Workflow Upgrade States
+  const [isPlanningModalOpen, setIsPlanningModalOpen] = useState(false);
+  const [prdContent, setPrdContent] = useState("");
+  const [implementationPlanContent, setImplementationPlanContent] = useState("");
+  const [isGeneratingPrd, setIsGeneratingPrd] = useState(false);
+  const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
+
+  const handleStartPlanningWorkflow = async () => {
+    if (!prompt.trim()) return;
+    setIsPlanningModalOpen(true);
+    setIsGeneratingPrd(true);
+    setIsGeneratingPlan(true);
+
+    try {
+      // Step 1: Generate PRD.md (Does NOT wait for user approval)
+      const prdRes = await fetch("/api/plan/prd", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, framework: project.framework, projectId: project.id }),
+      });
+      const prdData = await prdRes.json();
+      const generatedPrd = prdData.prd || "";
+      setPrdContent(generatedPrd);
+      setIsGeneratingPrd(false);
+
+      // Step 2: Automatically generate ImplementationPlan.md using PRD
+      const planRes = await fetch("/api/plan/implementation-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, prdContent: generatedPrd, projectId: project.id }),
+      });
+      const planData = await planRes.json();
+      setImplementationPlanContent(planData.implementationPlan || "");
+    } catch (err) {
+      console.error("Planning workflow failed:", err);
+    } finally {
+      setIsGeneratingPrd(false);
+      setIsGeneratingPlan(false);
+    }
+  };
+
+  const handleRegenerateImplementationPlan = async () => {
+    setIsGeneratingPlan(true);
+    try {
+      const planRes = await fetch("/api/plan/implementation-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, prdContent, projectId: project.id }),
+      });
+      const planData = await planRes.json();
+      setImplementationPlanContent(planData.implementationPlan || "");
+    } catch (err) {
+      console.error("Regenerating implementation plan failed:", err);
+    } finally {
+      setIsGeneratingPlan(false);
+    }
+  };
+
+  const handleProceedToGeneration = () => {
+    setIsPlanningModalOpen(false);
+    handleGenerateProject();
+  };
 
   const updateStep = useCallback((stepId: string, status: ProgressStep["status"], message?: string, percent?: number) => {
     setProgressSteps((prev) =>
@@ -489,7 +553,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }, [activeFilePath, files, addLog]);
 
   // Project generation trigger
-  async function handleGenerate() {
+  function handleGenerate() {
+    handleStartPlanningWorkflow();
+  }
+
+  async function handleGenerateProject() {
     const trimmed = prompt.trim();
     if (!trimmed) return;
 
@@ -1609,6 +1677,18 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       <AdminPanelModal
         isOpen={isAdminModalOpen}
         onClose={() => setIsAdminModalOpen(false)}
+      />
+
+      {/* Planning Workflow Upgrade Modal */}
+      <PlanningModal
+        isOpen={isPlanningModalOpen}
+        onClose={() => setIsPlanningModalOpen(false)}
+        prdContent={prdContent}
+        implementationPlanContent={implementationPlanContent}
+        isGeneratingPrd={isGeneratingPrd}
+        isGeneratingPlan={isGeneratingPlan}
+        onProceed={handleProceedToGeneration}
+        onRejectAndRegenerate={handleRegenerateImplementationPlan}
       />
     </div>
   );

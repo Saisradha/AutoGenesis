@@ -205,9 +205,18 @@ export default function PermissionDialog({
               <button
                 onClick={handleApprove}
                 disabled={selectedCount === 0}
-                className="px-5 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-400 hover:to-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-xs font-bold text-white shadow-lg shadow-teal-500/10 hover:shadow-teal-500/20 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 border border-teal-500/30 bg-teal-500/10 hover:bg-teal-500/20 disabled:opacity-40 disabled:pointer-events-none text-xs font-bold text-teal-300 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
               >
-                <Check className="w-4 h-4" /> Approve Changes
+                <Check className="w-3.5 h-3.5" /> Approve
+              </button>
+              <button
+                onClick={() => {
+                  const allPaths = files.map((f) => f.path);
+                  onApprove(allPaths);
+                }}
+                className="px-5 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-400 hover:to-emerald-500 text-xs font-bold text-white shadow-lg shadow-teal-500/20 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <Check className="w-4 h-4" /> Accept All
               </button>
             </div>
           </div>
