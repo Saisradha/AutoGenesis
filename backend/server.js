@@ -103,6 +103,7 @@ app.use((req, res, next) => {
 });
 
 const errorTracker = require("./services/errorTracker");
+const plannerService = require("./services/plannerService");
 
 // Prometheus Metrics Endpoint
 app.get("/metrics", (req, res) => {
@@ -118,6 +119,55 @@ app.get("/api/admin/errors", (req, res) => {
     category
   );
   res.json({ success: true, count: errors.length, errors });
+});
+
+// Planning Workflow: Generate PRD
+app.post("/api/plan/prd", async (req, res) => {
+  try {
+    const { prompt, framework, projectId } = req.body;
+    if (!prompt) {
+      return res.status(400).json({ error: "Prompt is required" });
+    }
+
+    const prdContent = await plannerService.generatePRD(prompt, framework || "react");
+
+    // Save Prompt.md and PRD.md to workspace if projectId provided
+    if (projectId) {
+      const projDir = path.join(WORKSPACES_DIR, projectId);
+      if (!fs.existsSync(projDir)) fs.mkdirSync(projDir, { recursive: true });
+      fs.writeFileSync(path.join(projDir, "Prompt.md"), `# Project Prompt\n\n${prompt}`, "utf8");
+      fs.writeFileSync(path.join(projDir, "PRD.md"), prdContent, "utf8");
+    }
+
+    res.json({ success: true, prd: prdContent });
+  } catch (error) {
+    console.error("POST /api/plan/prd failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Planning Workflow: Generate Implementation Plan
+app.post("/api/plan/implementation-plan", async (req, res) => {
+  try {
+    const { prompt, prdContent, projectId } = req.body;
+    if (!prompt || !prdContent) {
+      return res.status(400).json({ error: "Prompt and prdContent are required" });
+    }
+
+    const planContent = await plannerService.generateImplementationPlan(prdContent, prompt);
+
+    // Save ImplementationPlan.md to workspace if projectId provided
+    if (projectId) {
+      const projDir = path.join(WORKSPACES_DIR, projectId);
+      if (!fs.existsSync(projDir)) fs.mkdirSync(projDir, { recursive: true });
+      fs.writeFileSync(path.join(projDir, "ImplementationPlan.md"), planContent, "utf8");
+    }
+
+    res.json({ success: true, implementationPlan: planContent });
+  } catch (error) {
+    console.error("POST /api/plan/implementation-plan failed:", error.message);
+    res.status(500).json({ error: error.message });
+  }
 });
 
 // Shared Importmap definition for browser preview execution
