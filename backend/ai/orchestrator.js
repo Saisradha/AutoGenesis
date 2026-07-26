@@ -72,9 +72,10 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
 
   console.log(`[AI Orchestrator] Routed prompt to mode: "${mode}"`);
 
-  // 2. Gather compressed context
+  // 2. Gather compressed context + project identity
   const memoryItems = aiMemory.loadMemory(projectId);
-  const context = aiContext.getCompressedContext(projectId, workspacePath, prompt);
+  const designContext = aiMemory.getDesignContext(projectId);
+  const context = aiContext.getCompressedContext(projectId, workspacePath, prompt) + designContext;
 
   // If explanation mode, explain directly and skip file changes planning/execution
   if (mode === "explain") {
@@ -117,14 +118,14 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
     };
   }
 
-  // 3. Plan modifications
+  // 3. Plan modifications (with design context)
   if (progressCallback) progressCallback("planning", "Building execution plan...");
   const plan = await aiPlanner.generateExecutionPlan(prompt, context, mode, agentMode);
 
   const allFileChanges = [];
   const explanations = [];
 
-  // Auto-synthesize PRD.md & ImplementationPlan.md into workspace files
+  // Auto-synthesize PRD.md & ImplementationPlan.md (with empty content guard)
   try {
     if (progressCallback) progressCallback("planning", "Generating Product Requirements Document (PRD.md)...");
     const prdMd = await plannerService.generatePRD(prompt);
@@ -132,19 +133,29 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
     if (progressCallback) progressCallback("planning", "Generating Implementation Plan (ImplementationPlan.md)...");
     const implPlanMd = await plannerService.generateImplementationPlan(prompt, prdMd);
 
-    allFileChanges.push({
-      path: "PRD.md",
-      content: prdMd,
-      action: fs.existsSync(path.join(workspacePath, "PRD.md")) ? "edit" : "create",
-      explanation: "Generated Product Requirements Document (PRD.md)",
-    });
+    // Only write PRD if content is substantial (>50 chars)
+    if (prdMd && prdMd.trim().length > 50) {
+      allFileChanges.push({
+        path: "PRD.md",
+        content: prdMd,
+        action: fs.existsSync(path.join(workspacePath, "PRD.md")) ? "edit" : "create",
+        explanation: "Generated Product Requirements Document (PRD.md)",
+      });
+    } else {
+      console.warn("[Orchestrator] PRD generation returned empty/short content — skipping to preserve existing file.");
+    }
 
-    allFileChanges.push({
-      path: "ImplementationPlan.md",
-      content: implPlanMd,
-      action: fs.existsSync(path.join(workspacePath, "ImplementationPlan.md")) ? "edit" : "create",
-      explanation: "Generated Implementation Plan (ImplementationPlan.md)",
-    });
+    // Only write Implementation Plan if content is substantial
+    if (implPlanMd && implPlanMd.trim().length > 50) {
+      allFileChanges.push({
+        path: "ImplementationPlan.md",
+        content: implPlanMd,
+        action: fs.existsSync(path.join(workspacePath, "ImplementationPlan.md")) ? "edit" : "create",
+        explanation: "Generated Implementation Plan (ImplementationPlan.md)",
+      });
+    } else {
+      console.warn("[Orchestrator] Implementation Plan generation returned empty/short content — skipping to preserve existing file.");
+    }
   } catch (planErr) {
     console.warn("PRD/ImplementationPlan auto-generation warning:", planErr.message);
   }
@@ -269,6 +280,16 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
         }
       }
     }
+  }
+
+  // Post-generation: save prompt to history and infer project identity
+  try {
+    aiMemory.addPromptToHistory(projectId, prompt, mode);
+    if (finalChanges.length > 0) {
+      aiMemory.inferIdentityFromFiles(projectId, finalChanges, prompt);
+    }
+  } catch (memErr) {
+    console.warn("[Orchestrator] Memory save warning:", memErr.message);
   }
 
   return {

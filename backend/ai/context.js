@@ -113,7 +113,7 @@ function getProjectMetadata(workspacePath) {
  * Gather workspace context, identify relevant files, and compress context to avoid token bloat.
  * Phase 5: Enhanced with metadata, config analysis, and smarter file selection.
  */
-function getCompressedContext(projectId, workspacePath, userPrompt, limitCount = 8) {
+function getCompressedContext(projectId, workspacePath, userPrompt, limitCount = 12) {
   const index = getProjectIndex(projectId);
   const metadata = getProjectMetadata(workspacePath);
 

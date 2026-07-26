@@ -94,21 +94,41 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
       }
 
       // Build file changes with before/after content and diffs
-      const fileChanges = parsed.files.map((file) => {
+      const fileChanges = [];
+      for (const file of parsed.files) {
+        const content = file.content || "";
         const beforeContent = readFileContent(workspacePath, file.path) || "";
-        const afterContent = file.action === "delete" ? "" : (file.content || "");
+
+        // ── Content Quality Gate ──
+        // Reject empty or near-empty files
+        if (file.action !== "delete" && content.trim().length < 10) {
+          console.warn(`[AI Executor] Quality gate: rejecting empty/near-empty file "${file.path}" (${content.trim().length} chars)`);
+          continue;
+        }
+        // Reject HTML files missing basic structure
+        if (file.path.endsWith(".html") && !content.includes("<") && content.trim().length < 50) {
+          console.warn(`[AI Executor] Quality gate: rejecting malformed HTML file "${file.path}"`);
+          continue;
+        }
+        // Reject CSS files with fewer than 3 lines
+        if (file.path.endsWith(".css") && content.trim().split("\n").length < 3) {
+          console.warn(`[AI Executor] Quality gate: rejecting stub CSS file "${file.path}" (${content.trim().split("\n").length} lines)`);
+          continue;
+        }
+
+        const afterContent = file.action === "delete" ? "" : content;
         const diff = computeDiff(beforeContent, afterContent);
         const stats = computeDiffStats(diff);
 
-        return {
+        fileChanges.push({
           path: file.path,
           action: file.action || "edit",
           beforeContent,
           afterContent,
           diff,
           stats,
-        };
-      });
+        });
+      }
 
       return {
         status: "success",

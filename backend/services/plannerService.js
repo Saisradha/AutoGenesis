@@ -67,6 +67,11 @@ Write clear, comprehensive, professional Markdown without any wrapper JSON or co
 
     const data = await response.json();
     const markdown = data.choices?.[0]?.message?.content || "";
+    // Content validation: if AI returned empty or very short content, use fallback
+    if (markdown.trim().length < 50) {
+      console.warn("[PlannerService] PRD generation returned empty/short content, using fallback template.");
+      throw new Error("AI returned empty PRD content");
+    }
     return markdown.trim();
   } catch (error) {
     console.error("PRD Generation Error:", error.message);
@@ -179,6 +184,11 @@ Write clean, highly detailed Markdown without wrapper code fences.`;
 
     const data = await response.json();
     const markdown = data.choices?.[0]?.message?.content || "";
+    // Content validation: if AI returned empty or very short content, use fallback
+    if (markdown.trim().length < 50) {
+      console.warn("[PlannerService] Implementation Plan generation returned empty/short content, using fallback template.");
+      throw new Error("AI returned empty Implementation Plan content");
+    }
     return markdown.trim();
   } catch (error) {
     console.error("Implementation Plan Generation Error:", error.message);

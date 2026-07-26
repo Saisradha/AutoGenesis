@@ -43,6 +43,18 @@ function applyChangesToDisk(projectId, changes) {
           fs.mkdirSync(dirPath, { recursive: true });
         }
         const fileContent = change.afterContent !== undefined ? change.afterContent : (change.content !== undefined ? change.content : "");
+
+        // ── Empty Content Guard ──
+        // Never overwrite a working file with empty content
+        if (fileContent.trim().length === 0 && fs.existsSync(fullPath)) {
+          const existingContent = fs.readFileSync(fullPath, "utf8");
+          if (existingContent.trim().length > 0) {
+            console.warn(`[Patcher] Blocked empty overwrite of "${change.path}" (existing file has ${existingContent.trim().length} chars). Skipping.`);
+            errors.push(`Blocked empty overwrite of ${change.path}`);
+            return; // skip this change
+          }
+        }
+
         fs.writeFileSync(fullPath, fileContent, "utf8");
       }
       applied++;
