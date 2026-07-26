@@ -5,6 +5,7 @@
 
 const path = require("path");
 const fs = require("fs");
+const { buildMultimodalMessage } = require("./multimodal");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
@@ -52,7 +53,7 @@ Write clear, comprehensive, professional Markdown without any wrapper JSON or co
         model: MODEL,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: `Framework Target: ${framework}\n\nUSER PROMPT: ${prompt}` },
+          { role: "user", content: buildMultimodalMessage(`Framework Target: ${framework}\n\nUSER PROMPT: ${prompt}`) },
         ],
         max_tokens: 6000,
         temperature: 0.3,
@@ -164,7 +165,7 @@ Write clean, highly detailed Markdown without wrapper code fences.`;
         model: MODEL,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: `PROMPT: ${prompt}\n\nPRD DOCUMENT:\n${prdContent}` },
+          { role: "user", content: buildMultimodalMessage(`PROMPT: ${prompt}\n\nPRD DOCUMENT:\n${prdContent}`) },
         ],
         max_tokens: 6000,
         temperature: 0.3,

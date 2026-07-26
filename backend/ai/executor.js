@@ -1,6 +1,7 @@
 const { getSystemPromptForMode, getPromptForAgent } = require("./prompts");
 const { computeDiff, computeDiffStats } = require("./editor");
 const { readFileContent } = require("./context");
+const { buildMultimodalMessage } = require("../services/multimodal");
 const path = require("path");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
@@ -67,7 +68,7 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
             { role: "system", content: systemPrompt },
             {
               role: "user",
-              content: `WORKSPACE CONTEXT:\n${compressedContext}\n\nINSTRUCTION:\n${promptContent}`,
+              content: buildMultimodalMessage(`WORKSPACE CONTEXT:\n${compressedContext}\n\nINSTRUCTION:\n${promptContent}`),
             },
           ],
           max_tokens: 12000,
