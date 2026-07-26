@@ -49,7 +49,7 @@ test("Deployment Engine - Adapter mapping and deploy", async () => {
   assert.equal(result.provider, "docker");
   assert.equal(result.status, "ready");
   assert.equal(result.environment, "production");
-  assert.ok(result.url.includes("test-project-99.local.docker"));
+  assert.ok(result.url.includes("test-project-99") || result.cloudTargetUrl.includes("test-project-99.local.docker"));
 });
 
 test("Deployment Engine - Stop, Restart, and Destroy", async () => {

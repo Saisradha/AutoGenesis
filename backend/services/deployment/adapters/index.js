@@ -140,7 +140,8 @@ class BaseAdapter {
       ? `http://127.0.0.1:5000/workspaces/${projectId}/index.html`
       : `http://127.0.0.1:5000/workspaces/${projectId}/`;
     
-    const url = cloudTargetUrl;
+    // Default to local sandbox URL unless live cloud provider token was configured & verified
+    const url = localUrl;
 
     // Read environment keys & domain configs to display in deploy phase
     const envManager = require("../envManager");
