@@ -635,9 +635,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     handleStartPlanningWorkflow();
   }
 
-  async function handleGenerateProject(targetPrompt?: string) {
-    const rawTarget = targetPrompt || prompt || prdContent || project.name || "Build web application";
-    const trimmed = rawTarget.trim();
+  async function handleGenerateProject(targetPrompt?: string | unknown) {
+    const passedString = typeof targetPrompt === "string" ? targetPrompt : "";
+    const activePrompt = passedString || (typeof prompt === "string" ? prompt : "") || prdContent || project.name || "Build web application";
+    const trimmed = String(activePrompt).trim();
     if (!trimmed) return;
 
     setIsGenerating(true);
@@ -1500,7 +1501,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               View Error Details
             </button>
             <button
-              onClick={handleGenerateProject}
+              onClick={() => handleGenerateProject()}
               className="px-3.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg transition shadow-[0_0_12px_rgba(245,158,11,0.3)] flex items-center gap-1.5 cursor-pointer text-xs"
             >
               <span>Retry Generation ↻</span>
