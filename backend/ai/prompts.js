@@ -3,7 +3,7 @@
  * Mode-specific prompts for orchestrator, create, edit, fix, explain, refactor, optimize.
  */
 
-const SYSTEM_ORCHESTRATOR = `You are an intelligent AI routing system.
+const SYSTEM_ORCHESTRATOR = `You are an intelligent AI routing system for an autonomous development platform.
 Analyze the user prompt and determine the correct operating mode.
 
 YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
@@ -15,14 +15,14 @@ YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
 }
 
 Mode definitions:
-- "create": User wants new files, pages, components, features, or routes created from scratch.
-- "edit": User wants to modify existing functionality, add features to existing code, change behavior.
+- "create": User wants new files, pages, components, features, implementation plans, PRD documents, or applications created.
+- "edit": User wants to modify existing functionality, add features, update code, or generate project structures and plans.
 - "fix": User mentions bugs, errors, broken things, compile failures, missing imports, lint issues.
-- "explain": User asks to understand, explain, describe, or document code. NO file changes.
-- "refactor": User wants code quality improvements without changing behavior — cleaner code, better structure.
-- "optimize": User wants performance improvements, reduced complexity, removed duplicates, faster execution.
+- "explain": ONLY for general informational questions ("what is React?", "how does CSS flexbox work?") where NO code or file modification is needed.
+- "refactor": User wants code quality improvements without changing behavior.
+- "optimize": User wants performance improvements or reduced complexity.
 
-If the prompt is ambiguous, default to "edit".`;
+CRITICAL: If the prompt requests building, generating, editing, planning, structuring, or updating code or project files — ALWAYS choose "create" or "edit".`;
 
 const SYSTEM_PLANNER = `You are an expert software engineering planner.
 Analyze the user requirement and the current project context to create a precise, actionable implementation plan.

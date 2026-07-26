@@ -7,6 +7,7 @@ const aiContext = require("./context");
 const aiMemory = require("./memory");
 const workspaceIndexer = require("../workspace/indexer");
 const terminalService = require("../services/terminal");
+const plannerService = require("../services/plannerService");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
@@ -120,11 +121,36 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
   if (progressCallback) progressCallback("planning", "Building execution plan...");
   const plan = await aiPlanner.generateExecutionPlan(prompt, context, mode, agentMode);
 
-  // 4. Generate patches / Execute steps
-  if (progressCallback) progressCallback("generating", `Generating changes for ${plan.tasks.length} planned steps...`);
-  
   const allFileChanges = [];
   const explanations = [];
+
+  // Auto-synthesize PRD.md & ImplementationPlan.md into workspace files
+  try {
+    if (progressCallback) progressCallback("planning", "Generating Product Requirements Document (PRD.md)...");
+    const prdMd = await plannerService.generatePRD(prompt);
+    
+    if (progressCallback) progressCallback("planning", "Generating Implementation Plan (ImplementationPlan.md)...");
+    const implPlanMd = await plannerService.generateImplementationPlan(prompt, prdMd);
+
+    allFileChanges.push({
+      path: "PRD.md",
+      content: prdMd,
+      action: fs.existsSync(path.join(workspacePath, "PRD.md")) ? "edit" : "create",
+      explanation: "Generated Product Requirements Document (PRD.md)",
+    });
+
+    allFileChanges.push({
+      path: "ImplementationPlan.md",
+      content: implPlanMd,
+      action: fs.existsSync(path.join(workspacePath, "ImplementationPlan.md")) ? "edit" : "create",
+      explanation: "Generated Implementation Plan (ImplementationPlan.md)",
+    });
+  } catch (planErr) {
+    console.warn("PRD/ImplementationPlan auto-generation warning:", planErr.message);
+  }
+
+  // 4. Generate patches / Execute steps
+  if (progressCallback) progressCallback("generating", `Generating changes for ${plan.tasks.length} planned steps...`);
 
   for (let i = 0; i < plan.tasks.length; i++) {
     const task = plan.tasks[i];
