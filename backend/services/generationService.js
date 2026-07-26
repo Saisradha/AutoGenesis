@@ -10,13 +10,14 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 // Fallback models pool (mix of free-tier endpoints and extremely low-cost paid models)
 const FREE_MODELS = [
-  "openrouter/free",
   "google/gemini-2.0-flash-exp:free",
+  "google/gemini-2.0-flash-lite-001:free",
+  "openrouter/free",
   "openrouter/auto",
 ];
 
 
-const MODEL = process.env.AI_MODEL || "openrouter/free";
+const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
 const MAX_PROMPT_LENGTH = 32000;
 
 /**
