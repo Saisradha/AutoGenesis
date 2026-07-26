@@ -66,12 +66,13 @@ export default function DeployModal({
 
   // Sync active URL if parent prop updates
   useEffect(() => {
-    if (deployedUrl) {
-      if (deployedUrl.includes(".vercel.app") || deployedUrl.includes(".netlify.app") || deployedUrl.includes("project-workspace")) {
+    if (!deployedUrl) return;
+    if (deployedUrl.includes(".vercel.app") || deployedUrl.includes(".netlify.app") || deployedUrl.includes("project-workspace")) {
+      if (projectId) {
         setActiveUrl(`http://127.0.0.1:5000/workspaces/${projectId}/index.html`);
-      } else {
-        setActiveUrl(deployedUrl);
       }
+    } else {
+      setActiveUrl(deployedUrl);
     }
   }, [deployedUrl, projectId]);
 
