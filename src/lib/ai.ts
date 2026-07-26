@@ -43,6 +43,10 @@ export async function streamOrchestrate(
 
   const reader = response.body?.getReader();
   const decoder = new TextDecoder();
+  let lineBuffer = "";
+  let currentData = "";
+  let finalResult: any = null;
+  let taskId: string | undefined = undefined;
   let serverError: string | null = null;
 
   const handleDataString = (rawJson: string) => {
