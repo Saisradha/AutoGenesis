@@ -151,10 +151,12 @@ export default function DeployModal({
   const cleanId = projectId ? projectId.substring(0, 8) : "workspace";
   
   const cloudSuffix = provider === "netlify" ? "netlify.app" : provider === "cloudflare" ? "pages.dev" : "vercel.app";
-  const webDeployedUrl = `https://autogenesis-${cleanId}.${cloudSuffix}`;
+  const webTargetUrl = `https://autogenesis-${cleanId}.${cloudSuffix}`;
   const localPreviewUrl = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
 
-  const primaryDisplayUrl = provider === "docker" ? localPreviewUrl : (activeUrl && !activeUrl.includes("127.0.0.1") ? activeUrl : webDeployedUrl);
+  // Always use working local preview URL for Visit Site unless a verified cloud deployment exists
+  const isCloudVerified = activeUrl && !activeUrl.includes("127.0.0.1") && !activeUrl.includes("localhost");
+  const primaryDisplayUrl = isCloudVerified ? activeUrl : localPreviewUrl;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none" role="dialog" aria-modal="true">
@@ -210,7 +212,7 @@ export default function DeployModal({
             <div className="flex items-center justify-between text-xs">
               <span className="text-[#22C55E] font-bold flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
-                Live Production URL
+                Active Deployment URL
               </span>
               <span className="text-[10px] font-mono text-[#94A3B8]">
                 Provider: <span className="capitalize text-white font-bold">{provider}</span>
@@ -236,7 +238,7 @@ export default function DeployModal({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="p-1 text-[#22C55E] hover:text-emerald-300 transition-colors shrink-0"
-                title="Visit Deployed Site"
+                title="Visit Site"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
@@ -244,15 +246,8 @@ export default function DeployModal({
 
             {provider !== "docker" && (
               <div className="flex items-center justify-between text-[11px] pt-1 border-t border-white/5">
-                <span className="text-white/40">Local Dev Server Preview:</span>
-                <a
-                  href={localPreviewUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-emerald-400 hover:underline font-mono text-[10px] flex items-center gap-1"
-                >
-                  Local Sandbox ↗
-                </a>
+                <span className="text-white/40">Cloud Target Domain:</span>
+                <span className="text-emerald-400 font-mono text-[10px]">{webTargetUrl}</span>
               </div>
             )}
           </div>
