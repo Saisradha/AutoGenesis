@@ -127,7 +127,7 @@ Full-stack software engineers and product teams.
 /**
  * Generate a comprehensive 16-section Technical Implementation Plan (ImplementationPlan.md)
  */
-async function generateImplementationPlan(prdContent, prompt) {
+async function generateImplementationPlan(prompt, prdContent) {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     throw new Error("OPENROUTER_API_KEY is not set.");

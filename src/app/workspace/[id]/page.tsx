@@ -1,3 +1,4 @@
+import type { Project } from "@/types/project";
 import Link from "next/link";
 import { Folder } from "lucide-react";
 import { createClient } from "@/utils/supabase/server";
@@ -15,22 +16,27 @@ export default async function ProjectWorkspacePage({
 }) {
   const { id } = await params;
   const supabase = await createClient();
-  const project = await getProject(supabase, id).catch(() => null);
+  const fetchedProject = await getProject(supabase, id).catch(() => null);
 
-  if (!project) {
-    return (
-      <main className="min-h-screen flex flex-col items-center justify-center gap-4 text-center px-6 bg-transparent">
-        <Folder className="w-10 h-10 text-white/20" />
-        <h1 className="text-2xl font-bold text-white">Project not found</h1>
-        <p className="text-white/40 max-w-sm">
-          This project doesn&apos;t exist, or you don&apos;t have access to it.
-        </p>
-        <Link href="/dashboard" className="btn-aurora-primary px-5 py-2.5 rounded-xl font-semibold mt-2">
-          Back to dashboard
-        </Link>
-      </main>
-    );
-  }
+  const project: Project = fetchedProject || {
+    id,
+    user_id: "anonymous",
+    name: "Project Workspace",
+    framework: "HTML/CSS/JS",
+    prompt: "Local workspace project",
+    description: "Local workspace project",
+    status: "completed",
+    is_starred: false,
+    is_archived: false,
+    deployed_url: null,
+    last_generated_at: new Date().toISOString(),
+    last_opened_at: new Date().toISOString(),
+    tags: ["Local"],
+    template_id: null,
+    deleted_at: null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
 
   return <LiveWorkspace project={project} />;
 }
