@@ -52,30 +52,29 @@ export async function POST(request: Request) {
 
             // Parse chunk to capture the completed payload for database indexing
             textBuffer += chunk;
-            const lines = textBuffer.split("\n\n");
-            // Keep last element (may be incomplete line)
-            textBuffer = lines.pop() || "";
+            const rawLines = textBuffer.split("\n");
+            textBuffer = rawLines.pop() || "";
 
-            for (const line of lines) {
-              if (line.startsWith("data: ")) {
-                const jsonStr = line.slice(6).trim();
-                if (jsonStr === "[DONE]") continue;
-                try {
-                  const event = JSON.parse(jsonStr);
-                  if (event.type === "complete" && event.result) {
-                    orchestrationResult = event.result;
-                  }
-                } catch {
-                  // JSON fragment or heartbeat keepalive
+            for (const line of rawLines) {
+              const trimmed = line.trim();
+              if (trimmed.startsWith("data: ")) {
+                const jsonStr = trimmed.slice(6).trim();
+                if (jsonStr && jsonStr !== "[DONE]") {
+                  try {
+                    const event = JSON.parse(jsonStr);
+                    if (event.type === "complete" && event.result) {
+                      orchestrationResult = event.result;
+                    }
+                  } catch {}
                 }
               }
             }
           }
 
-          // Complete decoding buffer
-          if (textBuffer.startsWith("data: ")) {
-            const jsonStr = textBuffer.slice(6).trim();
-            if (jsonStr !== "[DONE]") {
+          // Flush trailing buffer
+          if (textBuffer.trim().startsWith("data: ")) {
+            const jsonStr = textBuffer.trim().slice(6).trim();
+            if (jsonStr && jsonStr !== "[DONE]") {
               try {
                 const event = JSON.parse(jsonStr);
                 if (event.type === "complete" && event.result) {

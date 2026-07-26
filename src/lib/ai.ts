@@ -43,44 +43,72 @@ export async function streamOrchestrate(
 
   const reader = response.body?.getReader();
   const decoder = new TextDecoder();
-  let textBuffer = "";
+  let lineBuffer = "";
+  let currentData = "";
   let finalResult: any = null;
   let taskId: string | undefined = undefined;
+
+  const handleDataString = (rawJson: string) => {
+    const jsonStr = rawJson.trim();
+    if (!jsonStr || jsonStr === "[DONE]") return;
+    try {
+      const event = JSON.parse(jsonStr);
+      if (event.type === "progress") {
+        onProgress(event.step, event.message);
+      } else if (event.type === "complete" && event.result) {
+        finalResult = event.result;
+      } else if (event.type === "meta" && event.taskId) {
+        taskId = event.taskId;
+      } else if (event.type === "error") {
+        throw new Error(event.message || "Orchestration failed");
+      }
+      currentData = "";
+    } catch {
+      // Incomplete JSON fragment, will continue accumulating
+    }
+  };
 
   if (reader) {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      textBuffer += decoder.decode(value, { stream: true });
-      const lines = textBuffer.split("\n\n");
-      textBuffer = lines.pop() || "";
+      lineBuffer += decoder.decode(value, { stream: true });
+      const rawLines = lineBuffer.split("\n");
+      lineBuffer = rawLines.pop() || "";
 
-      for (const line of lines) {
-        if (line.startsWith("data: ")) {
-          const jsonStr = line.slice(6).trim();
-          if (jsonStr === "[DONE]") continue;
-          try {
-            const event = JSON.parse(jsonStr);
-            if (event.type === "progress") {
-              onProgress(event.step, event.message);
-            } else if (event.type === "complete") {
-              finalResult = event.result;
-            } else if (event.type === "meta") {
-              taskId = event.taskId;
-            } else if (event.type === "error") {
-              throw new Error(event.message || "Orchestration failed");
-            }
-          } catch {
-            // Heartbeat or malformed partial json chunk
+      for (const line of rawLines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith("data: ")) {
+          if (currentData) {
+            handleDataString(currentData);
           }
+          currentData = trimmed.slice(6);
+          handleDataString(currentData);
+        } else if (currentData) {
+          currentData += "\n" + line;
+          handleDataString(currentData);
         }
       }
+    }
+
+    // Flush any remaining buffer sitting in lineBuffer / currentData
+    if (lineBuffer) {
+      const trimmed = lineBuffer.trim();
+      if (trimmed.startsWith("data: ")) {
+        if (currentData) handleDataString(currentData);
+        currentData = trimmed.slice(6);
+      } else if (currentData) {
+        currentData += "\n" + lineBuffer;
+      }
+    }
+    if (currentData) {
+      handleDataString(currentData);
     }
   }
 
   if (!finalResult) {
-    throw new Error("Orchestration completed without result");
+    throw new Error("Orchestration completed without result. Please retry.");
   }
 
   return { ...finalResult, taskId };
