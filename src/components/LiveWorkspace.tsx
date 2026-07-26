@@ -1776,7 +1776,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         isOpen={isDeployOpen}
         onClose={() => setIsDeployOpen(false)}
         onDeploy={handleDeploySubmit}
+        projectId={project.id}
+        projectName={project.name}
         deployedUrl={project.deployed_url}
+        hasFiles={files.length > 0}
       />
 
       {/* Command Palette */}
