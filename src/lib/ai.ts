@@ -43,16 +43,20 @@ export async function streamOrchestrate(
 
   const reader = response.body?.getReader();
   const decoder = new TextDecoder();
-  let lineBuffer = "";
-  let currentData = "";
-  let finalResult: any = null;
-  let taskId: string | undefined = undefined;
+  let serverError: string | null = null;
 
   const handleDataString = (rawJson: string) => {
     const jsonStr = rawJson.trim();
     if (!jsonStr || jsonStr === "[DONE]") return;
+    let event: any = null;
     try {
-      const event = JSON.parse(jsonStr);
+      event = JSON.parse(jsonStr);
+    } catch {
+      // Incomplete JSON fragment, will continue accumulating
+      return;
+    }
+
+    if (event) {
       if (event.type === "progress") {
         onProgress(event.step, event.message);
       } else if (event.type === "complete" && event.result) {
@@ -60,11 +64,9 @@ export async function streamOrchestrate(
       } else if (event.type === "meta" && event.taskId) {
         taskId = event.taskId;
       } else if (event.type === "error") {
-        throw new Error(event.message || "Orchestration failed");
+        serverError = event.message || "Orchestration service returned an error";
       }
       currentData = "";
-    } catch {
-      // Incomplete JSON fragment, will continue accumulating
     }
   };
 
@@ -89,6 +91,9 @@ export async function streamOrchestrate(
           currentData += "\n" + line;
           handleDataString(currentData);
         }
+        if (serverError) {
+          throw new Error(serverError);
+        }
       }
     }
 
@@ -105,10 +110,13 @@ export async function streamOrchestrate(
     if (currentData) {
       handleDataString(currentData);
     }
+    if (serverError) {
+      throw new Error(serverError);
+    }
   }
 
   if (!finalResult) {
-    throw new Error("Orchestration completed without result. Please retry.");
+    throw new Error("Orchestration stream completed without result payload. Click Retry to run again.");
   }
 
   return { ...finalResult, taskId };

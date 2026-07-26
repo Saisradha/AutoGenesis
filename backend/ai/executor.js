@@ -4,13 +4,19 @@ const { readFileContent } = require("./context");
 const path = require("path");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "openrouter/free";
+const FALLBACK_MODELS = [
+  process.env.AI_MODEL || "openrouter/free",
+  "google/gemini-2.0-flash-exp:free",
+  "meta-llama/llama-3.3-70b-instruct:free",
+  "qwen/qwen-2.5-coder-32b-instruct:free",
+  "deepseek/deepseek-r1:free",
+];
 
 /**
  * Phase 5 — Enhanced executor with before/after tracking and patch output.
  * Reads existing file content before generation to compute accurate diffs.
  */
-async function executePlanTask(projectId, task, compressedContext, mode = "edit", maxRetries = 2, agentMode = "software-engineer") {
+async function executePlanTask(projectId, task, compressedContext, mode = "edit", maxRetries = 3, agentMode = "software-engineer") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
 
@@ -23,8 +29,9 @@ async function executePlanTask(projectId, task, compressedContext, mode = "edit"
   let lastError = null;
 
   while (attempts <= maxRetries) {
+    const targetModel = FALLBACK_MODELS[attempts % FALLBACK_MODELS.length];
     try {
-      console.log(`[AI Executor] "${task.title}" (Attempt ${attempts + 1}/${maxRetries + 1}, Mode: ${mode})`);
+      console.log(`[AI Executor] "${task.title}" (Attempt ${attempts + 1}/${maxRetries + 1}, Model: ${targetModel})`);
 
       // Build file content context for files being edited
       let fileContentsContext = "";
@@ -57,7 +64,7 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
           "X-Title": "AutoGenesis AI Executor",
         },
         body: JSON.stringify({
-          model: MODEL,
+          model: targetModel,
           messages: [
             { role: "system", content: systemPrompt },
             {
