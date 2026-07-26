@@ -988,6 +988,80 @@ app.post("/api/ai/orchestrate", async (req, res) => {
   }
 });
 
+// ── REST API: Git Integration Routes (Phase 5 / Phase 12) ───────────
+const gitService = require("./services/gitService");
+
+app.post("/api/git/status", async (req, res) => {
+  try {
+    const { projectId, files } = req.body;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required" });
+    }
+
+    if (files && Array.isArray(files)) {
+      gitService.syncFilesToWorkspace(projectId, files);
+    }
+
+    const status = gitService.gitStatus(projectId);
+    return res.json(status);
+  } catch (error) {
+    console.error("POST /api/git/status error:", error.message);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/git/sync", async (req, res) => {
+  try {
+    const { projectId, files, remoteUrl, commitMessage } = req.body;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required" });
+    }
+
+    if (files && Array.isArray(files)) {
+      gitService.syncFilesToWorkspace(projectId, files);
+    }
+
+    const committed = gitService.gitCommit(projectId, commitMessage);
+    let pushStatus = "idle";
+    let pushError = null;
+
+    if (remoteUrl) {
+      try {
+        pushStatus = gitService.gitPush(projectId, remoteUrl);
+      } catch (err) {
+        pushStatus = "failed";
+        pushError = err.message;
+      }
+    }
+
+    const status = gitService.gitStatus(projectId);
+    return res.json({
+      committed,
+      pushStatus,
+      pushError,
+      status,
+    });
+  } catch (error) {
+    console.error("POST /api/git/sync error:", error.message);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+app.get("/api/git/history", async (req, res) => {
+  try {
+    const { projectId } = req.query;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required" });
+    }
+
+    const status = gitService.gitStatus(projectId);
+    return res.json({ history: status.lastCommit ? [status.lastCommit] : [] });
+  } catch (error) {
+    console.error("GET /api/git/history error:", error.message);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
 // ── REST API: POST /api/ai/apply-changes (Phase 5) ─────────────────
 app.post("/api/ai/apply-changes", async (req, res) => {
   try {
