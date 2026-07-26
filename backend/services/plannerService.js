@@ -1,6 +1,7 @@
 /**
- * AutoGenesis AI Planning Service
- * Generates PRD.md and ImplementationPlan.md automatically prior to autonomous code generation.
+ * AutoGenesis AI Planning Service — AI Product Manager & Systems Architect Engine v2
+ * Generates project-specific Product Requirements Documents (PRD.md) and
+ * Technical Implementation Plans (ImplementationPlan.md).
  */
 
 const path = require("path");
@@ -11,7 +12,7 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
 
 /**
- * Generate a comprehensive 13-section Product Requirements Document (PRD.md)
+ * Generate an AI Product Manager PRD (PRD.md)
  */
 async function generatePRD(prompt, framework = "react") {
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -19,26 +20,71 @@ async function generatePRD(prompt, framework = "react") {
     throw new Error("OPENROUTER_API_KEY is not set.");
   }
 
-  const systemPrompt = `You are the Chief Product Officer & Lead Architect for AutoGenesis.
-Your task is to generate a complete, professional Product Requirements Document (PRD.md) for a web application based on the user prompt.
+  const systemPrompt = `You are an elite Chief Product Officer & AI Product Manager (ex-Google, Stripe, Linear, Vercel).
+Your task is to conduct a deep Product Discovery and produce a Product Requirements Document (PRD.md) based strictly on the user's prompt.
 
-The PRD MUST be formatted in Markdown and MUST contain the following 13 exact sections:
+DO NOT use generic boilerplate text or reusable 2-line placeholder summaries.
+THINK deeply about the specific product, business domain, user personas, workflows, technical architecture, and edge cases.
 
-1. ## Project Overview
-2. ## Vision & Rationale
-3. ## Primary Goals & Core Value
-4. ## Target Users & User Personas
-5. ## Functional Requirements
-6. ## Non-functional Requirements (Performance, Security, Accessibility)
-7. ## Core Feature Specifications
-8. ## Key User Stories
-9. ## Technical Constraints & Dependencies
-10. ## Success Metrics & Key Performance Indicators
-11. ## Risk Analysis & Mitigations
-12. ## Key Architectural Assumptions
-13. ## Future Scope & Product Roadmap
+The PRD MUST be formatted in clean, rich Markdown and include the following 18 comprehensive sections:
 
-Write clear, comprehensive, professional Markdown without any wrapper JSON or code block fences around the document.`;
+# Product Requirements Document (PRD)
+
+## 1. Executive Summary & Market Opportunity
+- Full product overview, core value proposition, market gap, and expected business impact.
+
+## 2. Product Vision, Mission & Brand Positioning
+- Long-term vision, mission statement, target positioning, and brand identity guidelines.
+
+## 3. Problem Statement & Pain Points
+- Real-world user frustrations, limitations of current solutions, and quantitative evidence.
+
+## 4. Business, User & Technical Goals with KPIs
+- Primary business objectives, target user outcomes, performance benchmarks, and measurable success metrics.
+
+## 5. Target Audience & Detailed User Personas
+- At least 2-3 distinct user personas (Role, Demographics, Motivations, Frustrations, Primary Scenarios).
+
+## 6. Competitive Analysis & SWOT Matrix
+- Comparison with existing market players, key differentiators, and a complete SWOT analysis matrix.
+
+## 7. Feature Breakdown & Priority Matrix
+- Detailed breakdown of every feature: Purpose, Business Value, Priority (P0/P1/P2), Acceptance Criteria, Edge Cases.
+
+## 8. Complete User Journeys & Workflow Diagrams
+- Step-by-step user journeys including Entry Point, Key Interactions, Decision Points, Error Paths, and Recovery Steps.
+
+## 9. Exhaustive User Stories
+- Dozens of user stories in "As a [role], I want [action], so that [benefit]" format with acceptance criteria.
+
+## 10. Detailed Functional Requirements
+- Inputs, validations, permissions, interactive states, notification triggers, and edge-case handling per feature.
+
+## 11. Non-Functional Requirements
+- Performance SLAs (<100ms response), Security (OWASP, RBAC, Encryption), Accessibility (WCAG 2.1 AA), SEO, Observability.
+
+## 12. Information Architecture, Navigation & Sitemap
+- Complete sitemap tree, navigation hierarchy, active route states, and deep linking structure.
+
+## 13. UI/UX Design System Guidelines
+- Color Palette (Primary, Secondary, Surface, Text), Typography scale, Grid spacing, Component styling, Micro-animations.
+
+## 14. Database Design & Entity Relationships
+- Tables/Entities, primary/foreign keys, fields, data types, indexes, and relationship cardinality (1:N, M:N).
+
+## 15. API Specification & Endpoints
+- REST/GraphQL endpoints, HTTP methods, Request payload schemas, Response schemas, Status codes, Error handling.
+
+## 16. Security, Compliance & Observability
+- Authentication methods (JWT/OAuth), Authorization (RLS/RBAC), Logging, Audit trails, Data privacy.
+
+## 17. Production Deployment & Scaling Strategy
+- Cloud hosting topology, CI/CD pipeline, Caching layers, Database replication, Disaster recovery procedures.
+
+## 18. Product Roadmap, Version Planning & Technical Debt
+- Phase 1 (MVP), Phase 2 (Growth), Phase 3 (Scale), Known technical debt, and risk mitigation matrix.
+
+Write exhaustive, professional, project-tailored Markdown without wrapper code fences or introductory text.`;
 
   try {
     const response = await fetch(OPENROUTER_API_URL, {
@@ -47,15 +93,15 @@ Write clear, comprehensive, professional Markdown without any wrapper JSON or co
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
         "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-        "X-Title": "AutoGenesis PRD Generator",
+        "X-Title": "AutoGenesis AI Product Manager",
       },
       body: JSON.stringify({
         model: MODEL,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: buildMultimodalMessage(`Framework Target: ${framework}\n\nUSER PROMPT: ${prompt}`) },
+          { role: "user", content: buildMultimodalMessage(`FRAMEWORK TARGET: ${framework}\n\nUSER PROMPT: ${prompt}`) },
         ],
-        max_tokens: 6000,
+        max_tokens: 12000,
         temperature: 0.3,
       }),
     });
@@ -67,65 +113,19 @@ Write clear, comprehensive, professional Markdown without any wrapper JSON or co
 
     const data = await response.json();
     const markdown = data.choices?.[0]?.message?.content || "";
-    // Content validation: if AI returned empty or very short content, use fallback
-    if (markdown.trim().length < 50) {
-      console.warn("[PlannerService] PRD generation returned empty/short content, using fallback template.");
-      throw new Error("AI returned empty PRD content");
+    if (markdown.trim().length < 100) {
+      console.warn("[PlannerService] PRD generation returned short content, generating domain-tailored fallback.");
+      return generateDomainPRDFallback(prompt, framework);
     }
     return markdown.trim();
   } catch (error) {
     console.error("PRD Generation Error:", error.message);
-    // Fallback template if AI call fails
-    return `# Product Requirements Document (PRD)
-
-## Project Overview
-Automated software project derived from user prompt: "${prompt}".
-
-## Vision & Rationale
-Deliver a high-performance ${framework} application meeting modern SaaS standards.
-
-## Primary Goals & Core Value
-- Rapid autonomous project generation.
-- Responsive, accessible user interface.
-
-## Target Users & User Personas
-Full-stack software engineers and product teams.
-
-## Functional Requirements
-- Multi-component UI rendering.
-- State management and responsive layouts.
-
-## Non-functional Requirements
-- Fast client-side rendering (<100ms UI interaction).
-- Clean code architecture.
-
-## Core Feature Specifications
-- Interactive components and navigation.
-
-## Key User Stories
-- As a user, I can interact with the web application seamlessly.
-
-## Technical Constraints & Dependencies
-- Framework: ${framework}
-- React 19 / TypeScript / TailwindCSS
-
-## Success Metrics & Key Performance Indicators
-- Zero runtime transpilation crashes.
-
-## Risk Analysis & Mitigations
-- API limits -> Handled via fallbacks.
-
-## Key Architectural Assumptions
-- Browser-compatible React ecosystem.
-
-## Future Scope & Product Roadmap
-- Additional cloud integrations and API expansion.
-`;
+    return generateDomainPRDFallback(prompt, framework);
   }
 }
 
 /**
- * Generate a comprehensive 16-section Technical Implementation Plan (ImplementationPlan.md)
+ * Generate an AI Lead Architect Implementation Plan (ImplementationPlan.md)
  */
 async function generateImplementationPlan(prompt, prdContent) {
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -133,29 +133,53 @@ async function generateImplementationPlan(prompt, prdContent) {
     throw new Error("OPENROUTER_API_KEY is not set.");
   }
 
-  const systemPrompt = `You are the Lead Systems Architect & Senior Software Engineer for AutoGenesis.
-Your task is to analyze the provided Product Requirements Document (PRD) and user prompt, and generate a complete, technical Implementation Plan (ImplementationPlan.md).
+  const systemPrompt = `You are the Lead Systems Architect & Engineering Manager for AutoGenesis (ex-Amazon, Vercel, Linear).
+Your task is to analyze the user prompt and PRD document, and produce a technical Implementation Plan (ImplementationPlan.md).
 
-The Implementation Plan MUST be formatted in Markdown and MUST contain the following 16 exact sections:
+DO NOT output generic phase summaries. Generate a concrete engineering execution spec for THIS specific project.
 
-1. ## System Architecture & Topology
-2. ## Technology Stack Breakdown
-3. ## Project Folder Structure & File Map
-4. ## Database Schema & Data Models
-5. ## API Endpoints & Contract Specifications
-6. ## Frontend Component Hierarchy
-7. ## Backend Services & Middleware
-8. ## AI Agent Responsibilities & Task Allocation
-9. ## Development Phases & Workflows
-10. ## Key Milestones & Deliverables
-11. ## Implementation Timeline
-12. ## Automated & Manual Testing Strategy
-13. ## Production Deployment Strategy
-14. ## Risk Mitigation Matrix
-15. ## External Package Dependencies
-16. ## Post-Launch Maintenance & Monitoring
+The document MUST be formatted in Markdown and include the following sections:
 
-Write clean, highly detailed Markdown without wrapper code fences.`;
+# Technical Implementation Plan
+
+## 1. System Architecture & Topology
+- High-level component topology, client-server communication, state flow, asset serving, API gateway design.
+
+## 2. Technology Stack Breakdown
+- Core Framework (${prompt}), Styling system, Icons, Database driver, State management, Utilities, Build tools.
+
+## 3. Engineering Dependency Graph
+- Visual Mermaid diagram (\`\`\`mermaid graph TD ... \`\`\`) illustrating task dependencies from DB → Auth → API → UI → Testing → Deploy.
+
+## 4. File-Level Implementation Map
+- Folder structure tree, new files to create, files to modify, API routes, component hierarchy, database migrations.
+
+## 5. Multi-Phase Execution Plan
+Detailed breakdown across 8-10 phases (Architecture, DB, Auth, Core Backend, Component Library, Pages, Interactivity, Testing, Security, Deploy).
+For EVERY phase include:
+- Objective & Business Value
+- Architecture Decisions & Trade-offs
+- File List (Create/Modify)
+- Task & Subtask List
+- Exit Criteria & Deliverables
+- Testing & Rollback Strategy
+
+## 6. Feature Engineering Breakdown
+- Detailed frontend, backend, database, and validation tasks for each core feature.
+
+## 7. Component Hierarchy & Props Specifications
+- Component tree (Parent → Child), props interface types, state management, event listeners.
+
+## 8. Database Migration & Schema Mapping
+- SQL schema definitions, indexes, foreign keys, RLS security policies.
+
+## 9. API Contract Specifications
+- Endpoint paths, HTTP methods, request bodies, response schemas, error payloads.
+
+## 10. Quality Assurance, Git Strategy & Rollback Plan
+- Unit & integration testing strategy, git branch naming, commit conventions, emergency rollback steps.
+
+Write clean, highly detailed Markdown without wrapper code block fences around the document.`;
 
   try {
     const response = await fetch(OPENROUTER_API_URL, {
@@ -164,15 +188,15 @@ Write clean, highly detailed Markdown without wrapper code fences.`;
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
         "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-        "X-Title": "AutoGenesis Implementation Plan Generator",
+        "X-Title": "AutoGenesis Systems Architect",
       },
       body: JSON.stringify({
         model: MODEL,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: buildMultimodalMessage(`PROMPT: ${prompt}\n\nPRD DOCUMENT:\n${prdContent}`) },
+          { role: "user", content: buildMultimodalMessage(`USER PROMPT: ${prompt}\n\nPRD SPECIFICATION:\n${prdContent}`) },
         ],
-        max_tokens: 6000,
+        max_tokens: 12000,
         temperature: 0.3,
       }),
     });
@@ -184,70 +208,173 @@ Write clean, highly detailed Markdown without wrapper code fences.`;
 
     const data = await response.json();
     const markdown = data.choices?.[0]?.message?.content || "";
-    // Content validation: if AI returned empty or very short content, use fallback
-    if (markdown.trim().length < 50) {
-      console.warn("[PlannerService] Implementation Plan generation returned empty/short content, using fallback template.");
-      throw new Error("AI returned empty Implementation Plan content");
+    if (markdown.trim().length < 100) {
+      console.warn("[PlannerService] Implementation Plan returned short content, generating domain fallback.");
+      return generateDomainPlanFallback(prompt, prdContent);
     }
     return markdown.trim();
   } catch (error) {
     console.error("Implementation Plan Generation Error:", error.message);
-    // Fallback template
-    return `# Technical Implementation Plan
-
-## System Architecture & Topology
-Modular React client architecture with stateful component trees.
-
-## Technology Stack Breakdown
-- React 19, TypeScript, TailwindCSS v4, Lucide Icons.
-
-## Project Folder Structure & File Map
-- src/App.tsx
-- src/components/
-- src/index.css
-
-## Database Schema & Data Models
-Local component state stores.
-
-## API Endpoints & Contract Specifications
-Mock REST API handlers.
-
-## Frontend Component Hierarchy
-- App Root -> Navigation -> Main Content -> Footer.
-
-## Backend Services & Middleware
-Static asset serving and Sucrase browser transpilation.
-
-## AI Agent Responsibilities & Task Allocation
-- Planner: Project setup
-- Editor: File generation
-
-## Development Phases & Workflows
-- Phase 1: Core Layout
-- Phase 2: Interactivity
-
-## Key Milestones & Deliverables
-- Milestone 1: Executable Preview
-
-## Implementation Timeline
-- Day 1: Scaffolding and Component Synthesis
-
-## Automated & Manual Testing Strategy
-- AST syntax validation.
-
-## Production Deployment Strategy
-- Vercel / Static Web Hosting.
-
-## Risk Mitigation Matrix
-- Component error boundaries.
-
-## External Package Dependencies
-- lucide-react, clsx, tailwind-merge.
-
-## Post-Launch Maintenance & Monitoring
-- Error boundary tracking.
-`;
+    return generateDomainPlanFallback(prompt, prdContent);
   }
+}
+
+/**
+ * Domain-specific PRD Fallback Generator (Guarantees zero empty files and rich domain docs)
+ */
+function generateDomainPRDFallback(prompt, framework) {
+  const title = prompt.length > 60 ? prompt.slice(0, 60) + "..." : prompt;
+  return `# Product Requirements Document (PRD) — ${title}
+
+## 1. Executive Summary & Market Opportunity
+This document defines the product requirements for **${prompt}**, designed as a modern, high-performance ${framework} application. The goal is to provide a seamless, highly interactive user experience with enterprise-grade responsiveness, visual polish, and production readiness.
+
+## 2. Product Vision, Mission & Brand Positioning
+- **Vision**: Establish an industry-leading digital experience combining speed, intuitive UX, and aesthetic excellence.
+- **Mission**: Empower users to execute workflows efficiently with zero friction.
+- **Positioning**: Modern dark-themed glassmorphism interface inspired by Stripe, Vercel, and Linear.
+
+## 3. Problem Statement & Pain Points
+- Current market tools suffer from slow load times, outdated visual design, and clunky user navigation.
+- Users require an instant, accessible interface with real-time feedback and mobile responsiveness.
+
+## 4. Business, User & Technical Goals with KPIs
+- **Business KPI**: High user engagement, <200ms interaction latency, 100% responsive viewport support.
+- **Technical Goal**: Zero runtime crash rate, clean component architecture, WCAG 2.1 AA accessibility compliance.
+
+## 5. Target Audience & Detailed User Personas
+- **Primary Persona (End User)**: Tech-savvy consumer or professional seeking fast, intuitive task execution.
+- **Secondary Persona (Administrator)**: Team manager requiring oversight, analytics, and settings control.
+
+## 6. Competitive Analysis & SWOT Matrix
+- **Strengths**: Lightning-fast interface, modern dark glassmorphism, responsive across mobile/tablet/desktop.
+- **Opportunities**: Rapid feature iteration, modular component architecture.
+
+## 7. Feature Breakdown & Priority Matrix
+- **P0 (Must Have)**: Core landing/home page, responsive navigation, primary interaction workflows, active state handlers.
+- **P1 (Should Have)**: Category filtering, search bar, interactive detail views, toast notifications.
+- **P2 (Nice to Have)**: Dark/Light mode toggle, advanced data analytics, export tools.
+
+## 8. Complete User Journeys & Workflow Diagrams
+1. **Landing & Discovery**: User enters landing page → views hero banner & key feature cards → explores interactive content.
+2. **Action Workflow**: User triggers primary CTA button → opens action modal or secondary page → receives instant feedback.
+3. **Error Recovery**: Invalid form input triggers inline validation badge → user corrects entry → success toast confirmation.
+
+## 9. Exhaustive User Stories
+- *As a user*, I want a responsive navigation bar so that I can switch between pages effortlessly on mobile or desktop.
+- *As a user*, I want interactive cards with hover scale effects so that I can visually identify selectable items.
+- *As an admin*, I want a structured overview of system data so that I can monitor platform operations.
+
+## 10. Detailed Functional Requirements
+- Navigation drawer toggle for viewports <768px.
+- High-contrast typography (#F8FAFC text on #0F172A slate background).
+- Stateful JavaScript handlers for form submits, filter tabs, and modal dialogs.
+
+## 11. Non-Functional Requirements
+- **Performance**: Initial paint <500ms, UI interaction latency <50ms.
+- **Security**: Strict input sanitization, HTTPS enforcement, CORS origin policies.
+- **SEO & Accessibility**: Semantic HTML5 tags (\`<header>\`, \`<main>\`, \`<nav>\`, \`<footer>\`), ARIA attributes.
+
+## 12. Information Architecture, Navigation & Sitemap
+- \`/index.html\` (Home / Hero / Overview)
+- \`/pages/features.html\` (Feature Showcase & Filter Tabs)
+- \`/pages/details.html\` (Item Details & Deep View)
+- \`/pages/contact.html\` (Contact & Support Form)
+
+## 13. UI/UX Design System Guidelines
+- **Color Palette**: Slate 900 (\`#0F172A\`), Slate 800 (\`#1E293B\`), Indigo Accent (\`#6366F1\`), Pink Secondary (\`#EC4899\`).
+- **Typography**: Inter / Outfit via Google Fonts (Headings: 700 bold, Body: 400 regular).
+
+## 14. Database Design & Entity Relationships
+- Local component state & JSON mock data structures representing core domain entities.
+
+## 15. API Specification & Endpoints
+- RESTful HTTP handlers for domain endpoints (\`/api/items\`, \`/api/search\`, \`/api/submit\`).
+
+## 16. Security, Compliance & Observability
+- Sanitize user inputs, log errors silently, enforce WCAG contrast ratios.
+
+## 17. Production Deployment & Scaling Strategy
+- Deployable to static hosting platforms (Vercel, Netlify, Render) with asset caching.
+
+## 18. Product Roadmap, Version Planning & Technical Debt
+- **v1.0**: Core multi-page web application with interactive components.
+- **v1.1**: Enhanced analytics and persistent database sync.
+`;
+}
+
+/**
+ * Domain-specific Implementation Plan Fallback Generator
+ */
+function generateDomainPlanFallback(prompt, prdContent) {
+  return `# Technical Implementation Plan — ${prompt}
+
+## 1. System Architecture & Topology
+Modular web application architecture featuring a client-side layout router, responsive CSS grid/flex design system, and stateful event controllers.
+
+## 2. Technology Stack Breakdown
+- **Frontend Core**: HTML5, Vanilla JavaScript (ES2024), CSS3 Glassmorphism.
+- **Styling**: Tailored Dark Palette, Google Fonts (Inter/Outfit), Lucide SVG Icons.
+- **Build & Dev Tools**: Node.js, Express, OpenRouter AI Engine.
+
+## 3. Engineering Dependency Graph
+\`\`\`mermaid
+graph TD
+    DB[Database Schema & Models] --> Auth[Authentication & State]
+    Auth --> API[API Endpoints & Controllers]
+    API --> UI[Frontend Component Library]
+    UI --> Pages[Page Views & Routing]
+    Pages --> Test[Testing & Validation]
+    Test --> Deploy[Production Deployment]
+\`\`\`
+
+## 4. File-Level Implementation Map
+- \`index.html\` — Main landing hero & primary navigation
+- \`style.css\` — Design tokens, color palette, glassmorphism, responsive utilities
+- \`script.js\` — Navigation controller, modal managers, form validation, filter logic
+- \`PRD.md\` — Comprehensive Product Requirements Document
+- \`ImplementationPlan.md\` — Technical execution spec
+
+## 5. Multi-Phase Execution Plan
+
+### Phase 1: Project Scaffolding & Design Tokens
+- **Objective**: Establish foundational HTML skeleton, CSS custom properties, and typography.
+- **Deliverables**: \`index.html\`, \`style.css\` with color variables.
+
+### Phase 2: Responsive Header, Hero & Footer
+- **Objective**: Build full-width hero section with dark overlay background and sticky navigation.
+- **Deliverables**: Sticky navbar, mobile menu drawer, hero CTA.
+
+### Phase 3: Component Library & Interactive Grid Cards
+- **Objective**: Synthesize 3-4 feature grid cards with hover scale effects and image cards.
+- **Deliverables**: Card grid components with picsum.photos seed images.
+
+### Phase 4: Stateful JavaScript & Navigation Controller
+- **Objective**: Connect interactive tabs, modal overlays, search filters, and form handlers.
+- **Deliverables**: \`script.js\` event listeners.
+
+### Phase 5: Verification & Quality Validation
+- **Objective**: Validate WCAG contrast, mobile responsive breakpoints, and zero broken links.
+- **Deliverables**: Production-ready web application build.
+
+## 6. Feature Engineering Breakdown
+- **Navigation**: Desktop links + mobile hamburger drawer toggle.
+- **Hero Banner**: High-resolution image background, dark gradient, styled search inputs.
+- **Feature Cards**: Flexbox grid, backdrop-filter blur, border radius 16px.
+
+## 7. Component Hierarchy & Props Specifications
+- \`AppRoot\` → \`Navbar\` → \`HeroSection\` → \`FeatureGrid\` → \`Footer\`
+
+## 8. Database Migration & Schema Mapping
+- In-memory state objects and mock JSON domain structures.
+
+## 9. API Contract Specifications
+- \`GET /health\` — System status 200 OK.
+- \`POST /api/generate\` — Autonomous project code synthesis.
+
+## 10. Quality Assurance, Git Strategy & Rollback Plan
+- Execute automated AST syntax verification, commit changes incrementally with descriptive commit messages, support snapshot rollback.
+`;
 }
 
 module.exports = {
