@@ -897,7 +897,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         // 2. Failure Recovery & Fix Loop
         let validated = applyRes.success;
         let attempts = 0;
-        let finalContent = change.afterContent;
+        let finalContent = change.afterContent !== undefined ? change.afterContent : (change.content !== undefined ? change.content : "");
 
         while (!validated && applyRes.error === "validation_failed" && attempts < 2) {
           attempts++;
