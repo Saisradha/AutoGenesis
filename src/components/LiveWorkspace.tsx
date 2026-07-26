@@ -42,6 +42,7 @@ import { BillingModal } from "./workspace/BillingModal";
 import { TeamModal } from "./workspace/TeamModal";
 import { AdminPanelModal } from "./workspace/AdminPanelModal";
 import PlanningModal from "./workspace/PlanningModal";
+import GenerationErrorModal from "./workspace/GenerationErrorModal";
 
 // Icons for Activity Bar
 import {
@@ -135,6 +136,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [implementationPlanContent, setImplementationPlanContent] = useState("");
   const [isGeneratingPrd, setIsGeneratingPrd] = useState(false);
   const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
+
+  // Generation Disconnect & Offline Failure Recovery States
+  const [isGenerationErrorOpen, setIsGenerationErrorOpen] = useState(false);
+  const [generationErrorMessage, setGenerationErrorMessage] = useState("");
+  const [generationErrorStage, setGenerationErrorStage] = useState("Code Generation");
+  const [retryHandler, setRetryHandler] = useState<(() => void) | null>(null);
 
   const handleStartPlanningWorkflow = async () => {
     if (!prompt.trim()) return;
@@ -700,13 +707,21 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           err.message.toLowerCase().includes("aborted") ||
           err.message.toLowerCase().includes("cancelled"));
 
+      const errMsg = err instanceof Error ? err.message : "AI generation stream went offline or failed.";
+
       if (isAbort) {
         addLog("Generation stream was cancelled or timed out.", "info");
       } else {
         console.error(err);
-        addLog(`Error: ${err instanceof Error ? err.message : "Generation failed"}`, "error");
+        addLog(`[AI OFFLINE / DISCONNECT] ${errMsg}`, "error");
         await updateProjectStatus(supabase, project.id, "failed");
         setProject((prev) => ({ ...prev, status: "failed" }));
+
+        // Trigger error alert modal with retry option
+        setGenerationErrorMessage(errMsg);
+        setGenerationErrorStage("Code Generation");
+        setRetryHandler(() => () => handleGenerateProject());
+        setIsGenerationErrorOpen(true);
       }
     } finally {
       setIsGenerating(false);
@@ -1423,6 +1438,31 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         onOpenAdmin={() => setIsAdminModalOpen(true)}
       />
 
+      {/* Sticky AI Offline / Disconnect Retry Banner */}
+      {project.status === "failed" && !isGenerating && (
+        <div className="bg-gradient-to-r from-amber-950/80 via-zinc-900 to-amber-950/80 border-b border-amber-500/40 px-4 py-2 flex items-center justify-between text-xs text-amber-300 font-mono shrink-0 shadow-lg animate-in slide-in-from-top-1 z-30">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+            <span className="font-semibold text-white">AI Generation Interrupted / Offline:</span>
+            <span className="text-amber-200/80">Code synthesis stopped before completing. Your PRD and Implementation Plan remain saved.</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsGenerationErrorOpen(true)}
+              className="px-2.5 py-1 text-[11px] text-amber-400 hover:text-white underline cursor-pointer"
+            >
+              View Error Details
+            </button>
+            <button
+              onClick={handleGenerateProject}
+              className="px-3.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg transition shadow-[0_0_12px_rgba(245,158,11,0.3)] flex items-center gap-1.5 cursor-pointer text-xs"
+            >
+              <span>Retry Generation ↻</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main workspace frame */}
       <div className="relative z-10 flex-1 flex overflow-hidden">
 
@@ -1766,6 +1806,21 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         isGeneratingPlan={isGeneratingPlan}
         onProceed={handleProceedToGeneration}
         onRejectAndRegenerate={handleRegenerateImplementationPlan}
+      />
+
+      {/* Generation Disconnect & Offline Error Alert Modal */}
+      <GenerationErrorModal
+        isOpen={isGenerationErrorOpen}
+        onClose={() => setIsGenerationErrorOpen(false)}
+        onRetry={() => {
+          if (retryHandler) {
+            retryHandler();
+          } else {
+            handleGenerateProject();
+          }
+        }}
+        errorMessage={generationErrorMessage}
+        stageName={generationErrorStage}
       />
     </div>
   );
