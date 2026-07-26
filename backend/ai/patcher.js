@@ -42,7 +42,8 @@ function applyChangesToDisk(projectId, changes) {
         if (!fs.existsSync(dirPath)) {
           fs.mkdirSync(dirPath, { recursive: true });
         }
-        fs.writeFileSync(fullPath, change.afterContent || "", "utf8");
+        const fileContent = change.afterContent !== undefined ? change.afterContent : (change.content !== undefined ? change.content : "");
+        fs.writeFileSync(fullPath, fileContent, "utf8");
       }
       applied++;
     } catch (err) {
