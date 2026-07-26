@@ -7,8 +7,7 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const FALLBACK_MODELS = [
   process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free",
   "google/gemini-2.0-flash-exp:free",
-  "google/gemini-2.0-flash-lite-001:free",
-  "openrouter/free",
+  "google/gemini-flash-1.5-8b:free",
   "openrouter/auto",
 ];
 
