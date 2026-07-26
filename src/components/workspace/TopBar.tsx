@@ -123,35 +123,35 @@ export default function TopBar({
       </div>
 
       {/* Center: AI Generation & Multiline Prompt Bar */}
-      <div className="flex-1 max-w-xl mx-3 relative flex items-center">
-        <div className="absolute left-2.5 top-2 flex items-center pointer-events-none z-10">
+      <div className="flex-1 max-w-xl mx-3 relative">
+        <div className="flex items-center gap-2 bg-[#142019] border border-white/15 rounded-md py-1 px-2.5 shadow-inner">
           <Sparkles
-            className="w-3.5 h-3.5"
+            className="w-3.5 h-3.5 shrink-0"
             style={{ color: isGenerating ? "#f59e0b" : "#22C55E" }}
           />
-        </div>
-        <textarea
-          placeholder="Describe what you want to build or modify... (Multiline prompt supported)"
-          rows={1}
-          className="w-full rounded-md py-1 pl-8 pr-28 text-xs text-white/90 placeholder:text-white/30 focus:outline-none focus:h-[90px] transition-all disabled:opacity-50 font-mono resize-none leading-relaxed custom-scrollbar whitespace-pre-wrap break-words"
-          style={{
-            background: "#142019",
-            border: "1px solid rgba(255,255,255,0.15)",
-          }}
-          value={prompt}
-          onChange={(e) => onPromptChange(e.target.value)}
-          disabled={isGenerating}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !isGenerating && prompt.trim()) {
-              onGenerate();
-            }
-          }}
-        />
-        <div className="absolute right-1.5 top-1.5 flex items-center gap-1">
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className="flex-1 text-left text-xs font-mono text-white/90 truncate hover:text-white transition cursor-pointer"
+            title={prompt || "Click to view/edit multiline prompt"}
+          >
+            {prompt.trim() ? (
+              <span className="line-clamp-1">{prompt}</span>
+            ) : (
+              <span className="text-white/30 italic">Describe what you want to build... (Click for Multiline Prompt Viewer)</span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-white/60 hover:text-white transition cursor-pointer shrink-0"
+          >
+            {showSettings ? "Close" : "Expand (4-5 lines)"}
+          </button>
+
           <button
             onClick={onGenerate}
             disabled={isGenerating || !prompt.trim()}
-            className="px-2.5 py-[4px] rounded text-[10px] font-semibold bg-[#0F5132] hover:bg-[#14663F] text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_12px_rgba(34,197,94,0.25)] flex items-center gap-1"
+            className="px-2.5 py-[3px] rounded text-[10px] font-semibold bg-[#0F5132] hover:bg-[#14663F] text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_12px_rgba(34,197,94,0.25)] shrink-0 flex items-center gap-1"
           >
             {isGenerating ? (
               <span className="flex items-center gap-1">
@@ -162,6 +162,44 @@ export default function TopBar({
             )}
           </button>
         </div>
+
+        {/* Floating Multiline Prompt Viewer Popover */}
+        {showSettings && (
+          <div className="absolute top-10 left-0 right-0 z-50 bg-[#0B130E] border border-[#00C896]/40 rounded-xl p-3 shadow-[0_10px_30px_rgba(0,0,0,0.8)] backdrop-blur-xl animate-in fade-in slide-in-from-top-2">
+            <div className="flex items-center justify-between text-xs text-white/70 mb-2 font-mono">
+              <span className="text-[#00C896] font-bold flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> Multiline Prompt Specification (4–5 Lines Visible)
+              </span>
+              <button
+                onClick={() => setShowSettings(false)}
+                className="text-white/40 hover:text-white text-xs px-1.5 py-0.5 rounded bg-white/5 cursor-pointer"
+              >
+                Done ✕
+              </button>
+            </div>
+
+            <textarea
+              value={prompt}
+              onChange={(e) => onPromptChange(e.target.value)}
+              placeholder="Type or paste your project specification here... (Preserves line breaks and formatting)"
+              className="w-full h-[120px] bg-black/50 border border-white/10 rounded-lg p-2.5 text-xs font-mono text-white/90 placeholder:text-white/30 focus:outline-none focus:border-[#00C896]/50 resize-none leading-relaxed custom-scrollbar whitespace-pre-wrap break-words overflow-y-auto"
+            />
+
+            <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-white/10 text-[10px] text-white/40 font-mono">
+              <span>{prompt.trim().length} characters | Line breaks preserved</span>
+              <button
+                onClick={() => {
+                  setShowSettings(false);
+                  onGenerate();
+                }}
+                disabled={isGenerating || !prompt.trim()}
+                className="px-3 py-1 bg-[#00C896] hover:bg-emerald-400 text-slate-950 font-bold rounded text-xs transition cursor-pointer shadow-[0_0_12px_rgba(0,200,150,0.3)] disabled:opacity-40"
+              >
+                Generate PRD & Plan ➔
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Right: Actions */}
