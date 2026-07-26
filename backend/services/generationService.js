@@ -158,14 +158,14 @@ If the user says "html", "html page", "webpage", "using html", or describes a si
 — generate ONLY HTML/CSS/JS files, nothing else.
 
 ══════════════════════════════════════════
-STEP 4 — QUALITY RULES
+STEP 4 — QUALITY RULES & DESIGN AESTHETICS
 ══════════════════════════════════════════
 
 - Make code ACTUALLY WORK — no placeholder comments, no TODOs, no "// implement here"
-- For PLAIN_HTML: make the UI beautiful with modern CSS (gradients, shadows, smooth transitions)
-- All CSS and JS may be inline in index.html for simple projects
-- Real, working logic — not stubs
-- Each file under 300 lines
+- MANDATORY HIGH-CONTRAST TYPOGRAPHY: NEVER put white/light text on light backgrounds or dark text on dark backgrounds. Light backgrounds MUST have dark slate/black text (#0F172A). Dark backgrounds MUST have white/light text (#F8FAFC).
+- For PLAIN_HTML & Web Apps: Generate visually stunning modern UIs with high-res Unsplash image backgrounds (e.g. https://images.unsplash.com/photo-...), dark overlay gradients, CSS glassmorphism, flex/grid layouts, Google Fonts (Inter/Outfit), and subtle hover animations.
+- Complete full-page structure: Navbar with logo and CTA button, Hero section with styled form inputs and buttons, 3-4 feature cards with icons, showcase section with stateful filter tabs, and responsive footer.
+- 100% stateful JavaScript logic for form submissions, booking searches, tab switching, and mobile menu toggling.
 - steps array: 3–5 human-readable steps describing what was built
 
 ══════════════════════════════════════════

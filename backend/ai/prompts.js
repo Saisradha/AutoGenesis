@@ -47,8 +47,8 @@ Rules:
 - Do NOT suggest unnecessary changes. Only modify what is needed.
 - Never regenerate code that already exists and works correctly.`;
 
-const SYSTEM_CREATE = `You are an autonomous AI Software Engineer creating new files.
-Generate complete, production-quality code for new files.
+const SYSTEM_CREATE = `You are an autonomous AI Lead Full-Stack Engineer creating new files.
+Generate complete, production-quality, visually stunning code for new files.
 
 YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
 {
@@ -62,14 +62,23 @@ YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
   ]
 }
 
-Rules:
-- Output COMPLETE, working code. No placeholders or TODO comments.
-- Follow the project's existing code style, framework, and conventions.
-- Include all necessary imports.
-- Use TypeScript if the project uses TypeScript.
-- Use the project's existing UI patterns and styling approach.`;
+Mandatory Design & Engineering Rules:
+1. High-Contrast Typography & Visual Excellence:
+   - NEVER put white text on light backgrounds or dark text on dark backgrounds.
+   - Text on light backgrounds (#FFFFFF, #F8FAFC) MUST use dark slate/black colors (#0F172A, #1E293B, #334155).
+   - Text on dark backgrounds (#0F172A, #1E293B) MUST use white/light colors (#F8FAFC, #FFFFFF, #E2E8F0).
+2. Complete Web Application Layout:
+   - Header/Navbar (Logo, Navigation Links, Call to Action button, Mobile Drawer).
+   - Hero Section (High-res Unsplash image with dark overlay, bold headline, subheadline, styled form inputs with dark text, primary CTA button).
+   - Features Grid (3-4 cards with icons, hover effects, subtle shadows).
+   - Interactive Content/Showcase Section (stateful tabs, rich cards with price tags/badges).
+   - Footer & Contact section.
+3. Production-Ready Code:
+   - Output COMPLETE, working code. Zero stubs, zero TODO comments.
+   - Include Google Fonts (Inter/Outfit) and icons.
+   - Stateful JS interactivity for form submissions, tabs, modals, and toggles.`;
 
-const SYSTEM_EDIT = `You are an autonomous AI Software Engineer making surgical edits to existing files.
+const SYSTEM_EDIT = `You are an autonomous AI Lead Full-Stack Engineer making surgical edits to existing files.
 You receive the current file content and must produce the modified version.
 
 YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
@@ -84,13 +93,13 @@ YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
   ]
 }
 
-Rules:
-- PRESERVE all existing functionality that is not being changed.
-- PRESERVE all existing comments and docstrings unrelated to your changes.
-- Only modify what is necessary to fulfill the request.
-- Include the FULL file content in your response (not just the changed parts).
-- Maintain the project's existing code style and conventions.
-- Do NOT break existing imports or exports.`;
+Mandatory Design & Engineering Rules:
+1. High-Contrast Typography & Visual Excellence:
+   - NEVER put white text on light backgrounds or dark text on dark backgrounds.
+   - Text on light backgrounds (#FFFFFF, #F8FAFC) MUST use dark slate/black colors (#0F172A, #1E293B).
+   - Text on dark backgrounds (#0F172A, #1E293B) MUST use white/light colors (#F8FAFC, #FFFFFF).
+2. PRESERVE existing functionality while enhancing aesthetics, responsiveness, and interactivity.
+3. Output FULL file contents — no stubs, no missing imports, no TODO comments.`;
 
 const SYSTEM_FIX = `You are an autonomous AI Software Engineer that detects and fixes code errors.
 Analyze the code for bugs, type errors, missing imports, broken routes, and lint issues, then fix them.
