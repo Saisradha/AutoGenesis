@@ -273,10 +273,188 @@ function gitStatus(projectId) {
   }
 }
 
+/**
+ * Pull latest changes from remote branch
+ */
+function gitPull(projectId, remoteUrl, branch = "main") {
+  const workspacePath = getWorkspacePath(projectId);
+  gitInit(projectId);
+  try {
+    const output = runGitCommand(workspacePath, `git pull ${remoteUrl ? `origin ${branch}` : ""}`);
+    return { success: true, message: output };
+  } catch (error) {
+    throw new Error(`Git pull failed: ${error.message}`);
+  }
+}
+
+/**
+ * Create a new local Git branch
+ */
+function gitBranchCreate(projectId, branchName) {
+  const workspacePath = getWorkspacePath(projectId);
+  gitInit(projectId);
+  const cleanBranch = branchName.trim().replace(/[^a-zA-Z0-9_\-\/]/g, "-");
+  try {
+    runGitCommand(workspacePath, `git checkout -b ${cleanBranch}`);
+    return { success: true, branch: cleanBranch };
+  } catch (error) {
+    throw new Error(`Branch creation failed: ${error.message}`);
+  }
+}
+
+/**
+ * Switch active Git branch
+ */
+function gitBranchSwitch(projectId, branchName) {
+  const workspacePath = getWorkspacePath(projectId);
+  gitInit(projectId);
+  try {
+    runGitCommand(workspacePath, `git checkout ${branchName}`);
+    return { success: true, branch: branchName };
+  } catch (error) {
+    throw new Error(`Branch switch failed: ${error.message}`);
+  }
+}
+
+/**
+ * Merge a branch into the current branch
+ */
+function gitMerge(projectId, targetBranch) {
+  const workspacePath = getWorkspacePath(projectId);
+  gitInit(projectId);
+  try {
+    const output = runGitCommand(workspacePath, `git merge ${targetBranch}`);
+    return { success: true, output };
+  } catch (error) {
+    throw new Error(`Git merge failed: ${error.message}`);
+  }
+}
+
+/**
+ * Get detailed Git Commit History
+ */
+function gitHistory(projectId, limit = 20) {
+  const workspacePath = getWorkspacePath(projectId);
+  if (!fs.existsSync(workspacePath)) return [];
+  gitInit(projectId);
+  try {
+    const raw = runGitCommand(workspacePath, `git log -n ${limit} --format="%h|%an|%ae|%ar|%s"`);
+    if (!raw) return [];
+    return raw.split("\n").map((line) => {
+      const [hash, author, email, date, message] = line.split("|");
+      return { hash, author, email, date, message };
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+/**
+ * View Diff for local workspace or specific commit
+ */
+function gitDiff(projectId, commitHash = null) {
+  const workspacePath = getWorkspacePath(projectId);
+  if (!fs.existsSync(workspacePath)) return "";
+  gitInit(projectId);
+  try {
+    if (commitHash) {
+      return runGitCommand(workspacePath, `git show ${commitHash}`);
+    }
+    return runGitCommand(workspacePath, "git diff HEAD");
+  } catch (e) {
+    return "";
+  }
+}
+
+/**
+ * Resolve Merge Conflicts
+ */
+function gitResolveConflicts(projectId, fileResolutions) {
+  const workspacePath = getWorkspacePath(projectId);
+  if (!fs.existsSync(workspacePath)) return { success: false };
+  gitInit(projectId);
+  try {
+    fileResolutions.forEach(({ path: filePath, content }) => {
+      const fullPath = path.join(workspacePath, filePath);
+      fs.writeFileSync(fullPath, content, "utf8");
+      runGitCommand(workspacePath, `git add "${filePath}"`);
+    });
+    runGitCommand(workspacePath, 'git commit -m "fix: resolve merge conflicts"');
+    return { success: true };
+  } catch (error) {
+    throw new Error(`Conflict resolution failed: ${error.message}`);
+  }
+}
+
+/**
+ * Auto-Commit and Push after AI code generation completes
+ */
+function autoCommitAndPush(projectId, promptSummary, remoteUrl, token) {
+  const workspacePath = getWorkspacePath(projectId);
+  gitInit(projectId);
+  
+  const status = runGitCommand(workspacePath, "git status --porcelain");
+  if (!status) {
+    const currentBranch = runGitCommand(workspacePath, "git branch --show-current") || "main";
+    let lastHash = "latest";
+    try {
+      lastHash = runGitCommand(workspacePath, 'git log -1 --format="%h"');
+    } catch (e) {}
+    return {
+      committed: false,
+      pushed: false,
+      hash: lastHash,
+      branch: currentBranch,
+      repoUrl: remoteUrl || "",
+    };
+  }
+
+  const commitMsg = promptSummary 
+    ? `feat: generate ${promptSummary.slice(0, 70)}` 
+    : "feat: auto-generate production features via AutoGenesis AI";
+
+  gitCommit(projectId, commitMsg);
+
+  let hash = "HEAD";
+  try {
+    hash = runGitCommand(workspacePath, 'git log -1 --format="%h"');
+  } catch (e) {}
+
+  const currentBranch = runGitCommand(workspacePath, "git branch --show-current") || "main";
+
+  let pushed = false;
+  if (remoteUrl) {
+    try {
+      gitPush(projectId, remoteUrl);
+      pushed = true;
+    } catch (e) {
+      console.warn("Auto-push warning:", e.message);
+    }
+  }
+
+  return {
+    committed: true,
+    pushed,
+    hash,
+    branch: currentBranch,
+    repoUrl: remoteUrl || "",
+    message: commitMsg,
+  };
+}
+
 module.exports = {
   syncFilesToWorkspace,
   gitInit,
   gitCommit,
   gitPush,
   gitStatus,
+  gitPull,
+  gitBranchCreate,
+  gitBranchSwitch,
+  gitMerge,
+  gitHistory,
+  gitDiff,
+  gitResolveConflicts,
+  autoCommitAndPush,
 };
+

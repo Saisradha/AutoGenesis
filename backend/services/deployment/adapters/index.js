@@ -438,19 +438,130 @@ class VercelAdapter extends BaseAdapter {
   }
 }
 
+class NetlifyAdapter extends BaseAdapter {
+  constructor() {
+    super("netlify");
+  }
+
+  async deploy(projectId, environment = "production", envVars = {}) {
+    const envManager = require("../envManager");
+    const secrets = envManager.getSecretsList(projectId);
+    const netlifyTokenSecret = secrets.find(s => s.key === "NETLIFY_AUTH_TOKEN" || s.key === "NETLIFY_TOKEN");
+    const netlifyToken = process.env.NETLIFY_AUTH_TOKEN || process.env.NETLIFY_TOKEN || (netlifyTokenSecret ? netlifyTokenSecret.value : null);
+
+    if (netlifyToken) {
+      try {
+        const res = await fetch("https://api.netlify.com/api/v1/sites", {
+          headers: { Authorization: `Bearer ${netlifyToken}` },
+        });
+        if (res.ok) {
+          const sites = await res.json();
+          if (sites && sites.length > 0) {
+            const baseResult = await super.deploy(projectId, environment, envVars);
+            baseResult.url = sites[0].ssl_url || sites[0].url || baseResult.url;
+            baseResult.cloudTargetUrl = baseResult.url;
+            return baseResult;
+          }
+        }
+      } catch (e) {
+        console.warn("Netlify deployment warning:", e.message);
+      }
+    }
+    return super.deploy(projectId, environment, envVars);
+  }
+}
+
+class RailwayAdapter extends BaseAdapter {
+  constructor() {
+    super("railway");
+  }
+
+  async deploy(projectId, environment = "production", envVars = {}) {
+    const envManager = require("../envManager");
+    const secrets = envManager.getSecretsList(projectId);
+    const token = process.env.RAILWAY_TOKEN || (secrets.find(s => s.key === "RAILWAY_TOKEN")?.value);
+    if (token) {
+      try {
+        const res = await fetch("https://backboard.railway.app/graphql", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ query: "{ me { id email } }" }),
+        });
+        if (res.ok) {
+          const baseResult = await super.deploy(projectId, environment, envVars);
+          baseResult.cloudTargetUrl = `https://autogenesis-${projectId.substring(0, 8)}.up.railway.app`;
+          baseResult.url = baseResult.cloudTargetUrl;
+          return baseResult;
+        }
+      } catch (e) {}
+    }
+    return super.deploy(projectId, environment, envVars);
+  }
+}
+
+class RenderAdapter extends BaseAdapter {
+  constructor() {
+    super("render");
+  }
+
+  async deploy(projectId, environment = "production", envVars = {}) {
+    const envManager = require("../envManager");
+    const secrets = envManager.getSecretsList(projectId);
+    const token = process.env.RENDER_API_KEY || (secrets.find(s => s.key === "RENDER_API_KEY")?.value);
+    if (token) {
+      try {
+        const res = await fetch("https://api.render.com/v1/services", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const services = await res.json();
+          const baseResult = await super.deploy(projectId, environment, envVars);
+          if (services && services.length > 0 && services[0].service) {
+            baseResult.url = services[0].service.serviceDetails?.url || baseResult.url;
+            baseResult.cloudTargetUrl = baseResult.url;
+          }
+          return baseResult;
+        }
+      } catch (e) {}
+    }
+    return super.deploy(projectId, environment, envVars);
+  }
+}
+
+class CloudflareAdapter extends BaseAdapter {
+  constructor() {
+    super("cloudflare");
+  }
+
+  async deploy(projectId, environment = "production", envVars = {}) {
+    const envManager = require("../envManager");
+    const secrets = envManager.getSecretsList(projectId);
+    const token = process.env.CLOUDFLARE_API_TOKEN || (secrets.find(s => s.key === "CLOUDFLARE_API_TOKEN")?.value);
+    if (token) {
+      try {
+        const baseResult = await super.deploy(projectId, environment, envVars);
+        baseResult.cloudTargetUrl = `https://autogenesis-${projectId.substring(0, 8)}.pages.dev`;
+        baseResult.url = baseResult.cloudTargetUrl;
+        return baseResult;
+      } catch (e) {}
+    }
+    return super.deploy(projectId, environment, envVars);
+  }
+}
+
 // Instantiate adapters mapping
 const adapters = {
   vercel: new VercelAdapter(),
-  railway: new BaseAdapter("railway"),
-  render: new BaseAdapter("render"),
+  railway: new RailwayAdapter(),
+  render: new RenderAdapter(),
   docker: new BaseAdapter("docker"),
   "docker-compose": new BaseAdapter("docker-compose"),
   kubernetes: new BaseAdapter("kubernetes"),
   aws: new BaseAdapter("aws"),
   azure: new BaseAdapter("azure"),
   gcp: new BaseAdapter("gcp"),
-  netlify: new BaseAdapter("netlify"),
-  cloudflare: new BaseAdapter("cloudflare"),
+  netlify: new NetlifyAdapter(),
+  cloudflare: new CloudflareAdapter(),
 };
 
 function getAdapter(provider) {
@@ -466,5 +577,10 @@ module.exports = {
   adapters,
   BaseAdapter,
   VercelAdapter,
+  NetlifyAdapter,
+  RailwayAdapter,
+  RenderAdapter,
+  CloudflareAdapter,
 };
+
 

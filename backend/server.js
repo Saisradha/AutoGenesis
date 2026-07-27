@@ -19,6 +19,7 @@ const {
 } = require("./services/generationService");
 
 const gitService = require("./services/gitService");
+const githubService = require("./services/githubService");
 
 // Workspace & AI engines
 const workspaceScanner = require("./workspace/scanner");
@@ -169,6 +170,174 @@ app.post("/api/plan/implementation-plan", async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+
+// GitHub Integration Endpoints
+app.get("/api/github/oauth/url", (req, res) => {
+  const redirectUri = req.query.redirect_uri || `${req.protocol}://${req.get("host")}/api/github/oauth/callback`;
+  const url = githubService.getOAuthUrl(redirectUri);
+  res.json({ success: true, url });
+});
+
+app.post("/api/github/oauth/callback", async (req, res) => {
+  try {
+    const { code, userId } = req.body;
+    if (!code) return res.status(400).json({ error: "Authorization code is required" });
+    const tokenData = await githubService.exchangeCodeForToken(code);
+    const profile = await githubService.getUserProfile(tokenData.access_token);
+    githubService.saveToken(userId || "default", tokenData.access_token, profile);
+    res.json({ success: true, profile, token: tokenData.access_token });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get("/api/github/user", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const token = authHeader ? authHeader.replace("Bearer ", "") : githubService.getToken().token;
+    const profile = await githubService.getUserProfile(token);
+    res.json({ success: true, profile });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get("/api/github/repos", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const token = authHeader ? authHeader.replace("Bearer ", "") : githubService.getToken().token;
+    const repos = await githubService.getUserRepositories(token);
+    res.json({ success: true, repos });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/github/repos/create", async (req, res) => {
+  try {
+    const { name, description, isPrivate } = req.body;
+    if (!name) return res.status(400).json({ error: "Repository name is required" });
+    const authHeader = req.headers.authorization;
+    const token = authHeader ? authHeader.replace("Bearer ", "") : githubService.getToken().token;
+    const repo = await githubService.createRepository(name, description, isPrivate, token);
+    res.json({ success: true, repo });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/github/clone", async (req, res) => {
+  try {
+    const { cloneUrl, projectId } = req.body;
+    if (!cloneUrl || !projectId) return res.status(400).json({ error: "cloneUrl and projectId required" });
+    const token = githubService.getToken().token;
+    const result = githubService.cloneRepository(cloneUrl, projectId, token);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Workspace Git Operations Endpoints
+app.post("/api/git/commit", (req, res) => {
+  try {
+    const { projectId, message } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId is required" });
+    const committed = gitService.gitCommit(projectId, message);
+    res.json({ success: true, committed });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/git/push", (req, res) => {
+  try {
+    const { projectId, remoteUrl } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId is required" });
+    const result = gitService.gitPush(projectId, remoteUrl);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/git/pull", (req, res) => {
+  try {
+    const { projectId, remoteUrl, branch } = req.body;
+    if (!projectId) return res.status(400).json({ error: "projectId is required" });
+    const result = gitService.gitPull(projectId, remoteUrl, branch);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/git/branch/create", (req, res) => {
+  try {
+    const { projectId, branchName } = req.body;
+    if (!projectId || !branchName) return res.status(400).json({ error: "projectId and branchName required" });
+    const result = gitService.gitBranchCreate(projectId, branchName);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/git/branch/switch", (req, res) => {
+  try {
+    const { projectId, branchName } = req.body;
+    if (!projectId || !branchName) return res.status(400).json({ error: "projectId and branchName required" });
+    const result = gitService.gitBranchSwitch(projectId, branchName);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/git/merge", (req, res) => {
+  try {
+    const { projectId, targetBranch } = req.body;
+    if (!projectId || !targetBranch) return res.status(400).json({ error: "projectId and targetBranch required" });
+    const result = gitService.gitMerge(projectId, targetBranch);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get("/api/git/history", (req, res) => {
+  try {
+    const { projectId, limit } = req.query;
+    if (!projectId) return res.status(400).json({ error: "projectId is required" });
+    const history = gitService.gitHistory(projectId, parseInt(limit, 10) || 20);
+    res.json({ success: true, history });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get("/api/git/diff", (req, res) => {
+  try {
+    const { projectId, commitHash } = req.query;
+    if (!projectId) return res.status(400).json({ error: "projectId is required" });
+    const diff = gitService.gitDiff(projectId, commitHash || null);
+    res.json({ success: true, diff });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/git/resolve-conflicts", (req, res) => {
+  try {
+    const { projectId, fileResolutions } = req.body;
+    if (!projectId || !fileResolutions) return res.status(400).json({ error: "projectId and fileResolutions required" });
+    const result = gitService.gitResolveConflicts(projectId, fileResolutions);
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 
 // Shared Importmap definition for browser preview execution
 const PREVIEW_IMPORTMAP = {
