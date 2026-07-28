@@ -11,8 +11,6 @@ import {
   Trash2,
   ChevronUp,
   ChevronDown,
-  Maximize2,
-  Minimize2,
 } from "lucide-react";
 
 interface TerminalLog {
@@ -144,8 +142,9 @@ export default function TerminalPanel({
               }
             }
           }
-        } catch (err: any) {
-          setCommandHistory((prev) => [...prev, `✕ Command error: ${err.message}`]);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          setCommandHistory((prev) => [...prev, `✕ Command error: ${message}`]);
         } finally {
           setIsRunning(false);
           setActiveProcessId(null);
@@ -164,8 +163,9 @@ export default function TerminalPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ processId: activeProcessId }),
       });
-    } catch (err: any) {
-      setCommandHistory((prev) => [...prev, `✕ Kill error: ${err.message}`]);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setCommandHistory((prev) => [...prev, `✕ Kill error: ${message}`]);
     }
   };
 

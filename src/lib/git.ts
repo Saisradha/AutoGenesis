@@ -1,5 +1,3 @@
-import type { ProjectFile } from "@/types/file";
-
 export interface GitCommitInfo {
   hash: string;
   message: string;

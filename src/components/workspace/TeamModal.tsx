@@ -10,7 +10,7 @@ interface TeamModalProps {
 }
 
 export function TeamModal({ isOpen, onClose, projectId = "default-project" }: TeamModalProps) {
-  const [members, setMembers] = useState<any[]>([
+  const [members, setMembers] = useState<Array<{ id: string; email: string; role: string; status: string; joinedAt: string }>>([
     { id: "mem-1", email: "owner@autogenesis.io", role: "owner", status: "active", joinedAt: new Date().toISOString() },
     { id: "mem-2", email: "lead-dev@autogenesis.io", role: "admin", status: "active", joinedAt: new Date().toISOString() }
   ]);
@@ -20,19 +20,21 @@ export function TeamModal({ isOpen, onClose, projectId = "default-project" }: Te
   const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
+    let isSubscribed = true;
     if (isOpen) {
-      fetchMembers();
+      fetch(`http://127.0.0.1:5000/api/beta/team?projectId=${projectId}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (isSubscribed && data) {
+            setMembers(data);
+          }
+        })
+        .catch(() => {});
     }
+    return () => {
+      isSubscribed = false;
+    };
   }, [isOpen, projectId]);
-
-  const fetchMembers = async () => {
-    try {
-      const res = await fetch(`http://127.0.0.1:5000/api/beta/team?projectId=${projectId}`);
-      if (res.ok) {
-        setMembers(await res.json());
-      }
-    } catch {}
-  };
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,7 +128,7 @@ export function TeamModal({ isOpen, onClose, projectId = "default-project" }: Te
 
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value as any)}
+                onChange={(e) => setRole(e.target.value as "admin" | "member" | "viewer")}
                 className="bg-slate-900 border border-slate-800 text-slate-200 text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-indigo-500"
               >
                 <option value="admin">Admin</option>

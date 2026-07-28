@@ -1,20 +1,17 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Sparkles,
   Loader2,
   Download,
-  Share2,
-  MoreHorizontal,
   GitBranch,
   Play,
   Bell,
   Settings,
   User,
-  Save,
   Rocket,
   Bot,
   Check,

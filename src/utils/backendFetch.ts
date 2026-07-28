@@ -4,7 +4,7 @@ const BACKEND_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:5000";
 
 interface BackendFetchOptions extends Omit<RequestInit, "body"> {
-  body?: any;
+  body?: unknown;
 }
 
 /**
@@ -69,8 +69,9 @@ export async function backendFetch(
     if (restOptions.signal?.aborted || (finalErr instanceof Error && (finalErr.name === "AbortError" || finalErr.message.includes("aborted")))) {
       throw finalErr;
     }
-    const msg = finalErr instanceof Error ? finalErr.message : String(finalErr);
-    console.error(`Backend fetch failed for URL: ${primaryUrl}. Error:`, finalErr);
+    const errToReport = finalErr || lastError;
+    const msg = errToReport instanceof Error ? errToReport.message : String(errToReport);
+    console.error(`Backend fetch failed for URL: ${primaryUrl}. Error:`, errToReport);
 
     throw new Error(
       `Backend connection failed (${msg}). Please verify that the backend server is running and accessible at ${BACKEND_URL}`
