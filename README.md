@@ -463,7 +463,7 @@ Monitors production continuously.
 Clone the repository
 
 ```bash
-git clone https://github.com/yourusername/AutoGenesis.git
+git clone https://github.com/Saisradha/AutoGenesis.git
 ```
 
 Install dependencies
