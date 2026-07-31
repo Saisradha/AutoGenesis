@@ -1,17 +1,4 @@
-"use client";
 
-import { Cpu, Star, Archive, Layers, Settings, LogOut } from "lucide-react";
-import { motion } from "framer-motion";
-
-interface DashboardHeaderProps {
-  userEmail: string | null;
-  displayName: string | null;
-  projectsCount: number;
-  starredCount: number;
-  archivedCount: number;
-  onSettingsOpen: () => void;
-  onLogout: () => void;
-}
 
 export default function DashboardHeader({
   userEmail,
