@@ -3,9 +3,16 @@ const path = require("path");
 
 const MEMORY_DIR = path.join(__dirname, "..", "memory");
 
-if (!fs.existsSync(MEMORY_DIR)) {
-  fs.mkdirSync(MEMORY_DIR, { recursive: true });
+function ensureMemoryDir() {
+  try {
+    if (!fs.existsSync(MEMORY_DIR)) {
+      fs.mkdirSync(MEMORY_DIR, { recursive: true });
+    }
+  } catch (e) {
+    // Ignore read-only filesystem errors in serverless/Vercel environments
+  }
 }
+ensureMemoryDir();
 
 function getMemoryPath(projectId) {
   return path.join(MEMORY_DIR, `${projectId}.json`);

@@ -9,12 +9,16 @@ const crypto = require('crypto');
 
 const LOGS_DIR = path.join(__dirname, '..', 'logs');
 
-if (!fs.existsSync(LOGS_DIR)) {
-  fs.mkdirSync(LOGS_DIR, { recursive: true });
-}
+let accessLogStream = process.stdout;
+let errorLogStream = process.stderr;
 
-const accessLogStream = fs.createWriteStream(path.join(LOGS_DIR, 'access.log'), { flags: 'a' });
-const errorLogStream = fs.createWriteStream(path.join(LOGS_DIR, 'error.log'), { flags: 'a' });
+try {
+  if (!fs.existsSync(LOGS_DIR)) {
+    fs.mkdirSync(LOGS_DIR, { recursive: true });
+  }
+  accessLogStream = fs.createWriteStream(path.join(LOGS_DIR, 'access.log'), { flags: 'a' });
+  errorLogStream = fs.createWriteStream(path.join(LOGS_DIR, 'error.log'), { flags: 'a' });
+} catch (e) {}
 
 function formatLog(level, message, metadata = {}) {
   const payload = {

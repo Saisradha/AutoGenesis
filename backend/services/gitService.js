@@ -4,10 +4,11 @@ const { execSync, execFileSync } = require("child_process");
 
 const WORKSPACES_DIR = path.join(__dirname, "..", "workspaces");
 
-// Ensure base workspaces directory exists
-if (!fs.existsSync(WORKSPACES_DIR)) {
-  fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
-}
+try {
+  if (!fs.existsSync(WORKSPACES_DIR)) {
+    fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
+  }
+} catch (e) {}
 
 function getWorkspacePath(projectId) {
   return path.join(WORKSPACES_DIR, projectId);
