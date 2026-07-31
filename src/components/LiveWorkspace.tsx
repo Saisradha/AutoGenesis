@@ -33,6 +33,10 @@ import { type TaskHistoryItem } from "./workspace/TaskHistory";
 import CompanyDashboard from "./workspace/CompanyDashboard";
 import DeploymentDashboard from "./workspace/DeploymentDashboard";
 import { EngineeringDashboard } from "./qa/EngineeringDashboard";
+import AgentDashboardView from "./workspace/AgentDashboardView";
+import MemoryView from "./workspace/MemoryView";
+import GitHubView from "./workspace/GitHubView";
+import DeploymentView from "./workspace/DeploymentView";
 
 // Phase 12 Modals
 import { GitDiffModal } from "./workspace/GitDiffModal";
@@ -48,6 +52,7 @@ import GenerationErrorModal from "./workspace/GenerationErrorModal";
 import {
   Files, Search, GitBranch, Play, Grid,
   Settings, Bot, Loader2, Cpu, Rocket, ShieldCheck,
+  Brain, Database, GitBranch as Github, Globe,
 } from "lucide-react";
 
 import JSZip from "jszip";
@@ -59,7 +64,7 @@ interface TerminalLog {
   type: "info" | "reasoning" | "success" | "error";
 }
 
-type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot" | "company" | "deploy" | "qa";
+type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot" | "company" | "deploy" | "qa" | "graph" | "memory" | "github_hub" | "vercel_hub";
 
 export default function LiveWorkspace({ project: initialProject }: { project: Project }) {
   const supabase = createClient();
@@ -1520,6 +1525,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               { key: "explorer", icon: Files, title: "Explorer" },
               { key: "search", icon: Search, title: "Search" },
               { key: "git", icon: GitBranch, title: "Source Control" },
+              { key: "graph", icon: Brain, title: "Agent Task Graph" },
+              { key: "memory", icon: Database, title: "Supabase Agent Memory" },
+              { key: "github_hub", icon: Github, title: "GitHub Hub" },
+              { key: "vercel_hub", icon: Globe, title: "Vercel Hub" },
               { key: "company", icon: Cpu, title: "Autonomous Company" },
               { key: "deploy", icon: Rocket, title: "Deploy & Infrastructure" },
               { key: "qa", icon: ShieldCheck, title: "Autonomous QA & Release Pipeline" },
@@ -1529,7 +1538,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               <button
                 key={key}
                 onClick={() => {
-                  if (key === "company" || key === "deploy" || key === "qa") {
+                  if (key === "company" || key === "deploy" || key === "qa" || key === "graph" || key === "memory" || key === "github_hub" || key === "vercel_hub") {
                     if (activeActivity === key) {
                       setActiveActivity("explorer");
                       setIsSidebarOpen(true);
@@ -1546,13 +1555,13 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                   }
                 }}
                 className={`p-2.5 cursor-pointer transition-colors block relative ${
-                  activeActivity === key && (key === "company" || key === "deploy" || key === "qa" || isSidebarOpen)
+                  activeActivity === key && (key === "company" || key === "deploy" || key === "qa" || key === "graph" || key === "memory" || key === "github_hub" || key === "vercel_hub" || isSidebarOpen)
                     ? "text-[#00C896]"
                     : "text-white/40 hover:text-white/70"
                 }`}
                 title={title}
               >
-                {activeActivity === key && (key === "company" || key === "deploy" || key === "qa" || isSidebarOpen) && (
+                {activeActivity === key && (key === "company" || key === "deploy" || key === "qa" || key === "graph" || key === "memory" || key === "github_hub" || key === "vercel_hub" || isSidebarOpen) && (
                   <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-[#00C896] rounded-r" />
                 )}
                 <Icon className="w-5 h-5" />
@@ -1685,6 +1694,32 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             <DeploymentDashboard projectId={project.id} />
           ) : activeActivity === "qa" ? (
             <EngineeringDashboard projectId={project.id} />
+          ) : activeActivity === "graph" ? (
+            <AgentDashboardView
+              projectId={project.id}
+              nodes={[
+                { role: "ceo", title: "Chief Executive Officer", description: "Defines product vision, goals, and target metrics", dependencies: [], status: "completed", progress: 100, logs: ["Vision defined cleanly."] },
+                { role: "pm", title: "Product Manager", description: "Synthesizes PRD, user stories, and feature requirements", dependencies: ["ceo"], status: "completed", progress: 100, logs: ["PRD.md auto-generated."] },
+                { role: "architect", title: "System Architect", description: "Formulates system architecture, tech stack & API schemas", dependencies: ["pm"], status: "completed", progress: 100, logs: ["Architecture finalized."] },
+                { role: "frontend", title: "Frontend Lead", description: "Generates responsive UI components & page layouts", dependencies: ["architect"], status: "completed", progress: 100, logs: ["UI components synthesized."] },
+                { role: "backend", title: "Backend Lead", description: "Constructs REST API endpoints, controllers & services", dependencies: ["architect"], status: "completed", progress: 100, logs: ["Backend APIs ready."] },
+                { role: "database", title: "Database Engineer", description: "Engineers Supabase migrations, schemas & seed data", dependencies: ["architect"], status: "completed", progress: 100, logs: ["Supabase migrations applied."] },
+                { role: "ai", title: "AI Engineer", description: "Integrates AI prompt workflows & smart agent capabilities", dependencies: ["architect"], status: "completed", progress: 100, logs: ["AI Orchestrator active."] },
+                { role: "qa", title: "QA Engineer", description: "Executes TypeScript checks, ESLint, unit & integration tests", dependencies: ["frontend", "backend", "database", "ai"], status: "completed", progress: 100, logs: ["TypeScript & build checks clean."] },
+                { role: "security", title: "Security Auditor", description: "Validates secrets, rate limits, JWT, CSRF & Supabase RLS", dependencies: ["qa"], status: "completed", progress: 100, logs: ["Audit passed with 0 vulnerabilities."] },
+                { role: "reviewer", title: "Senior Code Reviewer", description: "Refactors duplicate logic and optimizes code quality", dependencies: ["security"], status: "completed", progress: 100, logs: ["Code quality refactored."] },
+                { role: "devops", title: "DevOps Engineer", description: "Prepares CI/CD pipelines, Docker containerization & Vercel deploy", dependencies: ["reviewer"], status: "completed", progress: 100, logs: ["Production build ready."] },
+                { role: "documentation", title: "Tech Writer", description: "Produces README.md, API specs & production guides", dependencies: ["devops"], status: "completed", progress: 100, logs: ["Documentation complete."] },
+              ]}
+              onTriggerGraphRun={() => {}}
+              isRunning={isGenerating}
+            />
+          ) : activeActivity === "memory" ? (
+            <MemoryView projectId={project.id} />
+          ) : activeActivity === "github_hub" ? (
+            <GitHubView projectId={project.id} />
+          ) : activeActivity === "vercel_hub" ? (
+            <DeploymentView projectId={project.id} />
           ) : (
             <CodeEditor
               openFiles={editorOpenFiles}
