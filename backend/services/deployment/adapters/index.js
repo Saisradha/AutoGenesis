@@ -436,6 +436,91 @@ class VercelAdapter extends BaseAdapter {
 
     return super.deploy(projectId, environment, envVars);
   }
+
+  async listProjects(token, teamId) {
+    const vToken = token || process.env.VERCEL_TOKEN;
+    if (!vToken) return [];
+    try {
+      const url = `https://api.vercel.com/v9/projects${teamId ? `?teamId=${teamId}` : ""}`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${vToken}` },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return data.projects || [];
+    } catch (e) {
+      console.warn("Vercel listProjects warning:", e.message);
+      return [];
+    }
+  }
+
+  async createProject(name, gitRepoFullName, framework = null, token, teamId) {
+    const vToken = token || process.env.VERCEL_TOKEN;
+    if (!vToken) throw new Error("Vercel API token required");
+
+    const payload = {
+      name,
+      framework: framework || "nextjs",
+    };
+
+    if (gitRepoFullName) {
+      payload.gitRepository = {
+        type: "github",
+        repo: gitRepoFullName,
+      };
+    }
+
+    const url = `https://api.vercel.com/v10/projects${teamId ? `?teamId=${teamId}` : ""}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${vToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error?.message || "Failed to create Vercel project");
+    }
+
+    return await res.json();
+  }
+
+  async getDeploymentLogs(deploymentId, token, teamId) {
+    const vToken = token || process.env.VERCEL_TOKEN;
+    if (!vToken) return [];
+    try {
+      const url = `https://api.vercel.com/v2/deployments/${deploymentId}/events${teamId ? `?teamId=${teamId}` : ""}`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${vToken}` },
+      });
+      if (!res.ok) return [];
+      const events = await res.json();
+      return events.map((e) => `[${new Date(e.created).toISOString()}] ${e.text || e.payload?.text || ""}`);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  async rollback(projectId, deploymentId, token, teamId) {
+    const vToken = token || process.env.VERCEL_TOKEN;
+    if (vToken) {
+      try {
+        const url = `https://api.vercel.com/v9/projects/autogenesis-${projectId.substring(0, 8)}/alias${teamId ? `?teamId=${teamId}` : ""}`;
+        await fetch(url, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${vToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ deploymentId }),
+        });
+      } catch (e) {}
+    }
+    return super.rollback(projectId, deploymentId);
+  }
 }
 
 class NetlifyAdapter extends BaseAdapter {
