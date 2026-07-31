@@ -2398,6 +2398,47 @@ io.on("connection", (socket) => {
     }
   });
 
+  socket.on("execute-agent-task-graph", async (data) => {
+    try {
+      const { projectId, prompt } = data || {};
+      if (!projectId || !prompt) {
+        socket.emit("agent-graph-error", { message: "projectId and prompt are required" });
+        return;
+      }
+
+      const { TaskGraphExecutor } = require("./ai/taskGraph");
+      const executor = new TaskGraphExecutor(projectId, prompt, socket);
+      const results = await executor.runGraph((role, msg) => {
+        socket.emit("generation-status", { stage: role, message: msg });
+      });
+
+      socket.emit("agent-graph-complete", { projectId, results });
+    } catch (err) {
+      socket.emit("agent-graph-error", { message: err.message });
+    }
+  });
+
+  socket.on("run-terminal-command", (data) => {
+    try {
+      const { projectId, command } = data || {};
+      if (!projectId || !command) return;
+
+      const terminalService = require("./services/terminal");
+      terminalService.runCommand(
+        projectId,
+        command,
+        (dataChunk) => {
+          socket.emit("terminal-stream", { projectId, type: dataChunk.type, text: dataChunk.text });
+        },
+        (exitData) => {
+          socket.emit("terminal-exit", { projectId, code: exitData.code, duration: exitData.duration });
+        }
+      );
+    } catch (err) {
+      socket.emit("terminal-stream", { projectId: data?.projectId, type: "stderr", text: err.message });
+    }
+  });
+
   socket.on("disconnect", () => {
     console.log(`Client disconnected: ${socket.id}`);
     lastRequestAt.delete(socket.id);
