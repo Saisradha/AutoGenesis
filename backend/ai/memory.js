@@ -319,10 +319,65 @@ function inferIdentityFromFiles(projectId, files, prompt) {
   updateProjectIdentity(projectId, updates);
 }
 
+/**
+ * Read multi-agent memories from Supabase
+ */
+async function getSupabaseMemories(projectId) {
+  const { createClient } = require("@supabase/supabase-js");
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  
+  if (!url || !key) return loadMemory(projectId);
+
+  try {
+    const supabase = createClient(url, key);
+    const { data, error } = await supabase
+      .from("agent_memories")
+      .select("*")
+      .eq("project_id", projectId)
+      .order("created_at", { ascending: false });
+
+    if (error || !data) return loadMemory(projectId);
+    return data;
+  } catch (e) {
+    return loadMemory(projectId);
+  }
+}
+
+/**
+ * Save multi-agent memory to Supabase
+ */
+async function saveSupabaseMemory(projectId, agentRole, memoryType, key, value, userId = null) {
+  addMemoryItem(projectId, `${agentRole}:${key}`, value);
+
+  const { createClient } = require("@supabase/supabase-js");
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) return;
+
+  try {
+    const supabase = createClient(url, anonKey);
+    await supabase.from("agent_memories").insert({
+      project_id: projectId,
+      user_id: userId,
+      agent_role: agentRole,
+      memory_type: memoryType,
+      key,
+      value,
+      confidence_score: 1.0,
+      updated_at: new Date().toISOString(),
+    });
+  } catch (e) {
+    console.warn("saveSupabaseMemory warning:", e.message);
+  }
+}
+
 module.exports = {
   loadMemory,
   saveMemory,
   addMemoryItem,
+  getSupabaseMemories,
+  saveSupabaseMemory,
   loadProjectIdentity,
   saveProjectIdentity,
   updateProjectIdentity,
@@ -330,3 +385,4 @@ module.exports = {
   getDesignContext,
   inferIdentityFromFiles,
 };
+
