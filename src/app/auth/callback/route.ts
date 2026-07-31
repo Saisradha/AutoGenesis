@@ -19,8 +19,25 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+    if (!error && data?.session) {
+      const user = data.session.user
+      const providerToken = data.session.provider_token
+      if (user && providerToken) {
+        const appMetadata = user.app_metadata || {}
+        if (appMetadata.provider === 'github') {
+          await supabase.from('user_credentials').upsert({
+            user_id: user.id,
+            github_token: providerToken,
+            github_user: {
+              login: user.user_metadata?.user_name || user.user_metadata?.preferred_username || user.email,
+              avatar_url: user.user_metadata?.avatar_url,
+              name: user.user_metadata?.full_name || user.user_metadata?.name,
+            },
+            updated_at: new Date().toISOString(),
+          })
+        }
+      }
       return NextResponse.redirect(`${origin}${next}`)
     }
   }
