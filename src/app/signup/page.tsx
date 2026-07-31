@@ -159,7 +159,13 @@ function SignUpContent() {
     });
 
     if (signUpError) {
-      setError(signUpError.message);
+      if (signUpError.message.toLowerCase().includes("user already registered")) {
+        setError(
+          "An account with " + email + " already exists. If you cannot log in, please check your email inbox (and spam folder) for a confirmation link, or click Forgot Password to reset."
+        );
+      } else {
+        setError(signUpError.message);
+      }
       setLoading(false);
       return;
     }
