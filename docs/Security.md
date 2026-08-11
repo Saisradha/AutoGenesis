@@ -98,17 +98,24 @@ Raw invitation tokens stored in `public.team_invites.token` are shielded from un
 
 ---
 
-## 5. Supabase Auth Leaked Password Protection (Dashboard Configuration)
+## 5. Supabase Auth Leaked Password Protection & Compensating Controls
 
-Supabase Auth provides built-in leaked password protection against compromised credentials (using HaveIBeenPwned API checks). Because this setting is managed at the project infrastructure layer, ensure the following setting is active in the Supabase Dashboard:
+### Infrastructure Tier Requirement
+Supabase Auth integrates automated breach detection via HaveIBeenPwned.org to reject compromised passwords on signup and password reset. This external API integration is an infrastructure-level setting provided on **Supabase Pro Plans and up**.
 
-### Configuration Instructions:
-1. Log in to the [Supabase Management Dashboard](https://supabase.com/dashboard).
-2. Navigate to **Authentication** -> **Attack Protection** -> **Password Protection**.
-3. Toggle **Enable Leaked Password Protection** to `ON`.
-4. Save changes.
+* On **Supabase Pro / Team / Enterprise Plans**:
+  1. Navigate to **Authentication** $\rightarrow$ **Sign In / Providers** $\rightarrow$ **Email**.
+  2. Toggle **"Prevent use of leaked passwords"** to `ON`.
+  3. Click **Save**.
 
-*Note: This protection rejects signups or password resets that match known leaked password databases.*
+* On **Supabase Free Tier Projects**:
+  Supabase Auth enforces this as a platform-tier restriction (`Configuring leaked password protection via HaveIBeenPwned.org is available on Pro Plans and up.`).
+
+### Compensating Security Controls
+For environments on the Free tier where upstream HaveIBeenPwned checks are unavailable, AutoGenesis implements the following defense-in-depth compensating controls:
+1. **Strong Password Complexity Validation**: Enforces minimum length, character diversity, and rejection of common patterns in `src/app/signup/page.tsx` and password reset flows.
+2. **Auth Endpoint Rate Limiting**: Strict rate limiting on authentication and login endpoints via backend middleware (`rateLimiter.js`) to mitigate brute-force and credential stuffing attacks.
+3. **Session Hardening & Cookie Isolation**: JWT tokens stored exclusively in `HttpOnly`, `SameSite=Lax` secure session cookies with automatic token refresh.
 
 ---
 
