@@ -69,12 +69,15 @@ ALTER TABLE IF EXISTS public.agent_memories ENABLE ROW LEVEL SECURITY;
 -- Ensure agent_logs table exists and has RLS enabled
 CREATE TABLE IF NOT EXISTS public.agent_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id TEXT NOT NULL,
+    project_id TEXT,
+    user_id TEXT,
     role TEXT,
     message TEXT NOT NULL,
     level TEXT DEFAULT 'info',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+ALTER TABLE public.agent_logs ADD COLUMN IF NOT EXISTS project_id TEXT;
+ALTER TABLE public.agent_logs ADD COLUMN IF NOT EXISTS user_id TEXT;
 ALTER TABLE public.agent_logs ENABLE ROW LEVEL SECURITY;
 
 
@@ -442,23 +445,31 @@ CREATE POLICY "Users can manage task graph in own projects"
 DROP POLICY IF EXISTS "Allow public inserts" ON public.agent_logs;
 DROP POLICY IF EXISTS "Users can view agent logs in own projects" ON public.agent_logs;
 DROP POLICY IF EXISTS "Users can insert agent logs in own projects" ON public.agent_logs;
+DROP POLICY IF EXISTS "Users can view agent logs" ON public.agent_logs;
+DROP POLICY IF EXISTS "Users can insert agent logs" ON public.agent_logs;
 
 CREATE POLICY "Users can view agent logs in own projects"
   ON public.agent_logs
   FOR SELECT
   TO authenticated
   USING (
-    EXISTS (
-      SELECT 1 FROM public.projects
-      WHERE projects.id::text = agent_logs.project_id
-        AND (
-          projects.user_id = auth.uid()
-          OR EXISTS (
-            SELECT 1 FROM public.project_members
-            WHERE project_members.project_id = agent_logs.project_id
-              AND project_members.user_id = auth.uid()::text
-          )
+    (user_id IS NOT NULL AND auth.uid()::text = user_id)
+    OR (
+      project_id IS NOT NULL
+      AND (
+        EXISTS (
+          SELECT 1 FROM public.projects
+          WHERE projects.id::text = agent_logs.project_id
+            AND (
+              projects.user_id = auth.uid()
+              OR EXISTS (
+                SELECT 1 FROM public.project_members
+                WHERE project_members.project_id = agent_logs.project_id
+                  AND project_members.user_id = auth.uid()::text
+              )
+            )
         )
+      )
     )
   );
 
@@ -467,17 +478,23 @@ CREATE POLICY "Users can insert agent logs in own projects"
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.projects
-      WHERE projects.id::text = agent_logs.project_id
-        AND (
-          projects.user_id = auth.uid()
-          OR EXISTS (
-            SELECT 1 FROM public.project_members
-            WHERE project_members.project_id = agent_logs.project_id
-              AND project_members.user_id = auth.uid()::text
-          )
+    (user_id IS NOT NULL AND auth.uid()::text = user_id)
+    OR (
+      project_id IS NOT NULL
+      AND (
+        EXISTS (
+          SELECT 1 FROM public.projects
+          WHERE projects.id::text = agent_logs.project_id
+            AND (
+              projects.user_id = auth.uid()
+              OR EXISTS (
+                SELECT 1 FROM public.project_members
+                WHERE project_members.project_id = agent_logs.project_id
+                  AND project_members.user_id = auth.uid()::text
+              )
+            )
         )
+      )
     )
   );
 
