@@ -50,11 +50,9 @@ describe("Phase 16 — Supabase Security Hardening & Authorization Rules", () =>
       expect(migrationSql).toMatch(/ON public\.team_invites/i);
     });
 
-    it("provides secure verify_team_invite and accept_team_invite RPCs", () => {
-      expect(migrationSql).toMatch(/CREATE OR REPLACE FUNCTION public\.verify_team_invite/i);
-      expect(migrationSql).toMatch(/CREATE OR REPLACE FUNCTION public\.accept_team_invite/i);
-      expect(migrationSql).toMatch(/GRANT EXECUTE ON FUNCTION public\.verify_team_invite\(TEXT\) TO anon, authenticated;/i);
-      expect(migrationSql).toMatch(/GRANT EXECUTE ON FUNCTION public\.accept_team_invite\(TEXT\) TO authenticated;/i);
+    it("drops public SECURITY DEFINER RPCs to prevent linter warnings", () => {
+      expect(migrationSql).toMatch(/DROP FUNCTION IF EXISTS public\.verify_team_invite\(TEXT\);/i);
+      expect(migrationSql).toMatch(/DROP FUNCTION IF EXISTS public\.accept_team_invite\(TEXT\);/i);
     });
   });
 

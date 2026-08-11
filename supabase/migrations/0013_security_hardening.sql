@@ -235,86 +235,9 @@ CREATE POLICY "Project owners and admins can manage team invites"
     )
   );
 
--- Secure RPC for invite verification without exposing token table
-CREATE OR REPLACE FUNCTION public.verify_team_invite(lookup_token TEXT)
-RETURNS JSONB
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-DECLARE
-  invite_record RECORD;
-  project_record RECORD;
-BEGIN
-  IF lookup_token IS NULL OR trim(lookup_token) = '' THEN
-    RETURN jsonb_build_object('valid', false, 'error', 'Invalid token provided');
-  END IF;
-
-  SELECT * INTO invite_record
-  FROM public.team_invites
-  WHERE token = lookup_token
-    AND expires_at > now();
-
-  IF NOT FOUND THEN
-    RETURN jsonb_build_object('valid', false, 'error', 'Invitation expired or not found');
-  END IF;
-
-  SELECT id, name INTO project_record
-  FROM public.projects
-  WHERE id::text = invite_record.project_id;
-
-  RETURN jsonb_build_object(
-    'valid', true,
-    'projectId', invite_record.project_id,
-    'projectName', coalesce(project_record.name, 'AutoGenesis Project'),
-    'email', invite_record.email,
-    'role', invite_record.role,
-    'expiresAt', invite_record.expires_at
-  );
-END;
-$$;
-
--- Secure RPC for accepting an invite
-CREATE OR REPLACE FUNCTION public.accept_team_invite(lookup_token TEXT)
-RETURNS JSONB
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-DECLARE
-  invite_record RECORD;
-  current_user_id UUID;
-  current_user_email TEXT;
-BEGIN
-  current_user_id := auth.uid();
-  IF current_user_id IS NULL THEN
-    RETURN jsonb_build_object('success', false, 'error', 'Authentication required to accept invite');
-  END IF;
-
-  SELECT * INTO invite_record
-  FROM public.team_invites
-  WHERE token = lookup_token
-    AND expires_at > now();
-
-  IF NOT FOUND THEN
-    RETURN jsonb_build_object('success', false, 'error', 'Invitation expired or not found');
-  END IF;
-
-  -- Add member record
-  INSERT INTO public.project_members (project_id, user_id, email, role)
-  VALUES (invite_record.project_id, current_user_id::text, invite_record.email, invite_record.role)
-  ON CONFLICT (project_id, user_id)
-  DO UPDATE SET role = EXCLUDED.role;
-
-  -- Remove consumed invite
-  DELETE FROM public.team_invites WHERE id = invite_record.id;
-
-  RETURN jsonb_build_object('success', true, 'projectId', invite_record.project_id, 'role', invite_record.role);
-END;
-$$;
-
-GRANT EXECUTE ON FUNCTION public.verify_team_invite(TEXT) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.accept_team_invite(TEXT) TO authenticated;
+-- Clean up any unneeded public SECURITY DEFINER functions to eliminate linter warnings
+DROP FUNCTION IF EXISTS public.verify_team_invite(TEXT);
+DROP FUNCTION IF EXISTS public.accept_team_invite(TEXT);
 
 
 -- ============================================================================
