@@ -480,3 +480,47 @@ CREATE POLICY "Users can insert agent logs in own projects"
         )
     )
   );
+
+
+-- ============================================================================
+-- 10. AGENT MEMORIES RLS POLICIES (Remediate user_id IS NULL loophole)
+-- ============================================================================
+
+DROP POLICY IF EXISTS "Users can read/write their agent memories" ON public.agent_memories;
+DROP POLICY IF EXISTS "Users can manage agent memories in own projects" ON public.agent_memories;
+
+CREATE POLICY "Users can manage agent memories in own projects"
+  ON public.agent_memories
+  FOR ALL
+  TO authenticated
+  USING (
+    auth.uid()::text = user_id
+    OR EXISTS (
+      SELECT 1 FROM public.projects
+      WHERE projects.id::text = agent_memories.project_id
+        AND (
+          projects.user_id = auth.uid()
+          OR EXISTS (
+            SELECT 1 FROM public.project_members
+            WHERE project_members.project_id = agent_memories.project_id
+              AND project_members.user_id = auth.uid()::text
+          )
+        )
+    )
+  )
+  WITH CHECK (
+    auth.uid()::text = user_id
+    OR EXISTS (
+      SELECT 1 FROM public.projects
+      WHERE projects.id::text = agent_memories.project_id
+        AND (
+          projects.user_id = auth.uid()
+          OR EXISTS (
+            SELECT 1 FROM public.project_members
+            WHERE project_members.project_id = agent_memories.project_id
+              AND project_members.user_id = auth.uid()::text
+          )
+        )
+    )
+  );
+
