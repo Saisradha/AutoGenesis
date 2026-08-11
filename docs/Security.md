@@ -1,58 +1,122 @@
-# Security Specification
+# Security Specification & Production Hardening Guide
 
 [Back to Documentation Index](file:///c:/Mini-project_/AutoGenesis/docs/README.md) | [Previous: Workflow](file:///c:/Mini-project_/AutoGenesis/docs/Workflow.md)
 
 ---
 
-AutoGenesis implements defense-in-depth security principles across authentication, database RLS, backend execution, and AI prompt processing.
+AutoGenesis implements defense-in-depth security principles across authentication, database Row Level Security (RLS), server-side process isolation, team RBAC, and AI prompt processing.
 
 ---
 
-## Security Layer Overview
+## 1. Security Layer Architecture
 
 ```mermaid
 graph TD
-    Client[Browser Client] --> CORS[CORS Origin Filter: FRONTEND_ORIGIN]
-    CORS --> AuthMiddleware[Supabase SSR Session Validation]
+    Client[Browser Client / Next.js SSR] --> CORS[CORS Origin Whitelist & CSRF Protection]
+    CORS --> AuthValidation[Supabase SSR Session JWT Validation]
     
-    AuthMiddleware --> RLS[PostgreSQL Row Level Security Policies]
-    AuthMiddleware --> ShellSandbox[Terminal Command Sanitizer]
+    AuthValidation --> RLS[PostgreSQL Row Level Security Policies]
+    AuthValidation --> DefinerRPC[Hardened SECURITY DEFINER RPCs]
+    AuthValidation --> ShellSandbox[Terminal Path & Execution Sandbox]
     
-    Backend[Express Backend] --> PromptSanitizer[AI Prompt Injection Filter]
-    PromptSanitizer --> OpenRouter[OpenRouter API]
+    Backend[Express & Node.js Engine] --> PromptSanitizer[AI Prompt Injection & Token Guard]
+    PromptSanitizer --> OpenRouter[OpenRouter AI API]
 ```
 
 ---
 
-## 1. Authentication & Cookie Security
-- **HTTP-Only Cookies**: Supabase SSR sets JWT session tokens in secure, `SameSite=Lax`, `HttpOnly` cookies to prevent XSS session hijacking.
-- **CSRF Protection**: All state-modifying requests (`POST`, `PUT`, `DELETE`) require valid cookie tokens validated server-side.
+## 2. Supabase Database Security & RLS Matrix (Phase 16 Hardening)
+
+All public schema tables enforce strict PostgreSQL **Row Level Security (RLS)** with least-privilege policies based on `auth.uid()` and verified project/team ownership:
+
+| Table | RLS Status | Read Authorization (`SELECT`) | Write Authorization (`INSERT`/`UPDATE`/`DELETE`) | Sensitive Columns / Protections |
+| :--- | :---: | :--- | :--- | :--- |
+| `projects` | **Enforced** | Project Owner (`user_id = auth.uid()`) | Project Owner (`user_id = auth.uid()`) | Cascades to sub-resources on delete |
+| `profiles` | **Enforced** | Profile Owner (`id = auth.uid()`) | Profile Owner (`id = auth.uid()`) | Auto-provisioned by auth trigger |
+| `files` | **Enforced** | Project Owner via join | Project Owner via join | Path length & format validated |
+| `chats` | **Enforced** | Project Owner via join | Project Owner via join | Session-scoped messages |
+| `build_history` | **Enforced** | Project Owner via join | Project Owner via join | Immutable build telemetry |
+| `ai_sessions` | **Enforced** | Project Owner via join | Project Owner via join | AI orchestration state |
+| `ai_messages` | **Enforced** | Project Owner via join | Project Owner via join | Role & prompt token tracking |
+| `ai_plans` | **Enforced** | Project Owner via join | Project Owner via join | Planning state machine |
+| `ai_tasks` | **Enforced** | Project Owner via join | Project Owner via join | Task order & execution graph |
+| `ai_generations`| **Enforced** | Project Owner via join | Project Owner via join | Code diff history & review |
+| `ai_task_history`| **Enforced** | Project Owner via join | Project Owner via join | Undo/rollback snapshot payloads |
+| `user_credentials`| **Enforced** | Credential Owner (`auth.uid() = user_id`) | Credential Owner (`auth.uid() = user_id`) | GitHub / Vercel personal tokens |
+| `user_credits` | **Enforced** | Account Owner (`auth.uid() = user_id`) | Account Owner / Service Role | Billing credits & tier isolation |
+| `usage_invoices`| **Enforced** | Invoice Owner (`auth.uid() = user_id`) | Invoice Owner / Service Role | Billing history isolation |
+| `beta_feedback` | **Enforced** | Submitter (`auth.uid() = user_id`) | Submitter (`auth.uid() = user_id`) | Rating & support attachment isolation |
+| `project_members`| **Enforced** | Project Owner & Team Members | Project Owner & Team Admins | Project RBAC hierarchy |
+| `team_invites`  | **Enforced** | Project Owner & Team Admins | Project Owner & Team Admins | Raw `token` column protected from enumeration |
+| `feature_flags` | **Enforced** | Public Read (`true`) | Service Role / Admin Only | Immutable for client sessions |
+| `announcements` | **Enforced** | Public Read (`active = true`) | Service Role / Admin Only | Broadcast notices & maintenance alerts |
+| `agent_task_graphs`| **Enforced**| Project Owner & Team Members | Project Owner & Team Admins | Replaced permissive `USING (true)` |
+| `agent_logs`    | **Enforced** | Project Owner & Team Members | Project Owner & Team Members | Replaced public insert policy |
+| `audit_logs`    | **Enforced** | Actor or Project Owner/Member | Actor or Project Context | Append-only security audit trail |
 
 ---
 
-## 2. Database Security & Row Level Security (RLS)
-Every PostgreSQL table enforces strict RLS policies ensuring users can only read or modify their own data:
+## 3. Function Hardening & Execution Privileges
+
+### Explicit `search_path` Enforcement
+To eliminate mutable search-path vulnerabilities (CWE-426 / CWE-427), all database functions declare fixed, safe search paths:
+
+- **`public.set_updated_at()`**:
+  ```sql
+  SECURITY INVOKER
+  SET search_path = public, pg_temp;
+  ```
+- **`public.handle_new_user()`**:
+  ```sql
+  SECURITY DEFINER
+  SET search_path = public, auth, pg_temp;
+  ```
+
+### `SECURITY DEFINER` Exposure Lockdown
+`public.handle_new_user()` is triggered automatically when a record is inserted into `auth.users`. Direct execution by external callers has been revoked:
 ```sql
-CREATE POLICY "Users can only modify their own workspace files"
-  ON files FOR ALL
-  USING (
-    project_id IN (
-      SELECT id FROM projects WHERE user_id = auth.uid()
-    )
-  );
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM anon;
+REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.handle_new_user() TO postgres, service_role;
 ```
+This blocks unauthorized `/rest/v1/rpc/handle_new_user` requests from manipulating user profile rows while allowing legitimate auth signups to trigger profile provisioning.
 
 ---
 
-## 3. Server-Side Execution & CORS Isolation
+## 4. Sensitive Column Protection: Team Invitation Tokens
+
+Raw invitation tokens stored in `public.team_invites.token` are shielded from unauthorized API scraping:
+
+1. **Table RLS**: Direct `SELECT` queries on `team_invites` are restricted strictly to project owners and administrators.
+2. **Controlled Verification RPC**:
+   - Invited users validate tokens via `public.verify_team_invite(lookup_token TEXT)`.
+   - Returns only non-sensitive metadata (`projectId`, `projectName`, `email`, `role`, `expiresAt`) without exposing unrelated invite records.
+3. **Controlled Acceptance RPC**:
+   - Authenticated invitees join projects via `public.accept_team_invite(lookup_token TEXT)`.
+   - Inserts membership into `public.project_members` and deletes the consumed invite atomically.
+
+---
+
+## 5. Supabase Auth Leaked Password Protection (Dashboard Configuration)
+
+Supabase Auth provides built-in leaked password protection against compromised credentials (using HaveIBeenPwned API checks). Because this setting is managed at the project infrastructure layer, ensure the following setting is active in the Supabase Dashboard:
+
+### Configuration Instructions:
+1. Log in to the [Supabase Management Dashboard](https://supabase.com/dashboard).
+2. Navigate to **Authentication** -> **Attack Protection** -> **Password Protection**.
+3. Toggle **Enable Leaked Password Protection** to `ON`.
+4. Save changes.
+
+*Note: This protection rejects signups or password resets that match known leaked password databases.*
+
+---
+
+## 6. Server-Side Execution & CORS Isolation
+
 - **CORS Whitelisting**: Express backend restricts HTTP REST and Socket.io WebSocket connections strictly to configured origin domains (`FRONTEND_ORIGIN`).
 - **Terminal Execution Constraints**: Terminal API execution (`/api/terminal`) scopes process working directories strictly inside `backend/workspaces/<project_id>/` to prevent directory traversal attacks (`../`).
-
----
-
-## 4. AI Prompt Safety & Sanitization
-- Input prompts are sanitized to prevent system prompt injection.
-- API keys (`OPENROUTER_API_KEY`) are kept on backend environments and are never transmitted to browser clients.
+- **Secret Isolation**: `SUPABASE_SERVICE_ROLE_KEY` and `OPENROUTER_API_KEY` are strictly confined to server-side environments and never bundled or transmitted to browser clients.
 
 ---
 
