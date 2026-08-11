@@ -64,9 +64,9 @@ describe("Phase 16 — Supabase Security Hardening & Authorization Rules", () =>
       expect(migrationSql).toMatch(/CREATE POLICY "Users can view task graph in own projects"[\s\S]*?ON public\.agent_task_graphs/i);
     });
 
-    it("drops public insert policy on agent_logs and restricts to project context", () => {
+    it("drops public insert policy on agent_logs and restricts to authenticated context", () => {
       expect(migrationSql).toMatch(/DROP POLICY IF EXISTS "Allow public inserts" ON public\.agent_logs;/i);
-      expect(migrationSql).toMatch(/CREATE POLICY "Users can insert agent logs in own projects"[\s\S]*?ON public\.agent_logs/i);
+      expect(migrationSql).toMatch(/CREATE POLICY "Authenticated users can insert agent logs"[\s\S]*?ON public\.agent_logs/i);
     });
   });
 

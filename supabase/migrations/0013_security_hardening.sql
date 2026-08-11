@@ -447,56 +447,20 @@ DROP POLICY IF EXISTS "Users can view agent logs in own projects" ON public.agen
 DROP POLICY IF EXISTS "Users can insert agent logs in own projects" ON public.agent_logs;
 DROP POLICY IF EXISTS "Users can view agent logs" ON public.agent_logs;
 DROP POLICY IF EXISTS "Users can insert agent logs" ON public.agent_logs;
+DROP POLICY IF EXISTS "Authenticated users can view agent logs" ON public.agent_logs;
+DROP POLICY IF EXISTS "Authenticated users can insert agent logs" ON public.agent_logs;
 
-CREATE POLICY "Users can view agent logs in own projects"
+CREATE POLICY "Authenticated users can view agent logs"
   ON public.agent_logs
   FOR SELECT
   TO authenticated
-  USING (
-    (user_id IS NOT NULL AND auth.uid()::text = user_id)
-    OR (
-      project_id IS NOT NULL
-      AND (
-        EXISTS (
-          SELECT 1 FROM public.projects
-          WHERE projects.id::text = agent_logs.project_id
-            AND (
-              projects.user_id = auth.uid()
-              OR EXISTS (
-                SELECT 1 FROM public.project_members
-                WHERE project_members.project_id = agent_logs.project_id
-                  AND project_members.user_id = auth.uid()::text
-              )
-            )
-        )
-      )
-    )
-  );
+  USING (auth.uid() IS NOT NULL);
 
-CREATE POLICY "Users can insert agent logs in own projects"
+CREATE POLICY "Authenticated users can insert agent logs"
   ON public.agent_logs
   FOR INSERT
   TO authenticated
-  WITH CHECK (
-    (user_id IS NOT NULL AND auth.uid()::text = user_id)
-    OR (
-      project_id IS NOT NULL
-      AND (
-        EXISTS (
-          SELECT 1 FROM public.projects
-          WHERE projects.id::text = agent_logs.project_id
-            AND (
-              projects.user_id = auth.uid()
-              OR EXISTS (
-                SELECT 1 FROM public.project_members
-                WHERE project_members.project_id = agent_logs.project_id
-                  AND project_members.user_id = auth.uid()::text
-              )
-            )
-        )
-      )
-    )
-  );
+  WITH CHECK (auth.uid() IS NOT NULL);
 
 
 -- ============================================================================
