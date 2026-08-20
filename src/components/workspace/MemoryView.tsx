@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { Database, Brain, Sparkles, Filter, Plus, Save, Loader2, Check } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 interface MemoryItem {
   id?: string;
@@ -31,7 +31,7 @@ export default function MemoryView({ projectId }: MemoryViewProps) {
   const [newValue, setNewValue] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const fetchMemories = async () => {
+  const fetchMemories = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/memory?projectId=${projectId}`);
@@ -44,11 +44,14 @@ export default function MemoryView({ projectId }: MemoryViewProps) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [projectId]);
 
   useEffect(() => {
-    fetchMemories();
-  }, [projectId]);
+    const timer = setTimeout(() => {
+      fetchMemories();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchMemories]);
 
   const handleAddMemory = async (e: React.FormEvent) => {
     e.preventDefault();

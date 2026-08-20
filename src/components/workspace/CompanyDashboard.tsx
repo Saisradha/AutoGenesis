@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Users, MessageSquare, Cpu, GitMerge, Server, Terminal, Activity,
   Play, RefreshCw, TrendingUp, Award, AlertCircle, HelpCircle, FileText,
@@ -237,40 +237,7 @@ export default function CompanyDashboard({ projectId }: CompanyDashboardProps) {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Load initial company status
-  useEffect(() => {
-    loadStatus();
-  }, [projectId]);
-
-  // Scroll to bottom of message list whenever new messages arrive
-  useEffect(() => {
-    if (activeSubTab === "communication") {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [companyState?.messages, activeSubTab]);
-
-  // Telemetry fluctuation simulator
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTelemetry(prev => {
-        const busyCount = Object.values(companyState?.agents || {}).filter(a => a.status !== "idle").length;
-        const targetCpu = Math.max(10, Math.min(95, busyCount * 18 + Math.floor(Math.random() * 15)));
-        const targetMem = Math.max(2.5, Math.min(8.0, 3.0 + busyCount * 0.4 + Number((Math.random() - 0.5).toFixed(2))));
-        const targetDb = Math.max(5, Math.min(80, busyCount * 12 + Math.floor(Math.random() * 10)));
-        const pendingCount = companyState?.sprints?.[companyState.sprints.length - 1]?.tasks?.filter(t => t.status === "pending").length || 0;
-        const estCompletion = pendingCount > 0 ? `${pendingCount * 2 + Math.floor(Math.random() * 2)}m` : "Done";
-        return {
-          cpuUsage: Math.round(prev.cpuUsage * 0.7 + targetCpu * 0.3),
-          memoryUsage: Number((prev.memoryUsage * 0.8 + targetMem * 0.2).toFixed(1)),
-          dbPoolUsage: Math.round(prev.dbPoolUsage * 0.7 + targetDb * 0.3),
-          estCompletion
-        };
-      });
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [companyState]);
-
-  async function loadStatus() {
+  const loadStatus = useCallback(async () => {
     try {
       const response = await fetch(`/api/company/status?projectId=${projectId}`);
       if (response.ok) {
@@ -280,7 +247,15 @@ export default function CompanyDashboard({ projectId }: CompanyDashboardProps) {
     } catch (err) {
       console.error("Failed to load company status:", err);
     }
-  }
+  }, [projectId]);
+
+  // Load initial company status
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadStatus();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadStatus]);
 
   const handleRunSprint = async () => {
     if (!promptInput.trim() || isRunning) return;

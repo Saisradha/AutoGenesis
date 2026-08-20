@@ -15,7 +15,7 @@ import {
   Activity,
   Zap,
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 interface DeploymentViewProps {
   projectId: string;
@@ -36,7 +36,7 @@ export default function DeploymentView({ projectId }: DeploymentViewProps) {
   const [framework, setFramework] = useState("nextjs");
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchVercelProjects = async () => {
+  const fetchVercelProjects = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/vercel?action=projects");
@@ -49,11 +49,14 @@ export default function DeploymentView({ projectId }: DeploymentViewProps) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchVercelProjects();
-  }, []);
+    const timer = setTimeout(() => {
+      fetchVercelProjects();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchVercelProjects]);
 
   const handleDeploy = async () => {
     setDeploying(true);

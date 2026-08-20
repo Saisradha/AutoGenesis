@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { X, ShieldCheck, ToggleLeft, ToggleRight, Megaphone, AlertTriangle, Bug, Sparkles, RefreshCw } from "lucide-react";
 
 interface AdminPanelModalProps {
@@ -20,13 +20,7 @@ export function AdminPanelModal({ isOpen, onClose }: AdminPanelModalProps) {
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [activeTab, setActiveTab] = useState<"flags" | "feedback" | "announcements">("flags");
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchAdminData();
-    }
-  }, [isOpen]);
-
-  const fetchAdminData = async () => {
+  const fetchAdminData = useCallback(async () => {
     try {
       const [fRes, fbRes] = await Promise.all([
         fetch("http://127.0.0.1:5000/api/beta/flags").catch(() => null),
@@ -35,7 +29,16 @@ export function AdminPanelModal({ isOpen, onClose }: AdminPanelModalProps) {
       if (fRes && fRes.ok) setFlags(await fRes.json());
       if (fbRes && fbRes.ok) setFeedback(await fbRes.json());
     } catch {}
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => {
+        fetchAdminData();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, fetchAdminData]);
 
   const toggleFlag = async (key: string, currentEnabled: boolean) => {
     const newStatus = !currentEnabled;

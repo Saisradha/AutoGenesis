@@ -162,12 +162,27 @@ function gitCommit(projectId, message) {
 /**
  * Set remote URL and push to GitHub
  */
-function gitPush(projectId, remoteUrl) {
+function gitPush(projectId, remoteUrl, token = null) {
   const workspacePath = getWorkspacePath(projectId);
   gitInit(projectId);
 
   if (!remoteUrl) {
     throw new Error("Remote repository URL is required for push.");
+  }
+
+  // Retrieve token from githubService if not explicitly passed
+  let authToken = token;
+  if (!authToken) {
+    try {
+      const githubService = require("./githubService");
+      authToken = githubService.getToken().token;
+    } catch (e) {}
+  }
+
+  // Embed authentication token into HTTPS origin URL if available
+  let targetUrl = remoteUrl;
+  if (authToken && targetUrl.startsWith("https://") && !targetUrl.includes("@")) {
+    targetUrl = targetUrl.replace("https://", `https://x-access-token:${authToken}@`);
   }
 
   // Configure remote origin safely
@@ -180,7 +195,7 @@ function gitPush(projectId, remoteUrl) {
     // Ignore error if origin didn't exist
   }
 
-  execFileSync("git", ["remote", "add", "origin", remoteUrl], {
+  execFileSync("git", ["remote", "add", "origin", targetUrl], {
     cwd: workspacePath,
     stdio: ["pipe", "pipe", "pipe"],
   });

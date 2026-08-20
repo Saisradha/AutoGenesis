@@ -1192,7 +1192,7 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
                     🌐 <strong>Real Internet Domain:</strong> To connect a domain you own (e.g. <code className="text-[#22C55E] font-mono">eshopp.com</code>), add a <strong>CNAME Record</strong> pointing to <code className="text-[#22C55E] font-mono">cname.autogenesis.sh</code> or an <strong>A Record</strong> to <code className="text-[#22C55E] font-mono">76.76.21.21</code> in your domain registrar (GoDaddy, Namecheap, Cloudflare).
                   </p>
                   <p>
-                    💻 <strong>Local PC Testing:</strong> If you don't own <code className="text-[#22C55E] font-mono">eshopp.com</code> yet, add <code className="text-[#22C55E] font-mono">127.0.0.1 eshopp.com</code> to your OS <code className="text-amber-300 font-mono">hosts</code> file to test custom domain routing locally.
+                    💻 <strong>Local PC Testing:</strong> If you don&apos;t own <code className="text-[#22C55E] font-mono">eshopp.com</code> yet, add <code className="text-[#22C55E] font-mono">127.0.0.1 eshopp.com</code> to your OS <code className="text-amber-300 font-mono">hosts</code> file to test custom domain routing locally.
                   </p>
                   <p>
                     ⚡ <strong>Instant Dev Preview:</strong> Click <strong className="text-[#22C55E]">Local Sandbox</strong> below to open and interact with your compiled website immediately!

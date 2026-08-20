@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { X, GitCommit, GitBranch, RotateCcw, Search, FileDiff, Check, Copy } from "lucide-react";
 import { DiffEditor } from "@monaco-editor/react";
 
@@ -19,13 +19,7 @@ export function GitDiffModal({ isOpen, onClose, projectId }: GitDiffModalProps) 
   const [branches, setBranches] = useState<string[]>(["main", "feature/ai-v2", "fix/deploy-adapter"]);
   const [activeBranch, setActiveBranch] = useState("main");
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchCommits();
-    }
-  }, [isOpen, projectId]);
-
-  const fetchCommits = async () => {
+  const fetchCommits = useCallback(async () => {
     try {
       const res = await fetch(`http://127.0.0.1:5000/api/git/history?projectId=${projectId}`);
       if (res.ok) {
@@ -46,7 +40,16 @@ export function GitDiffModal({ isOpen, onClose, projectId }: GitDiffModalProps) 
         { hash: "1a8b94f", message: "feat(qa): autonomous release pipeline & semver engine", author: "Antigravity AI", date: new Date(Date.now() - 86400000).toISOString() }
       ]);
     }
-  };
+  }, [projectId]);
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => {
+        fetchCommits();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, fetchCommits]);
 
   const filteredCommits = commits.filter(
     (c) =>

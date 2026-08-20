@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { X, CreditCard, Zap, Check, ArrowRight, ShieldCheck, Download } from "lucide-react";
 
 interface BillingModalProps {
@@ -9,22 +9,16 @@ interface BillingModalProps {
 }
 
 export function BillingModal({ isOpen, onClose }: BillingModalProps) {
-  const [account, setAccount] = useState<any>({
+  const [account, setAccount] = useState<any>(() => ({
     subscriptionTier: "pro",
     monthlyCredits: 2000,
     remainingCredits: 1450,
     renewsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
-  });
+  }));
   const [invoices, setInvoices] = useState<any[]>([]);
   const [isUpgrading, setIsUpgrading] = useState(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchBillingInfo();
-    }
-  }, [isOpen]);
-
-  const fetchBillingInfo = async () => {
+  const fetchBillingInfo = useCallback(async () => {
     try {
       const [accRes, invRes] = await Promise.all([
         fetch("http://127.0.0.1:5000/api/billing/credits?userId=default-user").catch(() => null),
@@ -33,7 +27,16 @@ export function BillingModal({ isOpen, onClose }: BillingModalProps) {
       if (accRes && accRes.ok) setAccount(await accRes.json());
       if (invRes && invRes.ok) setInvoices(await invRes.json());
     } catch {}
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => {
+        fetchBillingInfo();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, fetchBillingInfo]);
 
   const handleSelectPlan = async (plan: string) => {
     setIsUpgrading(true);
@@ -99,7 +102,7 @@ export function BillingModal({ isOpen, onClose }: BillingModalProps) {
             <div className="text-right">
               <span className="text-xs text-slate-400 block">Renews on</span>
               <span className="text-xs font-mono text-slate-200">
-                {new Date(account.renewsAt || Date.now()).toLocaleDateString()}
+                {account.renewsAt ? new Date(account.renewsAt).toLocaleDateString() : "Active"}
               </span>
             </div>
           </div>

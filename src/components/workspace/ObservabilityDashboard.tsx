@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { X, Activity, Cpu, HardDrive, ShieldAlert, Clock, RefreshCw, AlertTriangle, CheckCircle } from "lucide-react";
 
 interface ObservabilityDashboardProps {
@@ -24,7 +24,7 @@ export function ObservabilityDashboard({ isOpen, onClose, projectId }: Observabi
   const [activeTab, setActiveTab] = useState<"metrics" | "audit" | "errors">("metrics");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const fetchTelemetry = async () => {
+  const fetchTelemetry = useCallback(async () => {
     setIsRefreshing(true);
     try {
       const [mRes, aRes, eRes] = await Promise.all([
@@ -41,15 +41,20 @@ export function ObservabilityDashboard({ isOpen, onClose, projectId }: Observabi
     } finally {
       setIsRefreshing(false);
     }
-  };
+  }, [projectId]);
 
   useEffect(() => {
     if (isOpen) {
-      fetchTelemetry();
+      const timer = setTimeout(() => {
+        fetchTelemetry();
+      }, 0);
       const interval = setInterval(fetchTelemetry, 10000);
-      return () => clearInterval(interval);
+      return () => {
+        clearTimeout(timer);
+        clearInterval(interval);
+      };
     }
-  }, [isOpen, projectId]);
+  }, [isOpen, fetchTelemetry]);
 
   if (!isOpen) return null;
 

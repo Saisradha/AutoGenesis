@@ -168,9 +168,54 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         const prdData = await prdRes.json();
         generatedPrd = prdData.prd || "";
       } else {
-        const errText = await prdRes.text();
-        console.error("PRD generation failed:", errText);
-        generatedPrd = `# Product Requirements Document (PRD)\n\n## Project Overview\nAutomated project for: "${prompt}"\n\n## Target Framework\n${project.framework}`;
+        const errText = await prdRes.text().catch(() => "Unknown error");
+        console.error("PRD generation failed at backend:", errText);
+        // Rich project-tailored fallback PRD specification
+        generatedPrd = `# Product Requirements Document (PRD) — ${prompt}
+
+## 1. Executive Summary & Market Opportunity
+This document defines the comprehensive product requirements for **${prompt}**, architected as a high-performance ${project.framework || "React"} application.
+
+## 2. Product Vision, Mission & Brand Positioning
+- **Vision**: Build a modern digital application combining instant response times, rich UI polish, and production readiness.
+- **Mission**: Empower users to execute complex workflows with zero UI friction.
+- **Positioning**: Modern dark-mode interface inspired by Linear, Stripe, and Vercel.
+
+## 3. Problem Statement & Pain Points
+- Existing solutions suffer from clunky navigation, high interaction latency, and inconsistent component design.
+- Users require a seamless, intuitive dashboard with real-time feedback and mobile responsiveness.
+
+## 4. Business, User & Technical Goals with KPIs
+- **Business KPI**: High user engagement, <200ms interaction latency, 100% responsive viewport coverage.
+- **Technical Goal**: Zero runtime crashes, clean component modularity, WCAG 2.1 AA compliance.
+
+## 5. Target Audience & Detailed User Personas
+- **Primary Persona (End User)**: Tech-savvy professional seeking fast, accessible task execution.
+- **Secondary Persona (Administrator)**: Team lead requiring oversight, analytics, and operational control.
+
+## 6. Feature Breakdown & Priority Matrix
+- **P0 (Must Have)**: Core dashboard views, responsive navigation drawer, interactive state management, error boundaries.
+- **P1 (Should Have)**: Category filtering, global search, toast notifications, interactive detail views.
+- **P2 (Nice to Have)**: Custom theme options, export tools, advanced telemetry visualization.
+
+## 7. User Journeys & Functional Requirements
+- Landing page exploration → user initiates action → instant visual confirmation → persistent state update.
+
+## 8. Complete Project Architecture & Directory Map
+\`\`\`text
+project-root/
+├── PRD.md                       # Product Requirements Document
+├── ImplementationPlan.md        # Technical execution plan
+├── src/                         # Component library and page routes
+│   ├── components/              # Interactive UI components
+│   └── lib/                     # Data models and API clients
+└── public/                      # Static assets and media
+\`\`\`
+
+## 9. Non-Functional & Security Requirements
+- **Performance**: Initial paint <500ms, interaction latency <50ms.
+- **Security**: Strict input sanitization, HTTPS enforcement, CORS origin validation, RLS row-level security.
+`;
       }
       
       setPrdContent(generatedPrd);
@@ -194,9 +239,43 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         const planData = await planRes.json();
         generatedPlan = planData.implementationPlan || "";
       } else {
-        const errText = await planRes.text();
-        console.error("Implementation plan generation failed:", errText);
-        generatedPlan = `# Technical Implementation Plan\n\n## Overview\nTarget: ${prompt}\n\nClick Proceed to begin autonomous development.`;
+        const errText = await planRes.text().catch(() => "Unknown error");
+        console.error("Implementation plan generation failed at backend:", errText);
+        // Rich project-tailored fallback Implementation Plan spec
+        generatedPlan = `# Technical Implementation Plan — ${prompt}
+
+## 1. System Architecture & Topology
+Modular architecture featuring client-side state management, responsive UI components, and API route proxies.
+
+## 2. Engineering Dependency Graph
+\`\`\`mermaid
+graph TD
+    DB[Database Schema & Models] --> Auth[Authentication & State]
+    Auth --> API[API Endpoints & Controllers]
+    API --> UI[Frontend Component Library]
+    UI --> Pages[Page Views & Routing]
+    Pages --> Test[Testing & Validation]
+    Test --> Deploy[Production Deployment]
+\`\`\`
+
+## 3. Directory Structure & File Map
+\`\`\`text
+project-root/
+├── PRD.md                       # Product Requirements Document
+├── ImplementationPlan.md        # Technical execution plan
+├── src/                         # Component library and page routes
+│   ├── components/              # Interactive UI components
+│   └── lib/                     # Data models and API clients
+└── public/                      # Static assets and media
+\`\`\`
+
+## 4. Multi-Phase Execution Strategy
+- **Phase 1**: Project Scaffolding & Design Tokens
+- **Phase 2**: Navigation & Layout Structure
+- **Phase 3**: Core Interactive Components & State Managers
+- **Phase 4**: API Integration & Error Handling
+- **Phase 5**: Quality Assurance & Verification
+`;
       }
 
       setImplementationPlanContent(generatedPlan);

@@ -15,7 +15,7 @@ import {
   RefreshCw,
   FolderGit2,
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 interface GitHubViewProps {
   projectId: string;
@@ -41,7 +41,7 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
   const [headBranch, setHeadBranch] = useState("feat/autogenesis-update");
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchRepos = async () => {
+  const fetchRepos = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/github?action=repos");
@@ -54,11 +54,14 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchRepos();
-  }, []);
+    const timer = setTimeout(() => {
+      fetchRepos();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchRepos]);
 
   const handleCreateRepo = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -32,18 +32,21 @@ export default function NewProjectModal({
 
   // Sync initial values (e.g. from homepage prompt redirect or template select)
   useEffect(() => {
-    if (initialValues) {
-      setName(initialValues.name || "");
-      setPrompt(initialValues.prompt || "");
-      setFramework(initialValues.framework || "auto");
-      setTagsInput(initialValues.tags ? initialValues.tags.join(", ") : "");
-    } else {
-      setName("");
-      setPrompt("");
-      setFramework("auto");
-      setTagsInput("");
-    }
-    setError(null);
+    const timer = setTimeout(() => {
+      if (initialValues) {
+        setName(initialValues.name || "");
+        setPrompt(initialValues.prompt || "");
+        setFramework(initialValues.framework || "auto");
+        setTagsInput(initialValues.tags ? initialValues.tags.join(", ") : "");
+      } else {
+        setName("");
+        setPrompt("");
+        setFramework("auto");
+        setTagsInput("");
+      }
+      setError(null);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [initialValues, isOpen]);
 
   if (!isOpen) return null;

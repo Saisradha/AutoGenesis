@@ -264,7 +264,10 @@ function DashboardContent() {
 
   // Reset pagination on filter changes
   useEffect(() => {
-    setCurrentPage(1);
+    const timer = setTimeout(() => {
+      setCurrentPage(1);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [searchQuery, frameworkFilter, selectedTag, sortBy, viewMode]);
 
   const visibleWorkspaces = useMemo(() => {

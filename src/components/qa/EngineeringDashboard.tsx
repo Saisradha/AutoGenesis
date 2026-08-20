@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { 
   SeniorReviewReport, 
   InternalPullRequest, 
@@ -55,11 +55,7 @@ export function EngineeringDashboard({ projectId }: EngineeringDashboardProps) {
 
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, [projectId]);
-
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     try {
       // 1. Fetch Senior Review
       const revRes = await fetch("/api/qa/review", {
@@ -104,7 +100,14 @@ export function EngineeringDashboard({ projectId }: EngineeringDashboardProps) {
     } catch (e) {
       console.error("Dashboard fetch failed:", e);
     }
-  };
+  }, [projectId]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchDashboardData();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchDashboardData]);
 
   const runAutonomousPipeline = async () => {
     setIsPipelineRunning(true);

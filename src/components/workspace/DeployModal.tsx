@@ -67,13 +67,16 @@ export default function DeployModal({
   // Sync active URL if parent prop updates
   useEffect(() => {
     if (!deployedUrl) return;
-    if (deployedUrl.includes(".vercel.app") || deployedUrl.includes(".netlify.app") || deployedUrl.includes("project-workspace")) {
-      if (projectId) {
-        setActiveUrl(`http://127.0.0.1:5000/workspaces/${projectId}/index.html`);
+    const timer = setTimeout(() => {
+      if (deployedUrl.includes(".vercel.app") || deployedUrl.includes(".netlify.app") || deployedUrl.includes("project-workspace")) {
+        if (projectId) {
+          setActiveUrl(`http://127.0.0.1:5000/workspaces/${projectId}/index.html`);
+        }
+      } else {
+        setActiveUrl(deployedUrl);
       }
-    } else {
-      setActiveUrl(deployedUrl);
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [deployedUrl, projectId]);
 
   // Fetch deployment history & status from backend
@@ -107,7 +110,10 @@ export default function DeployModal({
 
   useEffect(() => {
     if (isOpen) {
-      fetchDeployStatus();
+      const timer = setTimeout(() => {
+        fetchDeployStatus();
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [isOpen, fetchDeployStatus]);
 

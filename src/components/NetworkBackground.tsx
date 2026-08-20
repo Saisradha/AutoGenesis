@@ -75,7 +75,7 @@ export default function NetworkBackground() {
     const maxDistance = 180;
 
     const drawFrame = () => {
-      let time = Date.now() * 0.001;
+      const time = Date.now() * 0.001;
 
       // 1. Rich multi-stop gradient canvas background with subtle animated color shift
       const bgGrad = ctx.createLinearGradient(0, 0, width, height);

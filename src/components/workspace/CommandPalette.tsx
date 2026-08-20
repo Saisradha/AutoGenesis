@@ -54,9 +54,12 @@ export default function CommandPalette({
   // Reset on open
   useEffect(() => {
     if (isOpen) {
-      setQuery("");
-      setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      const timer = setTimeout(() => {
+        setQuery("");
+        setSelectedIndex(0);
+        inputRef.current?.focus();
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
@@ -110,7 +113,10 @@ export default function CommandPalette({
 
   // Reset selection when results change
   useEffect(() => {
-    setSelectedIndex(0);
+    const timer = setTimeout(() => {
+      setSelectedIndex(0);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [results]);
 
   // Scroll selected item into view

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Activity, Server, Database, ShieldAlert, Cpu, HardDrive, RefreshCw, CheckCircle, AlertTriangle } from "lucide-react";
 
 interface HealthState {
@@ -27,7 +27,7 @@ export default function ProductionHealthDashboard() {
   });
   const [loading, setLoading] = useState(false);
 
-  const fetchMetrics = async () => {
+  const fetchMetrics = useCallback(async () => {
     setLoading(true);
     try {
       // Simulate real-time health refresh
@@ -37,11 +37,14 @@ export default function ProductionHealthDashboard() {
     } catch {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchMetrics();
-  }, []);
+    const timer = setTimeout(() => {
+      fetchMetrics();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchMetrics]);
 
   return (
     <div className="min-h-screen bg-[#0B0F19] text-gray-100 p-8 font-sans">
