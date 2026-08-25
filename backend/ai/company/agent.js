@@ -1,7 +1,8 @@
 const { getPromptForRole } = require("./prompts");
 
+const aiModels = require("../../config/aiModels");
+
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "openrouter/free";
 
 /**
  * Represents an autonomous Agent in the software company.
@@ -114,7 +115,7 @@ class Agent {
           "X-Title": `AutoGenesis - Agent ${this.name}`,
         },
         body: JSON.stringify({
-          model: MODEL,
+          model: aiModels.getPrimaryModel(),
           messages: fullMessages,
           temperature: options.temperature ?? 0.3,
           max_tokens: options.max_tokens ?? 4000,

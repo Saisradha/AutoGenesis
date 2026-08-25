@@ -45,7 +45,7 @@ export default function SettingsModal({ isOpen, onClose, userEmail }: SettingsMo
   const [connectedGithubUser, setConnectedGithubUser] = useState<string | null>(null);
 
   // Preferences state
-  const [aiModel, setAiModel] = useState("google/gemini-2.0-flash-exp:free");
+  const [aiModel, setAiModel] = useState("openrouter/free");
   const [defaultFramework, setDefaultFramework] = useState("Next.js");
   const [autoDeploy, setAutoDeploy] = useState(false);
 
@@ -376,10 +376,9 @@ export default function SettingsModal({ isOpen, onClose, userEmail }: SettingsMo
                     onChange={(e) => setAiModel(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl bg-[#0c121d] border border-white/10 text-white text-xs outline-none focus:border-[#00C896]"
                   >
-                    <option value="google/gemini-2.0-flash-exp:free">Gemini 2.0 Flash (Recommended)</option>
-                    <option value="meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B Instruct</option>
-                    <option value="deepseek/deepseek-r1:free">DeepSeek R1 Free</option>
-                    <option value="qwen/qwen-2.5-coder-32b-instruct:free">Qwen 2.5 Coder 32B</option>
+                    <option value="openrouter/free">OpenRouter Auto / Free Router (Recommended)</option>
+                    <option value="openrouter/auto">OpenRouter Auto Router</option>
+                    <option value="meta-llama/llama-3.3-70b-instruct">Llama 3.3 70B Instruct</option>
                   </select>
                 </div>
 

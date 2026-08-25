@@ -2,8 +2,9 @@ const path = require("path");
 const fs = require("fs");
 const workspaceScanner = require("../../workspace/scanner");
 
+const aiModels = require("../../config/aiModels");
+
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "openrouter/free";
 
 /**
  * AI Senior Review Agent
@@ -125,7 +126,7 @@ Return ONLY valid JSON matching this exact structure:
         "X-Title": "AutoGenesis Senior Review Agent",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: aiModels.getPrimaryModel(),
         messages: [{ role: "user", content: promptMessage }],
         max_tokens: 2000,
         temperature: 0.2,

@@ -1,7 +1,7 @@
 const { SYSTEM_PLANNER, getPromptForAgent } = require("./prompts");
+const aiModels = require("../config/aiModels");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
 
 /**
  * Phase 5 — Mode-aware execution plan generator.
@@ -25,7 +25,7 @@ async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", ag
         "X-Title": "AutoGenesis AI Planner",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: aiModels.getPrimaryModel(),
         messages: [
           { role: "system", content: systemPrompt },
           {

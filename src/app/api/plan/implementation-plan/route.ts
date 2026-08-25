@@ -19,9 +19,13 @@ export async function POST(request: Request) {
     });
 
     if (!response.ok) {
-      const errorMsg = await response.text();
+      const errorData = await response.json().catch(() => null);
+      if (errorData && typeof errorData === "object") {
+        return NextResponse.json(errorData, { status: response.status });
+      }
+      const errorMsg = await response.text().catch(() => "Implementation plan generation failed at backend");
       return NextResponse.json(
-        { error: errorMsg || "Implementation plan generation failed at backend" },
+        { success: false, error: errorMsg },
         { status: response.status }
       );
     }

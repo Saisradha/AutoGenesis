@@ -8,9 +8,9 @@ const aiMemory = require("./memory");
 const workspaceIndexer = require("../workspace/indexer");
 const terminalService = require("../services/terminal");
 const plannerService = require("../services/plannerService");
+const aiModels = require("../config/aiModels");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
 
 /**
  * Phase 5 — Central AI Orchestrator.
@@ -45,7 +45,7 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
         "X-Title": "AutoGenesis AI Router",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: aiModels.getPrimaryModel(),
         messages: [
           { role: "system", content: SYSTEM_ORCHESTRATOR },
           { role: "user", content: `PROMPT: ${prompt}\nWORKSPACE FILES: ${JSON.stringify(Object.keys(index.files))}` },
@@ -90,7 +90,7 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
         "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: aiModels.getPrimaryModel(),
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: `CONTEXT:\n${context}\n\nUSER PROMPT: ${prompt}` },

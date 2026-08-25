@@ -2,8 +2,9 @@ const path = require("path");
 const fs = require("fs");
 const workspaceScanner = require("../../workspace/scanner");
 
+const aiModels = require("../../config/aiModels");
+
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "openrouter/free";
 
 /**
  * Automatic Test Generator
@@ -68,7 +69,7 @@ Return ONLY valid executable test code in a code block \`\`\`ts...\`\`\`.`;
           "X-Title": "AutoGenesis Test Generator",
         },
         body: JSON.stringify({
-          model: MODEL,
+          model: aiModels.getPrimaryModel(),
           messages: [{ role: "user", content: promptMessage }],
           max_tokens: 1500,
           temperature: 0.2,

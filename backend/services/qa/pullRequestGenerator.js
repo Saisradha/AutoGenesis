@@ -2,8 +2,9 @@ const path = require("path");
 const fs = require("fs");
 const gitService = require("../gitService");
 
+const aiModels = require("../../config/aiModels");
+
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "openrouter/free";
 
 const prStore = new Map(); // In-memory & workspace persisted PR store
 
@@ -63,7 +64,7 @@ Return ONLY valid JSON matching this exact structure:
           "X-Title": "AutoGenesis PR Generator",
         },
         body: JSON.stringify({
-          model: MODEL,
+          model: aiModels.getPrimaryModel(),
           messages: [{ role: "user", content: promptMessage }],
           max_tokens: 1200,
           temperature: 0.2,

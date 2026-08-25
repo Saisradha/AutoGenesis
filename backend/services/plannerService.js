@@ -8,8 +8,7 @@ const path = require("path");
 const fs = require("fs");
 const { buildMultimodalMessage } = require("./multimodal");
 
-const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
+const aiModels = require("../config/aiModels");
 
 /**
  * Generate an AI Product Manager PRD (PRD.md) with complete project structure
@@ -88,42 +87,133 @@ ${fileTreeStr ? `\nEXISTING WORKSPACE FILE TREE:\n${fileTreeStr}\n` : ""}
 
 Write exhaustive, professional, project-tailored Markdown without wrapper code fences or introductory text.`;
 
-  try {
-    const response = await fetch(OPENROUTER_API_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-        "X-Title": "AutoGenesis AI Product Manager",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: buildMultimodalMessage(`FRAMEWORK TARGET: ${framework}\n\nUSER PROMPT: ${prompt}${fileTreeStr ? `\n\nPROJECT FILES:\n${fileTreeStr}` : ""}`) },
-        ],
-        max_tokens: 12000,
-        temperature: 0.3,
-      }),
-    });
+const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`OpenRouter status ${response.status}: ${errText}`);
-    }
-
-    const data = await response.json();
-    const markdown = data.choices?.[0]?.message?.content || "";
-    if (markdown.trim().length < 100) {
-      console.warn("[PlannerService] PRD generation returned short content, generating domain-tailored fallback.");
-      return generateDomainPRDFallback(prompt, framework, fileTreeStr);
-    }
-    return markdown.trim();
-  } catch (error) {
-    console.error("PRD Generation Error:", error.message);
-    return generateDomainPRDFallback(prompt, framework, fileTreeStr);
+/**
+ * Generate an AI Product Manager PRD (PRD.md) with complete project structure
+ */
+async function generatePRD(prompt, framework = "react", fileTreeStr = "") {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    throw new Error("OPENROUTER_API_KEY is not set.");
   }
+
+  const systemPrompt = `You are an elite Chief Product Officer & AI Product Manager (ex-Google, Stripe, Linear, Vercel).
+Your task is to conduct a deep Product Discovery and produce a Product Requirements Document (PRD.md) based strictly on the user's prompt.
+
+DO NOT use generic boilerplate text or reusable 2-line placeholder summaries.
+THINK deeply about the specific product, business domain, user personas, workflows, technical architecture, and edge cases.
+
+The PRD MUST be formatted in clean, rich Markdown and include the following 18 comprehensive sections:
+
+# Product Requirements Document (PRD)
+
+## 1. Executive Summary & Market Opportunity
+- Full product overview, core value proposition, market gap, and expected business impact.
+
+## 2. Product Vision, Mission & Brand Positioning
+- Long-term vision, mission statement, target positioning, and brand identity guidelines.
+
+## 3. Problem Statement & Pain Points
+- Real-world user frustrations, limitations of current solutions, and quantitative evidence.
+
+## 4. Business, User & Technical Goals with KPIs
+- Primary business objectives, target user outcomes, performance benchmarks, and measurable success metrics.
+
+## 5. Target Audience & Detailed User Personas
+- At least 2-3 distinct user personas (Role, Demographics, Motivations, Frustrations, Primary Scenarios).
+
+## 6. Competitive Analysis & SWOT Matrix
+- Comparison with existing market players, key differentiators, and a complete SWOT analysis matrix.
+
+## 7. Feature Breakdown & Priority Matrix
+- Detailed breakdown of every feature: Purpose, Business Value, Priority (P0/P1/P2), Acceptance Criteria, Edge Cases.
+
+## 8. Complete User Journeys & Workflow Diagrams
+- Step-by-step user journeys including Entry Point, Key Interactions, Decision Points, Error Paths, and Recovery Steps.
+
+## 9. Exhaustive User Stories
+- Dozens of user stories in "As a [role], I want [action], so that [benefit]" format with acceptance criteria.
+
+## 10. Detailed Functional Requirements
+- Inputs, validations, permissions, interactive states, notification triggers, and edge-case handling per feature.
+
+## 11. Non-Functional Requirements
+- Performance SLAs (<100ms response), Security (OWASP, RBAC, Encryption), Accessibility (WCAG 2.1 AA), SEO, Observability.
+
+## 12. Information Architecture, Complete Project Folder Structure & Sitemap
+- MANDATORY: Include an exhaustive ASCII directory tree (\`\`\`text ... \`\`\`) mapping EVERY file and folder in the project architecture.
+- Complete sitemap tree, navigation hierarchy, active route states, and deep linking structure.
+${fileTreeStr ? `\nEXISTING WORKSPACE FILE TREE:\n${fileTreeStr}\n` : ""}
+
+## 13. UI/UX Design System Guidelines
+- Color Palette (Primary, Secondary, Surface, Text), Typography scale, Grid spacing, Component styling, Micro-animations.
+
+## 14. Database Design & Entity Relationships
+- Tables/Entities, primary/foreign keys, fields, data types, indexes, and relationship cardinality (1:N, M:N).
+
+## 15. API Specification & Endpoints
+- REST/GraphQL endpoints, HTTP methods, Request payload schemas, Response schemas, Status codes, Error handling.
+
+## 16. Security, Compliance & Observability
+- Authentication methods (JWT/OAuth), Authorization (RLS/RBAC), Logging, Audit trails, Data privacy.
+
+## 17. Production Deployment & Scaling Strategy
+- Cloud hosting topology, CI/CD pipeline, Caching layers, Database replication, Disaster recovery procedures.
+
+## 18. Product Roadmap, Version Planning & Technical Debt
+- Phase 1 (MVP), Phase 2 (Growth), Phase 3 (Scale), Known technical debt, and risk mitigation matrix.
+
+Write exhaustive, professional, project-tailored Markdown without wrapper code fences or introductory text.`;
+
+  const modelsToTry = aiModels.getModelCandidates();
+  const errorsReport = [];
+
+  for (const model of modelsToTry) {
+    try {
+      const response = await fetch(OPENROUTER_API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+          "X-Title": "AutoGenesis AI Product Manager",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: buildMultimodalMessage(`FRAMEWORK TARGET: ${framework}\n\nUSER PROMPT: ${prompt}${fileTreeStr ? `\n\nPROJECT FILES:\n${fileTreeStr}` : ""}`) },
+          ],
+          max_tokens: 12000,
+          temperature: 0.3,
+        }),
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        errorsReport.push(`${model}: HTTP ${response.status} (${errText.slice(0, 100)})`);
+        if (!aiModels.isRetryableError(response.status, errText)) {
+          throw new Error(`Non-retryable AI error (${response.status}): ${errText.slice(0, 150)}`);
+        }
+        continue;
+      }
+
+      const data = await response.json();
+      const markdown = data.choices?.[0]?.message?.content || "";
+      if (markdown.trim().length < 100) {
+        console.warn("[PlannerService] PRD generation returned short content, generating domain-tailored fallback.");
+        return generateDomainPRDFallback(prompt, framework, fileTreeStr);
+      }
+      return markdown.trim();
+    } catch (error) {
+      if (error.message.startsWith("Non-retryable")) throw error;
+      console.error(`[PlannerService] PRD generation error with model ${model}:`, error.message);
+      errorsReport.push(`${model}: ${error.message}`);
+    }
+  }
+
+  throw new Error(`PRD generation failed across all AI models: ${errorsReport.join("; ")}`);
 }
 
 /**
@@ -185,42 +275,54 @@ For EVERY phase include:
 
 Write clean, highly detailed Markdown without wrapper code block fences around the document.`;
 
-  try {
-    const response = await fetch(OPENROUTER_API_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-        "X-Title": "AutoGenesis Systems Architect",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: buildMultimodalMessage(`USER PROMPT: ${prompt}\n\nPRD SPECIFICATION:\n${prdContent}${fileTreeStr ? `\n\nPROJECT FILES:\n${fileTreeStr}` : ""}`) },
-        ],
-        max_tokens: 12000,
-        temperature: 0.3,
-      }),
-    });
+  const modelsToTry = aiModels.getModelCandidates();
+  const errorsReport = [];
 
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`OpenRouter status ${response.status}: ${errText}`);
-    }
+  for (const model of modelsToTry) {
+    try {
+      const response = await fetch(OPENROUTER_API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+          "X-Title": "AutoGenesis Systems Architect",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: buildMultimodalMessage(`USER PROMPT: ${prompt}\n\nPRD SPECIFICATION:\n${prdContent}${fileTreeStr ? `\n\nPROJECT FILES:\n${fileTreeStr}` : ""}`) },
+          ],
+          max_tokens: 12000,
+          temperature: 0.3,
+        }),
+      });
 
-    const data = await response.json();
-    const markdown = data.choices?.[0]?.message?.content || "";
-    if (markdown.trim().length < 100) {
-      console.warn("[PlannerService] Implementation Plan returned short content, generating domain fallback.");
-      return generateDomainPlanFallback(prompt, prdContent, fileTreeStr);
+      if (!response.ok) {
+        const errText = await response.text();
+        errorsReport.push(`${model}: HTTP ${response.status} (${errText.slice(0, 100)})`);
+        if (!aiModels.isRetryableError(response.status, errText)) {
+          throw new Error(`Non-retryable AI error (${response.status}): ${errText.slice(0, 150)}`);
+        }
+        continue;
+      }
+
+      const data = await response.json();
+      const markdown = data.choices?.[0]?.message?.content || "";
+      if (markdown.trim().length < 100) {
+        console.warn("[PlannerService] Implementation Plan returned short content, generating domain fallback.");
+        return generateDomainPlanFallback(prompt, prdContent, fileTreeStr);
+      }
+      return markdown.trim();
+    } catch (error) {
+      if (error.message.startsWith("Non-retryable")) throw error;
+      console.error(`[PlannerService] Implementation plan error with model ${model}:`, error.message);
+      errorsReport.push(`${model}: ${error.message}`);
     }
-    return markdown.trim();
-  } catch (error) {
-    console.error("Implementation Plan Generation Error:", error.message);
-    return generateDomainPlanFallback(prompt, prdContent, fileTreeStr);
   }
+
+  throw new Error(`Implementation plan generation failed across all AI models: ${errorsReport.join("; ")}`);
 }
 
 /**

@@ -3,13 +3,9 @@ const { computeDiff, computeDiffStats } = require("./editor");
 const { readFileContent } = require("./context");
 const { buildMultimodalMessage } = require("../services/multimodal");
 const path = require("path");
+const aiModels = require("../config/aiModels");
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const FALLBACK_MODELS = [
-  process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free",
-  "openrouter/free",
-  "openrouter/auto",
-];
 
 /**
  * Phase 5 — Enhanced executor with before/after tracking and patch output.
@@ -28,7 +24,8 @@ async function executePlanTask(projectId, task, compressedContext, mode = "edit"
   let lastError = null;
 
   while (attempts <= maxRetries) {
-    const targetModel = FALLBACK_MODELS[attempts % FALLBACK_MODELS.length];
+    const candidateModels = aiModels.getModelCandidates();
+    const targetModel = candidateModels[attempts % candidateModels.length];
     try {
       console.log(`[AI Executor] "${task.title}" (Attempt ${attempts + 1}/${maxRetries + 1}, Model: ${targetModel})`);
 

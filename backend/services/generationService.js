@@ -8,18 +8,8 @@
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
-// Fallback models pool (mix of free-tier endpoints and extremely low-cost paid models)
-const FREE_MODELS = [
-  "google/gemini-2.0-flash-exp:free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "deepseek/deepseek-r1:free",
-  "qwen/qwen-2.5-coder-32b-instruct:free",
-  "openrouter/free",
-  "openrouter/auto",
-];
+const aiModels = require("../config/aiModels");
 
-
-const MODEL = process.env.AI_MODEL || "google/gemini-2.0-flash-exp:free";
 const MAX_PROMPT_LENGTH = 32000;
 
 /**
@@ -228,7 +218,7 @@ async function generateProject(rawPrompt, framework = "auto") {
   }
 
   // Try models in order until one succeeds
-  const modelsToTry = [MODEL, ...FREE_MODELS.filter((m) => m !== MODEL)];
+  const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
 
   for (const model of modelsToTry) {
@@ -275,6 +265,10 @@ async function generateProject(rawPrompt, framework = "auto") {
           const errorBody = await response.text();
           console.error(`OpenRouter ${model} returned ${response.status}:`, errorBody);
           errorsReport.push(`${model}: HTTP ${response.status} (${errorBody.slice(0, 100)})`);
+          if (!aiModels.isRetryableError(response.status, errorBody)) {
+            // Non-retryable error (e.g. malformed client request)
+            throw new Error(`Non-retryable AI request error (${response.status}): ${errorBody.slice(0, 200)}`);
+          }
           break;
         }
 
@@ -365,7 +359,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
     return generateAutonomousFallback(rawPrompt, framework, onEvent);
   }
 
-  const modelsToTry = [MODEL, ...FREE_MODELS.filter((m) => m !== MODEL)];
+  const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
 
   for (const model of modelsToTry) {
@@ -1580,7 +1574,7 @@ CRITICAL: YOU MUST ALWAYS RESPOND WITH A VALID JSON OBJECT MATCHING THIS EXACT S
 If the user asks a question that does not require adding or modifying code, return an empty files array: [].
 ${fileContext}`;
 
-  const modelsToTry = [MODEL, ...FREE_MODELS.filter((m) => m !== MODEL)];
+  const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
 
   for (const model of modelsToTry) {

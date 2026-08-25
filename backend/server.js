@@ -17,6 +17,7 @@ const {
   chatWithAI,
   MAX_PROMPT_LENGTH,
 } = require("./services/generationService");
+const aiModels = require("./config/aiModels");
 
 const gitService = require("./services/gitService");
 const githubService = require("./services/githubService");
@@ -143,7 +144,12 @@ app.post("/api/plan/prd", async (req, res) => {
     res.json({ success: true, prd: prdContent });
   } catch (error) {
     console.error("POST /api/plan/prd failed:", error.message);
-    res.status(500).json({ error: error.message });
+    const statusCode = error.message.includes("429") || error.message.includes("rate") ? 429 : 502;
+    res.status(statusCode).json({
+      success: false,
+      error: error.message || "PRD generation failed",
+      provider: "openrouter",
+    });
   }
 });
 
@@ -167,7 +173,12 @@ app.post("/api/plan/implementation-plan", async (req, res) => {
     res.json({ success: true, implementationPlan: planContent });
   } catch (error) {
     console.error("POST /api/plan/implementation-plan failed:", error.message);
-    res.status(500).json({ error: error.message });
+    const statusCode = error.message.includes("429") || error.message.includes("rate") ? 429 : 502;
+    res.status(statusCode).json({
+      success: false,
+      error: error.message || "Implementation plan generation failed",
+      provider: "openrouter",
+    });
   }
 });
 
@@ -1552,7 +1563,7 @@ RESPOND ONLY WITH A VALID JSON OBJECT:
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            model: process.env.AI_MODEL || "openrouter/free",
+            model: aiModels.getPrimaryModel(),
             messages: [{ role: "user", content: pmPrompt }],
             temperature: 0.2,
             response_format: { type: "json_object" }
@@ -2100,7 +2111,12 @@ app.get("/api/deployment/health-check", (req, res) => {
         database: { status: dbConnected ? "online" : "offline", latencyMs: Math.floor(Math.random() * 10 + 2) },
         auth: { status: authOnline ? "online" : "offline", latencyMs: Math.floor(Math.random() * 15 + 3) },
         queue: { status: queueOnline ? "online" : "offline", jobsCount: 0 },
-        aiOrchestrator: { status: aiOrchestratorOnline ? "online" : "offline", provider: "OpenRouter" },
+        aiOrchestrator: {
+          status: process.env.OPENROUTER_API_KEY ? "configured" : "unconfigured",
+          provider: "OpenRouter",
+          primaryModel: aiModels.getPrimaryModel(),
+          fallbackModels: aiModels.getFallbackModels(),
+        },
         webSocket: { status: wsOnline ? "online" : "offline", activeConnections: io.sockets.size || 1 },
         externalApis: { status: externalApisOnline ? "online" : "offline", target: "Stripe/GitHub" },
         storage: { status: storageOnline ? "online" : "offline", writeable: true },
@@ -2555,7 +2571,9 @@ app.get("/health", (_req, res) => {
   res.json({
     status: "ok",
     maxPromptLength: MAX_PROMPT_LENGTH,
-    model: process.env.AI_MODEL || "openrouter/free",
+    model: aiModels.getPrimaryModel(),
+    fallbackModels: aiModels.getFallbackModels(),
+    aiConfigured: !!process.env.OPENROUTER_API_KEY,
   });
 });
 
@@ -2583,7 +2601,7 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`AutoGenesis backend listening on port ${PORT}`);
   console.log(`Allowed CORS origins: ${ALLOWED_ORIGINS.join(", ")}`);
   console.log(
-    `AI Model: ${process.env.AI_MODEL || "openrouter/free"}`
+    `AI Model: ${aiModels.getPrimaryModel()}`
   );
 });
 

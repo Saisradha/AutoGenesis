@@ -2,8 +2,9 @@ const path = require("path");
 const fs = require("fs");
 const { performSeniorReview } = require("./seniorReviewAgent");
 
+const aiModels = require("../../config/aiModels");
+
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "openrouter/free";
 
 /**
  * AI Automatic Refactor Agent
@@ -122,7 +123,7 @@ Instructions:
         "X-Title": "AutoGenesis Refactor Agent",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: aiModels.getPrimaryModel(),
         messages: [{ role: "user", content: promptMessage }],
         max_tokens: 2500,
         temperature: 0.1,

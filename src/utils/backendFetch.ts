@@ -56,27 +56,32 @@ export async function backendFetch(
     throw new Error("This operation was aborted");
   }
 
-  // Quick retry on primary URL after a tiny delay if initial attempts failed
-  try {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    return await fetch(primaryUrl, {
-      ...restOptions,
-      headers: fetchHeaders,
-      body: body ? JSON.stringify(body) : undefined,
-      cache: "no-store",
-    });
-  } catch (finalErr) {
-    if (restOptions.signal?.aborted || (finalErr instanceof Error && (finalErr.name === "AbortError" || finalErr.message.includes("aborted")))) {
-      throw finalErr;
+  // Retry loop for transient connection failures during server startup (ECONNREFUSED)
+  const retryDelays = [300, 700, 1500];
+  for (let i = 0; i < retryDelays.length; i++) {
+    try {
+      await new Promise((resolve) => setTimeout(resolve, retryDelays[i]));
+      return await fetch(primaryUrl, {
+        ...restOptions,
+        headers: fetchHeaders,
+        body: body ? JSON.stringify(body) : undefined,
+        cache: "no-store",
+      });
+    } catch (retryErr) {
+      lastError = retryErr;
+      if (restOptions.signal?.aborted || (retryErr instanceof Error && (retryErr.name === "AbortError" || retryErr.message.includes("aborted")))) {
+        throw retryErr;
+      }
     }
-    const errToReport = finalErr || lastError;
-    const msg = errToReport instanceof Error ? errToReport.message : String(errToReport);
-    console.error(`Backend fetch failed for URL: ${primaryUrl}. Error:`, errToReport);
-
-    throw new Error(
-      `Backend connection failed (${msg}). Please verify that the backend server is running and accessible at ${BACKEND_URL}`
-    );
   }
+
+  const errToReport = lastError;
+  const msg = errToReport instanceof Error ? errToReport.message : String(errToReport);
+  console.error(`Backend fetch failed after retries for URL: ${primaryUrl}. Error:`, errToReport);
+
+  throw new Error(
+    `Backend connection failed (${msg}). Please verify that the backend server is running and accessible at ${BACKEND_URL}`
+  );
 }
 
 /**

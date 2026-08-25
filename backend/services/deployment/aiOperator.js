@@ -10,8 +10,9 @@ const logger = require("./logger");
 const notifier = require("./notifier");
 const monitoring = require("./monitoring");
 
+const aiModels = require("../../config/aiModels");
+
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = process.env.AI_MODEL || "openrouter/free";
 const WORKSPACES_DIR = path.join(__dirname, "..", "..", "workspaces");
 
 function runWorkspaceCommand(workspacePath, command) {
@@ -113,7 +114,7 @@ YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
         "X-Title": "AutoGenesis Production AI Operator",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: aiModels.getPrimaryModel(),
         messages: [{ role: "user", content: prompt }],
         temperature: 0.1,
         max_tokens: 4000,
