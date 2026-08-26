@@ -27,7 +27,9 @@ function watchWorkspace(projectId, workspacePath) {
         if (debounceTimer) clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
           console.log(`[Workspace Watcher] File changes detected in ${projectId}. Re-indexing...`);
-          indexWorkspace(projectId, workspacePath);
+          indexWorkspace(projectId, workspacePath).catch((err) => {
+            console.error(`[Workspace Watcher Error] ${projectId}:`, err.message);
+          });
         }, 2000);
       }
     });

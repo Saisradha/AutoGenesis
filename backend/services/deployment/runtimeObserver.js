@@ -92,7 +92,9 @@ function startObserver(projectId, provider = "docker", intervalMs = 15000) {
 
   console.log(`[Observer] Starting active background observer for project ${projectId} every ${intervalMs}ms...`);
   const intervalId = setInterval(() => {
-    checkProjectHealth(projectId, provider);
+    checkProjectHealth(projectId, provider).catch((err) => {
+      console.error(`[Observer Error] Project ${projectId}:`, err.message);
+    });
   }, intervalMs);
 
   activeObservers.set(projectId, intervalId);

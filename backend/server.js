@@ -2,6 +2,26 @@ const path = require("path");
 const fs = require("fs");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
+// Register global process error handlers for comprehensive crash diagnostics
+process.on("uncaughtException", (err) => {
+  console.error("[FATAL UNCAUGHT EXCEPTION]", {
+    timestamp: new Date().toISOString(),
+    name: err?.name || "Error",
+    message: err?.message || String(err),
+    stack: err?.stack,
+    cause: err?.cause,
+  });
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[UNHANDLED PROMISE REJECTION]", {
+    timestamp: new Date().toISOString(),
+    name: reason?.name || "UnhandledRejection",
+    message: reason?.message || String(reason),
+    stack: reason?.stack,
+  });
+});
+
 const dns = require("dns");
 dns.setDefaultResultOrder("ipv4first");
 
@@ -2578,10 +2598,19 @@ app.get("/health", (_req, res) => {
 });
 
 const PORT = process.env.PORT || 5000;
+let bindAttempts = 0;
+const MAX_BIND_ATTEMPTS = 2;
 
 server.on("error", async (err) => {
   if (err.code === "EADDRINUSE") {
-    console.warn(`\n⚠️ Port ${PORT} is occupied. Attempting to free port ${PORT}...`);
+    bindAttempts++;
+    if (bindAttempts > MAX_BIND_ATTEMPTS) {
+      console.error(`\n[FATAL] Port ${PORT} is occupied and could not be bound after ${MAX_BIND_ATTEMPTS} attempts. Exiting.`);
+      process.exit(1);
+      return;
+    }
+
+    console.warn(`\n⚠️ Port ${PORT} is occupied. Attempting to free stale processes (attempt ${bindAttempts}/${MAX_BIND_ATTEMPTS})...`);
     try {
       if (process.platform === "win32") {
         const stdout = require("child_process").execSync(
@@ -2602,13 +2631,41 @@ server.on("error", async (err) => {
         require("child_process").execSync(`fuser -k ${PORT}/tcp`, { stdio: "ignore" });
       }
     } catch (e) {}
+
     setTimeout(() => {
-      server.listen(PORT, "0.0.0.0");
+      try {
+        server.listen(PORT, "0.0.0.0");
+      } catch (listenErr) {
+        console.error("Failed to re-listen:", listenErr.message);
+        process.exit(1);
+      }
     }, 1000);
   } else {
     console.error("Server error:", err);
   }
 });
+
+const gracefulShutdown = (signal) => {
+  console.log(`\n[Server] Received ${signal}. Initiating graceful shutdown...`);
+  if (io) {
+    try { io.close(); } catch (e) {}
+  }
+  if (server && server.listening) {
+    server.close(() => {
+      console.log("[HTTP Server] Port closed cleanly.");
+      process.exit(0);
+    });
+    setTimeout(() => {
+      console.error("[Server] Forced exit after shutdown timeout.");
+      process.exit(1);
+    }, 4000);
+  } else {
+    process.exit(0);
+  }
+};
+
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`AutoGenesis backend listening on port ${PORT}`);
