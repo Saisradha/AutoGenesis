@@ -2581,10 +2581,23 @@ const PORT = process.env.PORT || 5000;
 
 server.on("error", async (err) => {
   if (err.code === "EADDRINUSE") {
-    console.warn(`\n⚠️ Port ${PORT} is currently occupied by an existing backend process. Restarting on port ${PORT}...`);
+    console.warn(`\n⚠️ Port ${PORT} is occupied. Attempting to free port ${PORT}...`);
     try {
       if (process.platform === "win32") {
-        require("child_process").execSync(`for /f "tokens=5" %a in ('netstat -aon ^| findstr :${PORT} ^| findstr LISTENING') do taskkill /F /PID %a`, { stdio: "ignore" });
+        const stdout = require("child_process").execSync(
+          `netstat -aon | findstr :${PORT} | findstr LISTENING`,
+          { encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }
+        );
+        const lines = stdout.trim().split("\n");
+        for (const line of lines) {
+          const parts = line.trim().split(/\s+/);
+          const pid = parseInt(parts[parts.length - 1], 10);
+          if (pid && pid !== process.pid) {
+            try {
+              require("child_process").execSync(`taskkill /F /PID ${pid}`, { stdio: "ignore" });
+            } catch (e) {}
+          }
+        }
       } else {
         require("child_process").execSync(`fuser -k ${PORT}/tcp`, { stdio: "ignore" });
       }
