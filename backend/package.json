@@ -4,7 +4,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch --watch-path=server.js --watch-path=services --watch-path=ai --watch-path=config --watch-path=middleware server.js",
+    "dev": "node server.js",
     "test": "node --test"
   },
   "keywords": [],
