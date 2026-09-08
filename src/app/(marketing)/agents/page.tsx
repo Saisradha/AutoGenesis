@@ -72,7 +72,7 @@ export default function AgentsPage() {
                     key={i}
                     className="flex-1 rounded-sm"
                     style={{ background: `${agent.color}60` }}
-                    animate={{ height: agent.status === "Active" || agent.status === "Running" ? `${Math.random() * 80 + 20}%` : "20%" }}
+                    animate={{ height: agent.status === "Active" || agent.status === "Running" ? `${((i * 17) % 80) + 20}%` : "20%" }}
                     transition={{ duration: 0.5, repeat: Infinity, repeatType: "reverse", delay: i * 0.1 }}
                   />
                 ))}
