@@ -31,10 +31,19 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  // Refresh auth session
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Check for guest developer session
+  const guestCookie = request.cookies.get("autogenesis_guest_session")?.value;
+  const isGuest = guestCookie === "true";
+
+  let user = null;
+  try {
+    // Refresh auth session safely
+    const { data } = await supabase.auth.getUser();
+    user = data?.user ?? null;
+  } catch (err) {
+    // Supabase project may be paused or unreachable via DNS
+    user = null;
+  }
 
   // Routes that require authentication
   const protectedRoutes = ["/dashboard", "/workspace"];
@@ -43,8 +52,8 @@ export async function updateSession(request: NextRequest) {
     request.nextUrl.pathname.startsWith(route)
   );
 
-  // Redirect unauthenticated users
-  if (isProtected && !user) {
+  // Redirect unauthenticated users unless in guest mode
+  if (isProtected && !user && !isGuest) {
     return NextResponse.redirect(
       new URL("/login", request.url)
     );

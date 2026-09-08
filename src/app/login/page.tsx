@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Smartphone, X, Sparkles, ArrowRight, Loader2, ArrowLeft, ShieldCheck, Eye, EyeOff } from "lucide-react";
+import { Smartphone, X, Sparkles, ArrowRight, Loader2, ArrowLeft, ShieldCheck, Eye, EyeOff, Zap, ExternalLink } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
@@ -185,6 +185,7 @@ function LoginContent() {
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
+  const [supabaseOffline, setSupabaseOffline] = useState(false);
   const [error, setError] = useState<string | null>(() =>
     searchParams.get("error") ? "Authentication failed. Please try again." : null
   );
@@ -197,6 +198,29 @@ function LoginContent() {
   const dashboardDestination = pendingPrompt
     ? `/dashboard?prompt=${encodeURIComponent(pendingPrompt)}`
     : "/dashboard";
+
+  /* helper: detect unreachable Supabase (DNS NXDOMAIN or network offline) */
+  const isSupabaseNetworkError = (err: any): boolean => {
+    if (!err) return false;
+    const msg = (err.message || err.toString() || "").toLowerCase();
+    return (
+      msg.includes("failed to fetch") ||
+      msg.includes("networkerror") ||
+      msg.includes("load failed") ||
+      msg.includes("fetch failed") ||
+      msg.includes("enotfound") ||
+      msg.includes("dns_probe")
+    );
+  };
+
+  /* Guest developer mode bypass */
+  const handleGuestLogin = () => {
+    document.cookie = "autogenesis_guest_session=true; path=/; max-age=86400; SameSite=Lax";
+    try {
+      localStorage.setItem("autogenesis_guest_session", "true");
+    } catch {}
+    router.push(dashboardDestination);
+  };
 
   /* stable particle positions */
   const particles = useMemo(
@@ -213,66 +237,172 @@ function LoginContent() {
   );
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) router.push(dashboardDestination);
-    });
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (data?.user) router.push(dashboardDestination);
+      })
+      .catch(() => {
+        // Supabase network failure caught silently on load
+      });
   }, [supabase, router, dashboardDestination]);
 
   const handleOAuth = async (provider: "google" | "github") => {
-    setLoading(true); setError(null);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(dashboardDestination)}`,
-      },
-    });
-    if (error) { setError(error.message); setLoading(false); }
+    setLoading(true);
+    setError(null);
+    setSupabaseOffline(false);
+    try {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(dashboardDestination)}`,
+          skipBrowserRedirect: true,
+        },
+      });
+
+      if (error) {
+        setLoading(false);
+        if (isSupabaseNetworkError(error)) {
+          setSupabaseOffline(true);
+          setError(
+            "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
+            "Your Supabase free-tier project is currently paused due to inactivity (standard after 7 days) or the URL is invalid. " +
+            "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
+          );
+        } else {
+          setError(error.message);
+        }
+        return;
+      }
+
+      if (data?.url) {
+        // Quick probe before navigating to prevent showing the raw Chrome DNS_PROBE_FINISHED_NXDOMAIN error page
+        try {
+          await fetch(data.url, { method: "HEAD", mode: "no-cors", signal: AbortSignal.timeout(3000) });
+          window.location.href = data.url;
+        } catch (probeErr) {
+          setLoading(false);
+          setSupabaseOffline(true);
+          setError(
+            "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
+            "The domain cannot be resolved (DNS_PROBE_FINISHED_NXDOMAIN). " +
+            "Free-tier Supabase projects are automatically paused after 7 days of inactivity. " +
+            "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
+          );
+        }
+      } else {
+        setLoading(false);
+      }
+    } catch (err: any) {
+      setLoading(false);
+      setSupabaseOffline(true);
+      setError(
+        "Unable to connect to Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
+        "The project is paused or offline. Unpause it at supabase.com/dashboard or continue in Guest Developer Mode below."
+      );
+    }
   };
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true); setError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
-    if (error) {
-      // Translate Supabase's opaque error into a helpful message
-      if (
-        error.message.toLowerCase().includes("invalid login credentials") ||
-        error.message.toLowerCase().includes("invalid credentials") ||
-        error.message.toLowerCase().includes("email not confirmed")
-      ) {
-        setError(
-          "Login failed. Either the password is wrong, or your email is not yet confirmed. " +
-          "Check your inbox (and spam folder) for a confirmation email, or sign up if you don't have an account."
-        );
-      } else {
-        setError(error.message);
+    setLoading(true);
+    setError(null);
+    setSupabaseOffline(false);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      setLoading(false);
+      if (error) {
+        if (isSupabaseNetworkError(error)) {
+          setSupabaseOffline(true);
+          setError(
+            "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
+            "The server domain cannot be reached (DNS_PROBE_FINISHED_NXDOMAIN). " +
+            "Free-tier Supabase projects pause after 7 days of inactivity. " +
+            "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
+          );
+          return;
+        }
+        // Translate Supabase's opaque error into a helpful message
+        if (
+          error.message.toLowerCase().includes("invalid login credentials") ||
+          error.message.toLowerCase().includes("invalid credentials") ||
+          error.message.toLowerCase().includes("email not confirmed")
+        ) {
+          setError(
+            "Login failed. Either the password is wrong, or your email is not yet confirmed. " +
+            "Check your inbox (and spam folder) for a confirmation email, or sign up if you don't have an account."
+          );
+        } else {
+          setError(error.message);
+        }
+        return;
       }
-      return;
+      router.push(dashboardDestination);
+    } catch (err: any) {
+      setLoading(false);
+      setSupabaseOffline(true);
+      setError(
+        "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
+        "The server domain cannot be resolved (DNS_PROBE_FINISHED_NXDOMAIN). " +
+        "Free-tier Supabase projects pause after 7 days of inactivity. " +
+        "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
+      );
     }
-    router.push(dashboardDestination);
   };
 
   const handlePhoneSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!phone) return;
-    setLoading(true); setError(null);
-    const formatted = phone.startsWith("+") ? phone : `+${phone}`;
-    const { error } = await supabase.auth.signInWithOtp({ phone: formatted });
-    setLoading(false);
-    if (error) { setError(error.message); return; }
-    setSuccess("OTP sent to your phone!"); setView("otp");
+    setLoading(true);
+    setError(null);
+    setSupabaseOffline(false);
+    try {
+      const formatted = phone.startsWith("+") ? phone : `+${phone}`;
+      const { error } = await supabase.auth.signInWithOtp({ phone: formatted });
+      setLoading(false);
+      if (error) {
+        if (isSupabaseNetworkError(error)) {
+          setSupabaseOffline(true);
+          setError("Supabase project is unreachable. Please unpause in Supabase dashboard or continue as Guest.");
+          return;
+        }
+        setError(error.message);
+        return;
+      }
+      setSuccess("OTP sent to your phone!");
+      setView("otp");
+    } catch (err: any) {
+      setLoading(false);
+      setSupabaseOffline(true);
+      setError("Supabase project is unreachable. Please unpause in Supabase dashboard or continue as Guest.");
+    }
   };
 
   const handleOtpVerify = async () => {
     const code = otp.join("");
     if (code.length !== 6) return;
-    setLoading(true); setError(null);
-    const formatted = phone.startsWith("+") ? phone : `+${phone}`;
-    const { error } = await supabase.auth.verifyOtp({ phone: formatted, token: code, type: "sms" });
-    setLoading(false);
-    if (error) { setError(error.message); return; }
-    router.push(dashboardDestination);
+    setLoading(true);
+    setError(null);
+    setSupabaseOffline(false);
+    try {
+      const formatted = phone.startsWith("+") ? phone : `+${phone}`;
+      const { error } = await supabase.auth.verifyOtp({ phone: formatted, token: code, type: "sms" });
+      setLoading(false);
+      if (error) {
+        if (isSupabaseNetworkError(error)) {
+          setSupabaseOffline(true);
+          setError("Supabase project is unreachable. Please unpause in Supabase dashboard or continue as Guest.");
+          return;
+        }
+        setError(error.message);
+        return;
+      }
+      router.push(dashboardDestination);
+    } catch (err: any) {
+      setLoading(false);
+      setSupabaseOffline(true);
+      setError("Supabase project is unreachable. Please unpause in Supabase dashboard or continue as Guest.");
+    }
   };
 
   const handleOtpInput = (index: number, value: string) => {
@@ -488,12 +618,57 @@ function LoginContent() {
                     animate={{ opacity: 1, y: 0, height: "auto" }}
                     exit={{ opacity: 0, y: -8, height: 0 }}
                     style={{
-                      width: "100%", marginBottom: 14, padding: "10px 14px",
-                      borderRadius: 12, fontSize: 13, color: "#fca5a5",
-                      background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.18)",
+                      width: "100%", marginBottom: 14, padding: "12px 14px",
+                      borderRadius: 14, fontSize: 13, color: "#fca5a5",
+                      background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.24)",
+                      lineHeight: 1.5,
                     }}
                   >
-                    {error}
+                    <div>{error}</div>
+                    {supabaseOffline && (
+                      <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(239,68,68,0.2)", display: "flex", flexDirection: "column", gap: 8 }}>
+                        <a
+                          href="https://supabase.com/dashboard"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            color: "#38bdf8",
+                            fontSize: 12,
+                            textDecoration: "underline",
+                            fontWeight: 600,
+                          }}
+                        >
+                          <ExternalLink style={{ width: 13, height: 13 }} />
+                          Open Supabase Dashboard to Unpause Project
+                        </a>
+                        <button
+                          type="button"
+                          onClick={handleGuestLogin}
+                          style={{
+                            width: "100%",
+                            padding: "9px 14px",
+                            borderRadius: 10,
+                            border: "1px solid rgba(0,200,150,0.4)",
+                            background: "rgba(0,200,150,0.15)",
+                            color: "#00C896",
+                            fontWeight: 700,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                            transition: "all 0.2s ease",
+                          }}
+                        >
+                          <Zap style={{ width: 14, height: 14 }} />
+                          ⚡ Continue in Guest Developer Mode
+                        </button>
+                      </div>
+                    )}
                   </motion.div>
                 )}
                 {success && (
@@ -599,6 +774,31 @@ function LoginContent() {
                         Don&apos;t have an account?{" "}
                         <span style={{ color: "#00C896", fontWeight: 600 }}>Sign Up</span>
                       </Link>
+                    </div>
+
+                    {/* Guest bypass */}
+                    <div style={{ marginTop: 12, textAlign: "center" }}>
+                      <button
+                        type="button"
+                        onClick={handleGuestLogin}
+                        style={{
+                          background: "transparent",
+                          border: "none",
+                          color: "rgba(255,255,255,0.4)",
+                          fontSize: 12,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          textDecoration: "underline",
+                          transition: "color 0.2s",
+                        }}
+                        onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "#00C896"; }}
+                        onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.4)"; }}
+                      >
+                        <Zap style={{ width: 12, height: 12, color: "#00C896" }} />
+                        <span>Or continue as Guest Developer (Offline Mode)</span>
+                      </button>
                     </div>
                   </motion.div>
                 )}

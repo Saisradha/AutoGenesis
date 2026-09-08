@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight, Mail, User, Eye, EyeOff, Sparkles, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Mail, User, Eye, EyeOff, Sparkles, CheckCircle2, Zap, ExternalLink } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { LogoIcon } from "@/components/Logo";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -128,18 +128,47 @@ function SignUpContent() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [supabaseOffline, setSupabaseOffline] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const isSupabaseNetworkError = (err: any): boolean => {
+    if (!err) return false;
+    const msg = (err.message || err.toString() || "").toLowerCase();
+    return (
+      msg.includes("failed to fetch") ||
+      msg.includes("networkerror") ||
+      msg.includes("load failed") ||
+      msg.includes("fetch failed") ||
+      msg.includes("enotfound") ||
+      msg.includes("dns_probe")
+    );
+  };
+
+  const handleGuestLogin = () => {
+    document.cookie = "autogenesis_guest_session=true; path=/; max-age=86400; SameSite=Lax";
+    try {
+      localStorage.setItem("autogenesis_guest_session", "true");
+    } catch {}
+    router.push(dashboardDestination);
+  };
+
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) router.push(dashboardDestination);
-    });
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (data?.user) router.push(dashboardDestination);
+      })
+      .catch(() => {
+        // Supabase network failure caught silently on load
+      });
   }, [supabase, router, dashboardDestination]);
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
-    setError(""); setSuccess("");
+    setError("");
+    setSuccess("");
+    setSupabaseOffline(false);
 
     // Client-side password match validation
     if (password !== confirmPassword) {
@@ -152,45 +181,67 @@ function SignUpContent() {
     }
 
     setLoading(true);
-    const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: name } },
-    });
+    try {
+      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: name } },
+      });
 
-    if (signUpError) {
-      if (signUpError.message.toLowerCase().includes("user already registered")) {
-        setError(
-          "An account with " + email + " already exists. If you cannot log in, please check your email inbox (and spam folder) for a confirmation link, or click Forgot Password to reset."
-        );
-      } else {
-        setError(signUpError.message);
+      if (signUpError) {
+        if (isSupabaseNetworkError(signUpError)) {
+          setSupabaseOffline(true);
+          setError(
+            "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
+            "The server domain cannot be reached (DNS_PROBE_FINISHED_NXDOMAIN). " +
+            "Free-tier Supabase projects pause after 7 days of inactivity. " +
+            "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
+          );
+          setLoading(false);
+          return;
+        }
+        if (signUpError.message.toLowerCase().includes("user already registered")) {
+          setError(
+            "An account with " + email + " already exists. If you cannot log in, please check your email inbox (and spam folder) for a confirmation link, or click Forgot Password to reset."
+          );
+        } else {
+          setError(signUpError.message);
+        }
+        setLoading(false);
+        return;
       }
+
+      // If email confirmation is disabled, Supabase returns a session immediately
+      if (signUpData?.session) {
+        router.push(dashboardDestination);
+        return;
+      }
+
+      // Try signing in right away in case confirmation isn't strictly enforced
+      try {
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+        if (!signInError) {
+          router.push(dashboardDestination);
+          return;
+        }
+      } catch {}
+
+      // Email confirmation required — guide the user
+      setSuccess(
+        "Account created! A confirmation email was sent to " + email +
+        ". Please check your inbox (and spam folder). Once confirmed, you can log in."
+      );
       setLoading(false);
-      return;
+    } catch (err: any) {
+      setLoading(false);
+      setSupabaseOffline(true);
+      setError(
+        "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
+        "The server domain cannot be reached (DNS_PROBE_FINISHED_NXDOMAIN). " +
+        "Free-tier Supabase projects pause after 7 days of inactivity. " +
+        "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
+      );
     }
-
-    // If email confirmation is disabled, Supabase returns a session immediately
-    // Try to sign in right away
-    if (signUpData?.session) {
-      // Already has a session — email confirmation is OFF in Supabase
-      router.push(dashboardDestination);
-      return;
-    }
-
-    // Email confirmation is ON — try signing in anyway (sometimes works)
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-    if (!signInError) {
-      router.push(dashboardDestination);
-      return;
-    }
-
-    // Email confirmation required — guide the user
-    setSuccess(
-      "Account created! A confirmation email was sent to " + email +
-      ". Please check your inbox (and spam folder). Once confirmed, you can log in."
-    );
-    setLoading(false);
   }
 
   /* pill button base style */
@@ -285,8 +336,52 @@ function SignUpContent() {
               <AnimatePresence>
                 {error && (
                   <motion.div initial={{ opacity: 0, y: -8, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -8, height: 0 }}
-                    style={{ width: "100%", marginBottom: 14, padding: "10px 14px", borderRadius: 12, fontSize: 13, color: "#fca5a5", background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.18)" }}>
-                    {error}
+                    style={{ width: "100%", marginBottom: 14, padding: "12px 14px", borderRadius: 14, fontSize: 13, color: "#fca5a5", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.24)", lineHeight: 1.5 }}>
+                    <div>{error}</div>
+                    {supabaseOffline && (
+                      <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(239,68,68,0.2)", display: "flex", flexDirection: "column", gap: 8 }}>
+                        <a
+                          href="https://supabase.com/dashboard"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            color: "#38bdf8",
+                            fontSize: 12,
+                            textDecoration: "underline",
+                            fontWeight: 600,
+                          }}
+                        >
+                          <ExternalLink style={{ width: 13, height: 13 }} />
+                          Open Supabase Dashboard to Unpause Project
+                        </a>
+                        <button
+                          type="button"
+                          onClick={handleGuestLogin}
+                          style={{
+                            width: "100%",
+                            padding: "9px 14px",
+                            borderRadius: 10,
+                            border: "1px solid rgba(0,200,150,0.4)",
+                            background: "rgba(0,200,150,0.15)",
+                            color: "#00C896",
+                            fontWeight: 700,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                            transition: "all 0.2s ease",
+                          }}
+                        >
+                          <Zap style={{ width: 14, height: 14 }} />
+                          ⚡ Continue in Guest Developer Mode
+                        </button>
+                      </div>
+                    )}
                   </motion.div>
                 )}
                 {success && (
@@ -403,6 +498,31 @@ function SignUpContent() {
                   Already have an account?{" "}
                   <span style={{ color: "#00C896", fontWeight: 600 }}>Sign in</span>
                 </Link>
+              </div>
+
+              {/* Guest bypass */}
+              <div style={{ marginTop: 12, textAlign: "center" }}>
+                <button
+                  type="button"
+                  onClick={handleGuestLogin}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "rgba(255,255,255,0.4)",
+                    fontSize: 12,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    textDecoration: "underline",
+                    transition: "color 0.2s",
+                  }}
+                  onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "#00C896"; }}
+                  onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.4)"; }}
+                >
+                  <Zap style={{ width: 12, height: 12, color: "#00C896" }} />
+                  <span>Or continue as Guest Developer (Offline Mode)</span>
+                </button>
               </div>
             </div>
           </div>

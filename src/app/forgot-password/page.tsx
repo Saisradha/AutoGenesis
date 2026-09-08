@@ -23,17 +23,27 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     setError(null);
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/auth/reset-password`,
-    });
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/reset-password`,
+      });
 
-    setLoading(false);
-    if (error) {
-      setError(error.message);
-      return;
+      setLoading(false);
+      if (error) {
+        const msg = error.message.toLowerCase();
+        if (msg.includes("failed to fetch") || msg.includes("network")) {
+          setError("Unable to connect to Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). The project is paused. Please unpause it at supabase.com/dashboard.");
+        } else {
+          setError(error.message);
+        }
+        return;
+      }
+
+      setSubmitted(true);
+    } catch (err: any) {
+      setLoading(false);
+      setError("Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). The project appears to be paused in your Supabase dashboard.");
     }
-
-    setSubmitted(true);
   };
 
   return (

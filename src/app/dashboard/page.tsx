@@ -138,19 +138,92 @@ function DashboardContent() {
     try {
       // Fetch all projects including archived/deleted to filter client-side
       const data = await listProjects(supabase, { includeArchived: true, showDeleted: true });
-      setAllWorkspaces(data);
+
+      let localProjects: Project[] = [];
+      try {
+        const raw = localStorage.getItem("autogenesis_local_projects");
+        if (raw) localProjects = JSON.parse(raw);
+      } catch {}
+
+      const combined = [...localProjects, ...(data ?? [])];
+      const unique = Array.from(new Map(combined.map((p) => [p.id, p])).values());
+      setAllWorkspaces(unique);
 
       // Fetch recent project build history logs
-      const builds = await listBuildHistory(supabase);
+      const builds = await listBuildHistory(supabase).catch(() => []);
       setBuildHistory(builds);
     } catch (err: unknown) {
       let errorMsg = parseError(err);
-      console.error("Failed to fetch workspaces:", err);
-      console.error("Parsed error message:", errorMsg);
-      if (errorMsg.includes("column") && errorMsg.includes("does not exist")) {
-        errorMsg = `Database schema is out of sync. Please copy the contents of "supabase/migrations/0007_projects_phase2.sql" and run them in your Supabase SQL Editor. (Reason: ${errorMsg})`;
+      console.warn("Failed to fetch workspaces from Supabase:", err);
+
+      const isNetwork =
+        errorMsg.toLowerCase().includes("fetch") ||
+        errorMsg.toLowerCase().includes("network") ||
+        errorMsg.toLowerCase().includes("load failed") ||
+        errorMsg.toLowerCase().includes("dns");
+
+      if (isNetwork) {
+        let localProjects: Project[] = [];
+        try {
+          const raw = localStorage.getItem("autogenesis_local_projects");
+          if (raw) localProjects = JSON.parse(raw);
+        } catch {}
+
+        if (localProjects.length === 0) {
+          localProjects = [
+            {
+              id: "demo-saas-platform",
+              user_id: "guest-dev-user",
+              name: "AI Analytics SaaS Platform",
+              framework: "Next.js",
+              prompt: "Create an AI analytics dashboard with real-time metrics and charts",
+              description: "AI analytics dashboard with real-time metrics and charts",
+              status: "completed",
+              is_starred: true,
+              is_archived: false,
+              deployed_url: null,
+              last_generated_at: new Date().toISOString(),
+              last_opened_at: new Date().toISOString(),
+              tags: ["AI", "Analytics", "Demo"],
+              template_id: null,
+              deleted_at: null,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+            {
+              id: "demo-ecommerce-store",
+              user_id: "guest-dev-user",
+              name: "Modern E-Commerce Storefront",
+              framework: "React",
+              prompt: "Build a sleek e-commerce store with shopping cart and product filters",
+              description: "Modern e-commerce storefront with cart",
+              status: "completed",
+              is_starred: false,
+              is_archived: false,
+              deployed_url: null,
+              last_generated_at: new Date().toISOString(),
+              last_opened_at: new Date().toISOString(),
+              tags: ["E-Commerce", "Tailwind", "Demo"],
+              template_id: null,
+              deleted_at: null,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+          ];
+          try {
+            localStorage.setItem("autogenesis_local_projects", JSON.stringify(localProjects));
+          } catch {}
+        }
+        setAllWorkspaces(localProjects);
+        setLoadError(
+          "Supabase project is paused/unreachable (dpwsjbqfneywdqaejuwg.supabase.co). Running in Offline / Local Developer Mode. Projects are saved locally."
+        );
+      } else {
+        if (errorMsg.includes("column") && errorMsg.includes("does not exist")) {
+          errorMsg = `Database schema is out of sync. Please copy the contents of "supabase/migrations/0007_projects_phase2.sql" and run them in your Supabase SQL Editor. (Reason: ${errorMsg})`;
+        }
+        setLoadError(errorMsg);
       }
-      setLoadError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -159,22 +232,41 @@ function DashboardContent() {
   // Init authentication & initial load
   useEffect(() => {
     async function init() {
-      const { data } = await supabase.auth.getUser();
-      if (!data.user) {
+      let user = null;
+      try {
+        const { data } = await supabase.auth.getUser();
+        user = data?.user ?? null;
+      } catch (err) {
+        console.warn("Supabase auth check notice:", err);
+      }
+
+      const isGuest =
+        typeof document !== "undefined" &&
+        (document.cookie.includes("autogenesis_guest_session=true") ||
+         localStorage.getItem("autogenesis_guest_session") === "true");
+
+      if (!user && !isGuest) {
         router.replace("/login");
         return;
       }
-      setUserId(data.user.id);
-      setUserEmail(data.user.email ?? null);
-      
-      // Load display name from profile
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("display_name")
-        .eq("id", data.user.id)
-        .maybeSingle();
-      if (profile) {
-        setDisplayName(profile.display_name);
+
+      if (user) {
+        setUserId(user.id);
+        setUserEmail(user.email ?? null);
+        try {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("display_name")
+            .eq("id", user.id)
+            .maybeSingle();
+          if (profile) {
+            setDisplayName(profile.display_name);
+          }
+        } catch {}
+      } else {
+        setUserId("guest-dev-user");
+        setUserEmail("guest@autogenesis.local");
+        setDisplayName("Guest Developer");
       }
 
       await loadWorkspaces();
@@ -277,7 +369,13 @@ function DashboardContent() {
 
   // Logout handler
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } catch {}
+    document.cookie = "autogenesis_guest_session=; path=/; max-age=0";
+    try {
+      localStorage.removeItem("autogenesis_guest_session");
+    } catch {}
     window.location.href = "/login";
   };
 
@@ -291,29 +389,74 @@ function DashboardContent() {
     if (!userId) return;
     setCreating(true);
     try {
-      const proj = await createProject(supabase, userId, {
-        name,
-        framework,
-        prompt,
-        tags,
-      });
+      let proj: Project;
+      if (userId === "guest-dev-user") {
+        proj = {
+          id: "local-" + Date.now().toString(36),
+          user_id: "guest-dev-user",
+          name,
+          framework,
+          prompt,
+          description: prompt,
+          status: "planning",
+          is_starred: false,
+          is_archived: false,
+          deployed_url: null,
+          last_generated_at: new Date().toISOString(),
+          last_opened_at: new Date().toISOString(),
+          tags,
+          template_id: null,
+          deleted_at: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        const raw = localStorage.getItem("autogenesis_local_projects");
+        const list = raw ? JSON.parse(raw) : [];
+        localStorage.setItem("autogenesis_local_projects", JSON.stringify([proj, ...list]));
+      } else {
+        try {
+          proj = await createProject(supabase, userId, {
+            name,
+            framework,
+            prompt,
+            tags,
+          });
+        } catch (dbErr: any) {
+          const errMsg = parseError(dbErr).toLowerCase();
+          if (errMsg.includes("fetch") || errMsg.includes("network") || errMsg.includes("load failed")) {
+            proj = {
+              id: "local-" + Date.now().toString(36),
+              user_id: userId,
+              name,
+              framework,
+              prompt,
+              description: prompt,
+              status: "planning",
+              is_starred: false,
+              is_archived: false,
+              deployed_url: null,
+              last_generated_at: new Date().toISOString(),
+              last_opened_at: new Date().toISOString(),
+              tags,
+              template_id: null,
+              deleted_at: null,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            };
+            const raw = localStorage.getItem("autogenesis_local_projects");
+            const list = raw ? JSON.parse(raw) : [];
+            localStorage.setItem("autogenesis_local_projects", JSON.stringify([proj, ...list]));
+          } else {
+            throw dbErr;
+          }
+        }
+      }
+      setAllWorkspaces((prev) => [proj, ...prev]);
       setIsNewModalOpen(false);
       setModalInitialValues(undefined);
       router.push(`/workspace/${proj.id}`);
     } catch (err: any) {
       console.error("Workspace creation failed:", err);
-      if (err && typeof err === "object") {
-        console.error("Workspace creation failed details:", {
-          message: err.message,
-          code: err.code,
-          details: err.details,
-          hint: err.hint,
-          status: err.status,
-          stack: err.stack,
-          keys: Object.keys(err),
-          ownProps: Object.getOwnPropertyNames(err)
-        });
-      }
       const errorMsg = parseError(err);
       showToast(errorMsg);
     } finally {

@@ -5,14 +5,24 @@ export async function listFiles(
   supabase: SupabaseClient,
   projectId: string
 ): Promise<ProjectFile[]> {
-  const { data, error } = await supabase
-    .from("files")
-    .select("*")
-    .eq("project_id", projectId)
-    .order("path", { ascending: true });
+  try {
+    const { data, error } = await supabase
+      .from("files")
+      .select("*")
+      .eq("project_id", projectId)
+      .order("path", { ascending: true });
 
-  if (error) throw error;
-  return data ?? [];
+    if (error) throw error;
+    return data ?? [];
+  } catch (err) {
+    if (typeof localStorage !== "undefined") {
+      try {
+        const stored = localStorage.getItem(`autogenesis_files_${projectId}`);
+        if (stored) return JSON.parse(stored);
+      } catch {}
+    }
+    return [];
+  }
 }
 
 export async function getFile(
@@ -20,15 +30,25 @@ export async function getFile(
   projectId: string,
   path: string
 ): Promise<ProjectFile | null> {
-  const { data, error } = await supabase
-    .from("files")
-    .select("*")
-    .eq("project_id", projectId)
-    .eq("path", path)
-    .maybeSingle();
+  try {
+    const { data, error } = await supabase
+      .from("files")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("path", path)
+      .maybeSingle();
 
-  if (error) throw error;
-  return data;
+    if (error) throw error;
+    return data;
+  } catch (err) {
+    if (typeof localStorage !== "undefined") {
+      try {
+        const stored: ProjectFile[] = JSON.parse(localStorage.getItem(`autogenesis_files_${projectId}`) || "[]");
+        return stored.find((f) => f.path === path) || null;
+      } catch {}
+    }
+    return null;
+  }
 }
 
 export async function upsertFile(
@@ -38,22 +58,49 @@ export async function upsertFile(
   content: string,
   language?: string
 ): Promise<ProjectFile> {
-  const { data, error } = await supabase
-    .from("files")
-    .upsert(
-      {
-        project_id: projectId,
-        path,
-        content,
-        language: language || getLanguageFromPath(path),
-      },
-      { onConflict: "project_id,path" }
-    )
-    .select()
-    .single();
+  const localFile: ProjectFile = {
+    id: `local-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    project_id: projectId,
+    path,
+    content,
+    language: language || getLanguageFromPath(path),
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
 
-  if (error) throw error;
-  return data;
+  try {
+    const { data, error } = await supabase
+      .from("files")
+      .upsert(
+        {
+          project_id: projectId,
+          path,
+          content,
+          language: localFile.language,
+        },
+        { onConflict: "project_id,path" }
+      )
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data;
+  } catch (err) {
+    if (typeof localStorage !== "undefined") {
+      try {
+        const key = `autogenesis_files_${projectId}`;
+        const existing: ProjectFile[] = JSON.parse(localStorage.getItem(key) || "[]");
+        const idx = existing.findIndex((f) => f.path === path);
+        if (idx >= 0) {
+          existing[idx] = { ...existing[idx], content, language: localFile.language, updated_at: localFile.updated_at };
+        } else {
+          existing.push(localFile);
+        }
+        localStorage.setItem(key, JSON.stringify(existing));
+      } catch {}
+    }
+    return localFile;
+  }
 }
 
 export async function batchUpsertFiles(
@@ -61,28 +108,62 @@ export async function batchUpsertFiles(
   projectId: string,
   files: UnsavedFile[]
 ): Promise<ProjectFile[]> {
-  const records = files.map((f) => ({
+  const records: ProjectFile[] = files.map((f, i) => ({
+    id: `local-${Date.now()}-${i}`,
     project_id: projectId,
     path: f.path,
     content: f.content,
     language: f.language || getLanguageFromPath(f.path),
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
   }));
 
-  const { data, error } = await supabase
-    .from("files")
-    .upsert(records, { onConflict: "project_id,path" })
-    .select();
+  try {
+    const { data, error } = await supabase
+      .from("files")
+      .upsert(
+        records.map((r) => ({
+          project_id: r.project_id,
+          path: r.path,
+          content: r.content,
+          language: r.language,
+        })),
+        { onConflict: "project_id,path" }
+      )
+      .select();
 
-  if (error) throw error;
-  return data ?? [];
+    if (error) throw error;
+    return data ?? [];
+  } catch (err) {
+    if (typeof localStorage !== "undefined") {
+      try {
+        const key = `autogenesis_files_${projectId}`;
+        const existing: ProjectFile[] = JSON.parse(localStorage.getItem(key) || "[]");
+        const map = new Map<string, ProjectFile>();
+        existing.forEach((f) => map.set(f.path, f));
+        records.forEach((f) => {
+          const old = map.get(f.path);
+          map.set(f.path, { ...f, id: old?.id || f.id });
+        });
+        const updated = Array.from(map.values());
+        localStorage.setItem(key, JSON.stringify(updated));
+        return updated;
+      } catch {}
+    }
+    return records;
+  }
 }
 
 export async function deleteFile(
   supabase: SupabaseClient,
   fileId: string
 ): Promise<void> {
-  const { error } = await supabase.from("files").delete().eq("id", fileId);
-  if (error) throw error;
+  try {
+    const { error } = await supabase.from("files").delete().eq("id", fileId);
+    if (error) throw error;
+  } catch (err) {
+    // silently catch offline
+  }
 }
 
 export async function renameFile(
