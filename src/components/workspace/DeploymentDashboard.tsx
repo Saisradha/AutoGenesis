@@ -13,6 +13,8 @@ interface DeploymentDashboardProps {
 }
 
 export default function DeploymentDashboard({ projectId }: DeploymentDashboardProps) {
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+
   // Navigation / Tabs
   const [activeTab, setActiveTab] = useState<"overview" | "env" | "domains" | "logs" | "costs" | "notifications" | "admin">("overview");
   const [selectedEnv, setSelectedEnv] = useState<"production" | "staging" | "development" | "preview">("production");
@@ -666,7 +668,7 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <a 
-            href={`http://127.0.0.1:5000/workspaces/${projectId}`}
+            href={`${BACKEND_URL}/workspaces/${projectId}`}
             target="_blank"
             rel="noreferrer"
             className="px-3.5 py-2 rounded-xl bg-[#00C896] text-[#050F0A] hover:bg-[#22C55E] font-bold text-xs flex items-center gap-1.5 transition-all shadow-[0_0_15px_rgba(0,200,150,0.3)] cursor-pointer"
@@ -899,7 +901,7 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
                     <div className="flex flex-wrap items-center gap-3">
                       {/* Local Sandbox button */}
                       <a 
-                        href={activeDeployment.localUrl || `http://127.0.0.1:5000/workspaces/${projectId}`} 
+                        href={activeDeployment.localUrl || `${BACKEND_URL}/workspaces/${projectId}`} 
                         target="_blank" 
                         rel="noreferrer"
                         className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs font-bold hover:bg-emerald-500/30 transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(34,197,94,0.2)]"
@@ -1178,7 +1180,7 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#94A3B8] mb-3 flex items-center justify-between">
                 <span>Active Routing Domains</span>
                 <span className="text-[10px] text-[#22C55E] normal-case font-mono">
-                  Proxy Endpoint: http://127.0.0.1:5000/workspaces/{projectId}/index.html
+                  Proxy Endpoint: {BACKEND_URL}/workspaces/{projectId}/index.html
                 </span>
               </h3>
 
@@ -1210,7 +1212,7 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
                     const realDomainUrl = d.domain.startsWith("http://") || d.domain.startsWith("https://")
                       ? d.domain
                       : `https://${d.domain}`;
-                    const localDevUrl = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
+                    const localDevUrl = `${BACKEND_URL}/workspaces/${projectId}/index.html`;
 
                     return (
                       <div key={d.domain} className="p-4 rounded-2xl bg-[#0B1712] border border-white/10 flex flex-col md:flex-row justify-between gap-4 animate-fade-in shadow-lg">

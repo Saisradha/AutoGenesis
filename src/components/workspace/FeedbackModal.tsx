@@ -30,8 +30,10 @@ export function FeedbackModal({ isOpen, onClose, projectId }: FeedbackModalProps
     setIsSubmitting(true);
     setError(null);
 
+    const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+
     try {
-      const res = await fetch("http://127.0.0.1:5000/api/beta/feedback", {
+      const res = await fetch(`${BACKEND_URL}/api/beta/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

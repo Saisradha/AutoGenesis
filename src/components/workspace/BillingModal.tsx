@@ -18,16 +18,18 @@ export function BillingModal({ isOpen, onClose }: BillingModalProps) {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [isUpgrading, setIsUpgrading] = useState(false);
 
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+
   const fetchBillingInfo = useCallback(async () => {
     try {
       const [accRes, invRes] = await Promise.all([
-        fetch("http://127.0.0.1:5000/api/billing/credits?userId=default-user").catch(() => null),
-        fetch("http://127.0.0.1:5000/api/billing/invoices?userId=default-user").catch(() => null)
+        fetch(`${BACKEND_URL}/api/billing/credits?userId=default-user`).catch(() => null),
+        fetch(`${BACKEND_URL}/api/billing/invoices?userId=default-user`).catch(() => null)
       ]);
       if (accRes && accRes.ok) setAccount(await accRes.json());
       if (invRes && invRes.ok) setInvoices(await invRes.json());
     } catch {}
-  }, []);
+  }, [BACKEND_URL]);
 
   useEffect(() => {
     if (isOpen) {
@@ -41,7 +43,7 @@ export function BillingModal({ isOpen, onClose }: BillingModalProps) {
   const handleSelectPlan = async (plan: string) => {
     setIsUpgrading(true);
     try {
-      const res = await fetch("http://127.0.0.1:5000/api/billing/subscribe", {
+      const res = await fetch(`${BACKEND_URL}/api/billing/subscribe`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: "default-user", plan })

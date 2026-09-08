@@ -19,10 +19,12 @@ export function TeamModal({ isOpen, onClose, projectId = "default-project" }: Te
   const [isInviting, setIsInviting] = useState(false);
   const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+
   useEffect(() => {
     let isSubscribed = true;
     if (isOpen) {
-      fetch(`http://127.0.0.1:5000/api/beta/team?projectId=${projectId}`)
+      fetch(`${BACKEND_URL}/api/beta/team?projectId=${projectId}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (isSubscribed && data) {
@@ -34,7 +36,7 @@ export function TeamModal({ isOpen, onClose, projectId = "default-project" }: Te
     return () => {
       isSubscribed = false;
     };
-  }, [isOpen, projectId]);
+  }, [isOpen, projectId, BACKEND_URL]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,7 +46,7 @@ export function TeamModal({ isOpen, onClose, projectId = "default-project" }: Te
     setMsg(null);
 
     try {
-      const res = await fetch("http://127.0.0.1:5000/api/beta/team/invite", {
+      const res = await fetch(`${BACKEND_URL}/api/beta/team/invite`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ projectId, email, role })

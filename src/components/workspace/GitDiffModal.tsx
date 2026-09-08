@@ -18,10 +18,11 @@ export function GitDiffModal({ isOpen, onClose, projectId }: GitDiffModalProps) 
   const [diffModified, setDiffModified] = useState("// Modified file content");
   const [branches, setBranches] = useState<string[]>(["main", "feature/ai-v2", "fix/deploy-adapter"]);
   const [activeBranch, setActiveBranch] = useState("main");
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
 
   const fetchCommits = useCallback(async () => {
     try {
-      const res = await fetch(`http://127.0.0.1:5000/api/git/history?projectId=${projectId}`);
+      const res = await fetch(`${BACKEND_URL}/api/git/history?projectId=${projectId}`);
       if (res.ok) {
         const data = await res.json();
         setCommits(data.history || [

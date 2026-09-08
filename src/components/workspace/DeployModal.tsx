@@ -67,10 +67,11 @@ export default function DeployModal({
   // Sync active URL if parent prop updates
   useEffect(() => {
     if (!deployedUrl) return;
+    const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
     const timer = setTimeout(() => {
       if (deployedUrl.includes(".vercel.app") || deployedUrl.includes(".netlify.app") || deployedUrl.includes("project-workspace")) {
         if (projectId) {
-          setActiveUrl(`http://127.0.0.1:5000/workspaces/${projectId}/index.html`);
+          setActiveUrl(`${BACKEND_URL}/workspaces/${projectId}/index.html`);
         }
       } else {
         setActiveUrl(deployedUrl);
@@ -93,7 +94,8 @@ export default function DeployModal({
           if (latest) {
             let url = latest.url || latest.localUrl;
             if (url && (url.includes(".vercel.app") || url.includes(".netlify.app"))) {
-              url = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
+              const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+              url = `${BACKEND_URL}/workspaces/${projectId}/index.html`;
             }
             if (url) {
               setActiveUrl(url);
@@ -160,7 +162,8 @@ export default function DeployModal({
   const webTargetUrl = provider === "vercel" 
     ? `https://autogenesis-${cleanId}-sradha.vercel.app` 
     : `https://autogenesis-${cleanId}.${cloudSuffix}`;
-  const localPreviewUrl = `http://127.0.0.1:5000/workspaces/${projectId}/index.html`;
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+  const localPreviewUrl = `${BACKEND_URL}/workspaces/${projectId}/index.html`;
 
   const isCloudVerified = activeUrl && !activeUrl.includes("127.0.0.1") && !activeUrl.includes("localhost");
   const primaryDisplayUrl = isCloudVerified 

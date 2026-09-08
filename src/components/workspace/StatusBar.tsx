@@ -21,6 +21,7 @@ interface StatusBarProps {
   gitBranch: string;
   isOnline: boolean;
   aiReady: boolean;
+  aiStatus?: "ready" | "busy" | "offline";
   autoSaveEnabled: boolean;
   errorCount: number;
   warningCount: number;
@@ -37,6 +38,7 @@ export default function StatusBar({
   gitBranch,
   isOnline,
   aiReady,
+  aiStatus,
   autoSaveEnabled,
   errorCount,
   warningCount,
@@ -46,6 +48,8 @@ export default function StatusBar({
 }: StatusBarProps) {
   const currentBranch = gitStatus?.branch || gitBranch || "main";
   const changesCount = gitStatus?.pendingChanges?.length || 0;
+
+  const currentAiStatus = aiStatus || (aiReady ? "ready" : "offline");
 
   return (
     <div
@@ -130,15 +134,19 @@ export default function StatusBar({
           )}
         </div>
 
-        {/* AI Ready */}
-        <div className="flex items-center gap-1">
-          <Sparkles className="w-3 h-3" />
-          <span className={aiReady ? "opacity-90" : "opacity-50"}>
-            {aiReady ? "AI Ready" : "AI Offline"}
+        {/* AI Status Indicator */}
+        <div className="flex items-center gap-1.5">
+          <Sparkles className={`w-3 h-3 ${currentAiStatus === "busy" ? "text-amber-400 animate-spin" : currentAiStatus === "ready" ? "text-emerald-400" : "text-rose-400"}`} />
+          <span className={currentAiStatus === "ready" ? "opacity-90 font-medium text-emerald-300" : currentAiStatus === "busy" ? "text-amber-300 font-medium opacity-90" : "opacity-60 text-rose-300"}>
+            {currentAiStatus === "ready" ? "AI Ready" : currentAiStatus === "busy" ? "AI Generating..." : "AI Offline"}
           </span>
           <div
             className={`w-1.5 h-1.5 rounded-full ${
-              aiReady ? "bg-green-300" : "bg-red-400"
+              currentAiStatus === "ready"
+                ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+                : currentAiStatus === "busy"
+                ? "bg-amber-400 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.8)]"
+                : "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]"
             }`}
           />
         </div>

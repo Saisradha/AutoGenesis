@@ -155,23 +155,27 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     setIsGeneratingPrd(true);
     setIsGeneratingPlan(true);
 
+    let generatedPrd = "";
     try {
-      // Step 1: Generate PRD.md (Does NOT wait for user approval)
+      // Step 1: Generate PRD.md
       const prdRes = await fetch("/api/plan/prd", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, framework: project.framework, projectId: project.id }),
+        signal: AbortSignal.timeout(45000),
       });
-      
-      let generatedPrd = "";
       if (prdRes.ok) {
         const prdData = await prdRes.json();
         generatedPrd = prdData.prd || "";
       } else {
-        const errText = await prdRes.text().catch(() => "Unknown error");
-        console.error("PRD generation failed at backend:", errText);
-        // Rich project-tailored fallback PRD specification
-        generatedPrd = `# Product Requirements Document (PRD) — ${prompt}
+        console.warn("PRD backend response not OK:", prdRes.status);
+      }
+    } catch (err) {
+      console.warn("PRD generation fetch notice:", err instanceof Error ? err.message : String(err));
+    }
+
+    if (!generatedPrd) {
+      generatedPrd = `# Product Requirements Document (PRD) — ${prompt}
 
 ## 1. Executive Summary & Market Opportunity
 This document defines the comprehensive product requirements for **${prompt}**, architected as a high-performance ${project.framework || "React"} application.
@@ -216,33 +220,38 @@ project-root/
 - **Performance**: Initial paint <500ms, interaction latency <50ms.
 - **Security**: Strict input sanitization, HTTPS enforcement, CORS origin validation, RLS row-level security.
 `;
-      }
-      
-      setPrdContent(generatedPrd);
-      setIsGeneratingPrd(false);
+    }
+    
+    setPrdContent(generatedPrd);
+    setIsGeneratingPrd(false);
 
-      if (generatedPrd) {
-        batchUpsertFiles(supabase, project.id, [{ path: "PRD.md", content: generatedPrd }])
-          .then((updated) => setFiles(updated))
-          .catch((err) => console.error("Error saving PRD.md to workspace:", err));
-      }
+    if (generatedPrd) {
+      batchUpsertFiles(supabase, project.id, [{ path: "PRD.md", content: generatedPrd }])
+        .then((updated) => setFiles(updated))
+        .catch((err) => console.error("Error saving PRD.md to workspace:", err));
+    }
 
-      // Step 2: Automatically generate ImplementationPlan.md using PRD
+    // Step 2: Automatically generate ImplementationPlan.md using PRD
+    let generatedPlan = "";
+    try {
       const planRes = await fetch("/api/plan/implementation-plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, prdContent: generatedPrd, projectId: project.id }),
+        signal: AbortSignal.timeout(45000),
       });
-      
-      let generatedPlan = "";
       if (planRes.ok) {
         const planData = await planRes.json();
         generatedPlan = planData.implementationPlan || "";
       } else {
-        const errText = await planRes.text().catch(() => "Unknown error");
-        console.error("Implementation plan generation failed at backend:", errText);
-        // Rich project-tailored fallback Implementation Plan spec
-        generatedPlan = `# Technical Implementation Plan — ${prompt}
+        console.warn("Implementation plan backend response not OK:", planRes.status);
+      }
+    } catch (err) {
+      console.warn("Implementation plan generation fetch notice:", err instanceof Error ? err.message : String(err));
+    }
+
+    if (!generatedPlan) {
+      generatedPlan = `# Technical Implementation Plan — ${prompt}
 
 ## 1. System Architecture & Topology
 Modular architecture featuring client-side state management, responsive UI components, and API route proxies.
@@ -276,19 +285,15 @@ project-root/
 - **Phase 4**: API Integration & Error Handling
 - **Phase 5**: Quality Assurance & Verification
 `;
-      }
+    }
 
-      setImplementationPlanContent(generatedPlan);
-      if (generatedPlan) {
-        batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: generatedPlan }])
-          .then((updated) => setFiles(updated))
-          .catch((err) => console.error("Error saving ImplementationPlan.md to workspace:", err));
-      }
-    } catch (err) {
-      console.error("Planning workflow failed:", err);
-    } finally {
-      setIsGeneratingPrd(false);
-      setIsGeneratingPlan(false);
+    setImplementationPlanContent(generatedPlan);
+    setIsGeneratingPlan(false);
+
+    if (generatedPlan) {
+      batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: generatedPlan }])
+        .then((updated) => setFiles(updated))
+        .catch((err) => console.error("Error saving ImplementationPlan.md to workspace:", err));
     }
   };
 
@@ -299,6 +304,7 @@ project-root/
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, prdContent, projectId: project.id }),
+        signal: AbortSignal.timeout(45000),
       });
       if (planRes.ok) {
         const planData = await planRes.json();
@@ -311,7 +317,7 @@ project-root/
         }
       }
     } catch (err) {
-      console.error("Regenerating implementation plan failed:", err);
+      console.warn("Regenerating implementation plan notice:", err instanceof Error ? err.message : String(err));
     } finally {
       setIsGeneratingPlan(false);
     }
@@ -403,14 +409,31 @@ project-root/
   // Explorer state
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
 
-  // Online status
+  // Online & Backend Health status
   const [isOnline, setIsOnline] = useState(true);
+  const [isBackendHealthy, setIsBackendHealthy] = useState(true);
+
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+
+    let isMounted = true;
+    const checkBackendHealth = async () => {
+      try {
+        const res = await fetch("/api/health", { signal: AbortSignal.timeout(5000) }).catch(() => null);
+        if (isMounted) setIsBackendHealthy(!!res && res.ok);
+      } catch (e) {
+        if (isMounted) setIsBackendHealthy(false);
+      }
+    };
+    checkBackendHealth();
+    const intervalId = setInterval(checkBackendHealth, 10000);
+
     return () => {
+      isMounted = false;
+      clearInterval(intervalId);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
@@ -1871,21 +1894,33 @@ project-root/
       </div>
 
       {/* Status Bar */}
-      <StatusBar
-        language={activeLanguage}
-        cursorLine={cursorLine}
-        cursorColumn={cursorColumn}
-        encoding="UTF-8"
-        gitBranch="main"
-        isOnline={isOnline}
-        aiReady={!isGenerating && !isChatSending}
-        autoSaveEnabled={true}
-        errorCount={0}
-        warningCount={0}
-        projectId={project.id}
-        saveStatus={saveStatus}
-        gitStatus={gitStatus}
-      />
+      {(() => {
+        const isAiBusy = isGenerating || isChatSending || isGeneratingPrd || isGeneratingPlan;
+        const computedAiStatus: "ready" | "busy" | "offline" = !isOnline || !isBackendHealthy
+          ? "offline"
+          : isAiBusy
+          ? "busy"
+          : "ready";
+
+        return (
+          <StatusBar
+            language={activeLanguage}
+            cursorLine={cursorLine}
+            cursorColumn={cursorColumn}
+            encoding="UTF-8"
+            gitBranch="main"
+            isOnline={isOnline}
+            aiReady={computedAiStatus === "ready"}
+            aiStatus={computedAiStatus}
+            autoSaveEnabled={true}
+            errorCount={0}
+            warningCount={0}
+            projectId={project.id}
+            saveStatus={saveStatus}
+            gitStatus={gitStatus}
+          />
+        );
+      })()}
 
       {/* Deploy Modal */}
       <DeployModal

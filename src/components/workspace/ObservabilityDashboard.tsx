@@ -24,13 +24,15 @@ export function ObservabilityDashboard({ isOpen, onClose, projectId }: Observabi
   const [activeTab, setActiveTab] = useState<"metrics" | "audit" | "errors">("metrics");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+
   const fetchTelemetry = useCallback(async () => {
     setIsRefreshing(true);
     try {
       const [mRes, aRes, eRes] = await Promise.all([
-        fetch("http://127.0.0.1:5000/api/observability/metrics").catch(() => null),
-        fetch(`http://127.0.0.1:5000/api/observability/audit?projectId=${projectId || "global"}`).catch(() => null),
-        fetch("http://127.0.0.1:5000/api/observability/errors").catch(() => null)
+        fetch(`${BACKEND_URL}/api/observability/metrics`).catch(() => null),
+        fetch(`${BACKEND_URL}/api/observability/audit?projectId=${projectId || "global"}`).catch(() => null),
+        fetch(`${BACKEND_URL}/api/observability/errors`).catch(() => null)
       ]);
 
       if (mRes && mRes.ok) setMetrics(await mRes.json());

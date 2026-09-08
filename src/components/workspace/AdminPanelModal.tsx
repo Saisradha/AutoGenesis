@@ -20,16 +20,18 @@ export function AdminPanelModal({ isOpen, onClose }: AdminPanelModalProps) {
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [activeTab, setActiveTab] = useState<"flags" | "feedback" | "announcements">("flags");
 
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+
   const fetchAdminData = useCallback(async () => {
     try {
       const [fRes, fbRes] = await Promise.all([
-        fetch("http://127.0.0.1:5000/api/beta/flags").catch(() => null),
-        fetch("http://127.0.0.1:5000/api/beta/feedback").catch(() => null)
+        fetch(`${BACKEND_URL}/api/beta/flags`).catch(() => null),
+        fetch(`${BACKEND_URL}/api/beta/feedback`).catch(() => null)
       ]);
       if (fRes && fRes.ok) setFlags(await fRes.json());
       if (fbRes && fbRes.ok) setFeedback(await fbRes.json());
     } catch {}
-  }, []);
+  }, [BACKEND_URL]);
 
   useEffect(() => {
     if (isOpen) {
@@ -45,7 +47,7 @@ export function AdminPanelModal({ isOpen, onClose }: AdminPanelModalProps) {
     setFlags(flags.map((f) => (f.key === key ? { ...f, enabled: newStatus } : f)));
 
     try {
-      await fetch("http://127.0.0.1:5000/api/beta/flags", {
+      await fetch(`${BACKEND_URL}/api/beta/flags`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key, enabled: newStatus })
