@@ -486,6 +486,33 @@ http://localhost:3000
 
 ---
 
+# 🛡️ Guest Developer Mode & Offline Resilience
+
+AutoGenesis includes an autonomous offline resilience layer:
+
+- **Zero-Setup Guest Developer Mode**: Test, build, and generate projects immediately without requiring Supabase cloud authentication.
+- **Graceful Network Fallback**: Automatically catches paused or unreachable Supabase projects (`DNS_PROBE_FINISHED_NXDOMAIN`) and saves projects, files, and chat history locally via browser storage.
+- **Dynamic Multi-Model Fallback**: Seamless automatic fallback across OpenRouter candidate models (`openrouter/free`, `google/gemma-4-31b-it:free`, `google/gemma-4-26b-a4b-it:free`).
+
+---
+
+# 🧪 Testing & Verification
+
+Run the comprehensive test suites:
+
+```bash
+# Run Frontend Tests (40 Vitest unit & integration tests)
+npm test
+
+# Run Backend Tests (38 Node.js unit & integration tests)
+node --test backend/
+
+# Typecheck (TypeScript compiler verification with 0 errors)
+npx tsc --noEmit
+```
+
+---
+
 # 🌍 Future Vision
 
 AutoGenesis aims to become a fully autonomous software engineering platform capable of building, deploying, maintaining, and evolving applications with minimal human intervention.
