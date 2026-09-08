@@ -6,7 +6,12 @@
  */
 
 const DEFAULT_PRIMARY_MODEL = "openrouter/free";
-const DEFAULT_FALLBACK_MODELS = ["openrouter/free", "openrouter/auto"];
+const DEFAULT_FALLBACK_MODELS = [
+  "google/gemma-4-31b-it:free",
+  "google/gemma-4-26b-a4b-it:free",
+  "openrouter/free",
+  "openrouter/auto"
+];
 
 /**
  * Returns the primary configured model.

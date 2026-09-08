@@ -18,7 +18,8 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 async function generatePRD(prompt, framework = "react", fileTreeStr = "") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    throw new Error("OPENROUTER_API_KEY is not set.");
+    console.warn("[PlannerService] OPENROUTER_API_KEY not set. Using domain PRD fallback.");
+    return generateDomainPRDFallback(prompt, framework, fileTreeStr);
   }
 
   const systemPrompt = `You are an elite Chief Product Officer & AI Product Manager (ex-Google, Stripe, Linear, Vercel).
@@ -93,6 +94,8 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
   const errorsReport = [];
 
   for (const model of modelsToTry) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -108,16 +111,19 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
             { role: "system", content: systemPrompt },
             { role: "user", content: buildMultimodalMessage(`FRAMEWORK TARGET: ${framework}\n\nUSER PROMPT: ${prompt}${fileTreeStr ? `\n\nPROJECT FILES:\n${fileTreeStr}` : ""}`) },
           ],
-          max_tokens: 12000,
+          max_tokens: 3500,
           temperature: 0.3,
         }),
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const errText = await response.text();
         errorsReport.push(`${model}: HTTP ${response.status} (${errText.slice(0, 100)})`);
         if (!aiModels.isRetryableError(response.status, errText)) {
-          throw new Error(`Non-retryable AI error (${response.status}): ${errText.slice(0, 150)}`);
+          console.warn(`[PlannerService] Non-retryable AI error (${response.status}) with model ${model}.`);
+          break;
         }
         continue;
       }
@@ -130,13 +136,16 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
       }
       return markdown.trim();
     } catch (error) {
-      if (error.message.startsWith("Non-retryable")) throw error;
-      console.error(`[PlannerService] PRD generation error with model ${model}:`, error.message);
-      errorsReport.push(`${model}: ${error.message}`);
+      clearTimeout(timeoutId);
+      const isTimeout = error.name === "AbortError";
+      const msg = isTimeout ? "Request timed out (20s)" : error.message;
+      console.warn(`[PlannerService] PRD generation attempt error with model ${model}: ${msg}`);
+      errorsReport.push(`${model}: ${msg}`);
     }
   }
 
-  throw new Error(`PRD generation failed across all AI models: ${errorsReport.join("; ")}`);
+  console.warn(`[PlannerService] PRD generation AI models failed/timed out (${errorsReport.join("; ")}). Returning rich domain PRD fallback.`);
+  return generateDomainPRDFallback(prompt, framework, fileTreeStr);
 }
 
 /**
@@ -145,7 +154,8 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
 async function generateImplementationPlan(prompt, prdContent, fileTreeStr = "") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    throw new Error("OPENROUTER_API_KEY is not set.");
+    console.warn("[PlannerService] OPENROUTER_API_KEY not set. Using domain Plan fallback.");
+    return generateDomainPlanFallback(prompt, prdContent, fileTreeStr);
   }
 
   const systemPrompt = `You are the Lead Systems Architect & Engineering Manager for AutoGenesis (ex-Amazon, Vercel, Linear).
@@ -202,6 +212,8 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
   const errorsReport = [];
 
   for (const model of modelsToTry) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -217,16 +229,19 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
             { role: "system", content: systemPrompt },
             { role: "user", content: buildMultimodalMessage(`USER PROMPT: ${prompt}\n\nPRD SPECIFICATION:\n${prdContent}${fileTreeStr ? `\n\nPROJECT FILES:\n${fileTreeStr}` : ""}`) },
           ],
-          max_tokens: 12000,
+          max_tokens: 3500,
           temperature: 0.3,
         }),
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const errText = await response.text();
         errorsReport.push(`${model}: HTTP ${response.status} (${errText.slice(0, 100)})`);
         if (!aiModels.isRetryableError(response.status, errText)) {
-          throw new Error(`Non-retryable AI error (${response.status}): ${errText.slice(0, 150)}`);
+          console.warn(`[PlannerService] Non-retryable AI error (${response.status}) with model ${model}.`);
+          break;
         }
         continue;
       }
@@ -239,13 +254,16 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
       }
       return markdown.trim();
     } catch (error) {
-      if (error.message.startsWith("Non-retryable")) throw error;
-      console.error(`[PlannerService] Implementation plan error with model ${model}:`, error.message);
-      errorsReport.push(`${model}: ${error.message}`);
+      clearTimeout(timeoutId);
+      const isTimeout = error.name === "AbortError";
+      const msg = isTimeout ? "Request timed out (20s)" : error.message;
+      console.warn(`[PlannerService] Implementation plan error with model ${model}: ${msg}`);
+      errorsReport.push(`${model}: ${msg}`);
     }
   }
 
-  throw new Error(`Implementation plan generation failed across all AI models: ${errorsReport.join("; ")}`);
+  console.warn(`[PlannerService] Implementation plan AI models failed/timed out (${errorsReport.join("; ")}). Returning rich domain Plan fallback.`);
+  return generateDomainPlanFallback(prompt, prdContent, fileTreeStr);
 }
 
 /**

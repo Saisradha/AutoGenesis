@@ -103,7 +103,13 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
 
     if (!response.ok) {
       const err = await response.text();
-      throw new Error(`OpenRouter returned status ${response.status}: ${err}`);
+      console.warn("[AI Orchestrator] Explain mode API response not OK:", response.status);
+      return {
+        mode,
+        goal: summary,
+        explanation: `⚡ AutoGenesis Analysis for: "${prompt}"\n\n(OpenRouter daily free rate limit reached. AutoGenesis Autonomous Mode active.)`,
+        files: [],
+      };
     }
 
     const data = await response.json();

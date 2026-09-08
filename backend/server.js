@@ -2598,48 +2598,93 @@ app.get("/health", (_req, res) => {
 });
 
 const PORT = process.env.PORT || 5000;
-let bindAttempts = 0;
-const MAX_BIND_ATTEMPTS = 2;
 
-server.on("error", async (err) => {
-  if (err.code === "EADDRINUSE") {
-    bindAttempts++;
-    if (bindAttempts > MAX_BIND_ATTEMPTS) {
-      console.error(`\n[FATAL] Port ${PORT} is occupied and could not be bound after ${MAX_BIND_ATTEMPTS} attempts. Exiting.`);
-      process.exit(1);
-      return;
+async function checkIsBackendAlive(port) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1200);
+    const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      return data && data.status === "ok";
     }
+  } catch (e) {
+    return false;
+  }
+  return false;
+}
 
-    console.warn(`\n⚠️ Port ${PORT} is occupied. Attempting to free stale processes (attempt ${bindAttempts}/${MAX_BIND_ATTEMPTS})...`);
+function getProcessOnPort(port) {
+  if (process.platform !== "win32") return null;
+  try {
+    const stdout = require("child_process").execSync(
+      `netstat -aon | findstr :${port} | findstr LISTENING`,
+      { encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }
+    );
+    const lines = stdout.trim().split("\n");
+    for (const line of lines) {
+      const parts = line.trim().split(/\s+/);
+      const pid = parseInt(parts[parts.length - 1], 10);
+      if (pid && pid !== process.pid) return pid;
+    }
+  } catch (e) {}
+  return null;
+}
+
+async function waitForPortFree(port, maxWaitMs = 5000) {
+  const start = Date.now();
+  while (Date.now() - start < maxWaitMs) {
+    const pid = getProcessOnPort(port);
+    if (!pid) return true;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return false;
+}
+
+async function startServer() {
+  const isAlive = await checkIsBackendAlive(PORT);
+  if (isAlive) {
+    console.log(`\n✅ AutoGenesis backend is already active and healthy on port ${PORT}.`);
+    console.log(`Allowed CORS origins: ${ALLOWED_ORIGINS.join(", ")}`);
+    console.log(`AI Model: ${aiModels.getPrimaryModel()}`);
+    setInterval(() => {}, 60000);
+    return;
+  }
+
+  const stalePid = getProcessOnPort(PORT);
+  if (stalePid) {
+    console.warn(`\n⚠️ Port ${PORT} is occupied by process ${stalePid}. Attempting to free stale process...`);
     try {
       if (process.platform === "win32") {
-        const stdout = require("child_process").execSync(
-          `netstat -aon | findstr :${PORT} | findstr LISTENING`,
-          { encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }
-        );
-        const lines = stdout.trim().split("\n");
-        for (const line of lines) {
-          const parts = line.trim().split(/\s+/);
-          const pid = parseInt(parts[parts.length - 1], 10);
-          if (pid && pid !== process.pid) {
-            try {
-              require("child_process").execSync(`taskkill /F /PID ${pid}`, { stdio: "ignore" });
-            } catch (e) {}
-          }
-        }
+        require("child_process").execSync(`taskkill /F /PID ${stalePid}`, { stdio: "ignore" });
       } else {
         require("child_process").execSync(`fuser -k ${PORT}/tcp`, { stdio: "ignore" });
       }
     } catch (e) {}
+    await waitForPortFree(PORT, 4000);
+  }
 
-    setTimeout(() => {
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(`AutoGenesis backend listening on port ${PORT}`);
+    console.log(`Allowed CORS origins: ${ALLOWED_ORIGINS.join(", ")}`);
+    console.log(`AI Model: ${aiModels.getPrimaryModel()}`);
+  });
+}
+
+server.on("error", async (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.warn(`\n⚠️ Port ${PORT} occupied. Retrying port cleanup...`);
+    const stalePid = getProcessOnPort(PORT);
+    if (stalePid) {
       try {
-        server.listen(PORT, "0.0.0.0");
-      } catch (listenErr) {
-        console.error("Failed to re-listen:", listenErr.message);
-        process.exit(1);
-      }
-    }, 1000);
+        require("child_process").execSync(`taskkill /F /PID ${stalePid}`, { stdio: "ignore" });
+      } catch (e) {}
+    }
+    await waitForPortFree(PORT, 3000);
+    try {
+      server.listen(PORT, "0.0.0.0");
+    } catch (e) {}
   } else {
     console.error("Server error:", err);
   }
@@ -2667,11 +2712,5 @@ const gracefulShutdown = (signal) => {
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`AutoGenesis backend listening on port ${PORT}`);
-  console.log(`Allowed CORS origins: ${ALLOWED_ORIGINS.join(", ")}`);
-  console.log(
-    `AI Model: ${aiModels.getPrimaryModel()}`
-  );
-});
+startServer();
 
