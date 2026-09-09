@@ -181,7 +181,7 @@ app.post("/api/plan/implementation-plan", async (req, res) => {
       return res.status(400).json({ error: "Prompt and prdContent are required" });
     }
 
-    const planContent = await plannerService.generateImplementationPlan(prdContent, prompt);
+    const planContent = await plannerService.generateImplementationPlan(prompt, prdContent);
 
     // Save ImplementationPlan.md to workspace if projectId provided
     if (projectId) {
@@ -199,6 +199,84 @@ app.post("/api/plan/implementation-plan", async (req, res) => {
       error: error.message || "Implementation plan generation failed",
       provider: "openrouter",
     });
+  }
+});
+
+// Autonomous Planning: Validate PRD
+app.post("/api/plan/validate-prd", async (req, res) => {
+  try {
+    const { prdContent, prompt, framework } = req.body;
+    if (!prdContent || !prompt) {
+      return res.status(400).json({ error: "prdContent and prompt are required" });
+    }
+
+    const validation = await plannerService.validatePRD(prdContent, prompt, framework || "react");
+    res.json({ success: true, ...validation });
+  } catch (error) {
+    console.error("POST /api/plan/validate-prd failed:", error.message);
+    res.status(500).json({ success: false, error: error.message || "PRD validation failed" });
+  }
+});
+
+// Autonomous Planning: Revise PRD
+app.post("/api/plan/revise-prd", async (req, res) => {
+  try {
+    const { originalPrd, prompt, issues, assumptions, framework, projectId } = req.body;
+    if (!originalPrd || !prompt) {
+      return res.status(400).json({ error: "originalPrd and prompt are required" });
+    }
+
+    const revisedPrd = await plannerService.revisePRD(originalPrd, prompt, issues, assumptions, framework || "react");
+
+    if (projectId) {
+      const projDir = path.join(WORKSPACES_DIR, projectId);
+      if (!fs.existsSync(projDir)) fs.mkdirSync(projDir, { recursive: true });
+      fs.writeFileSync(path.join(projDir, "PRD.md"), revisedPrd, "utf8");
+    }
+
+    res.json({ success: true, prd: revisedPrd });
+  } catch (error) {
+    console.error("POST /api/plan/revise-prd failed:", error.message);
+    res.status(500).json({ success: false, error: error.message || "PRD revision failed" });
+  }
+});
+
+// Autonomous Planning: Validate Implementation Plan
+app.post("/api/plan/validate-plan", async (req, res) => {
+  try {
+    const { planContent, prdContent, prompt } = req.body;
+    if (!planContent || !prdContent || !prompt) {
+      return res.status(400).json({ error: "planContent, prdContent, and prompt are required" });
+    }
+
+    const validation = await plannerService.validateImplementationPlan(planContent, prdContent, prompt);
+    res.json({ success: true, ...validation });
+  } catch (error) {
+    console.error("POST /api/plan/validate-plan failed:", error.message);
+    res.status(500).json({ success: false, error: error.message || "Plan validation failed" });
+  }
+});
+
+// Autonomous Planning: Revise Implementation Plan
+app.post("/api/plan/revise-plan", async (req, res) => {
+  try {
+    const { originalPlan, prdContent, prompt, issues, assumptions, projectId } = req.body;
+    if (!originalPlan || !prdContent || !prompt) {
+      return res.status(400).json({ error: "originalPlan, prdContent, and prompt are required" });
+    }
+
+    const revisedPlan = await plannerService.reviseImplementationPlan(originalPlan, prdContent, prompt, issues, assumptions);
+
+    if (projectId) {
+      const projDir = path.join(WORKSPACES_DIR, projectId);
+      if (!fs.existsSync(projDir)) fs.mkdirSync(projDir, { recursive: true });
+      fs.writeFileSync(path.join(projDir, "ImplementationPlan.md"), revisedPlan, "utf8");
+    }
+
+    res.json({ success: true, implementationPlan: revisedPlan });
+  } catch (error) {
+    console.error("POST /api/plan/revise-plan failed:", error.message);
+    res.status(500).json({ success: false, error: error.message || "Plan revision failed" });
   }
 });
 
