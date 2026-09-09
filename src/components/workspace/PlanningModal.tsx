@@ -4,12 +4,10 @@ import React, { useState } from "react";
 import {
   FileText,
   CheckCircle,
+  CheckCircle2,
   Loader2,
-  Play,
-  RotateCcw,
   Sparkles,
   Layers,
-  Code2,
   X,
 } from "lucide-react";
 
@@ -20,8 +18,6 @@ interface PlanningModalProps {
   implementationPlanContent: string;
   isGeneratingPrd: boolean;
   isGeneratingPlan: boolean;
-  onProceed: () => void;
-  onRejectAndRegenerate: () => void;
 }
 
 export default function PlanningModal({
@@ -31,8 +27,6 @@ export default function PlanningModal({
   implementationPlanContent,
   isGeneratingPrd,
   isGeneratingPlan,
-  onProceed,
-  onRejectAndRegenerate,
 }: PlanningModalProps) {
   const [activeTab, setActiveTab] = useState<"prd" | "plan">("plan");
 
@@ -43,97 +37,93 @@ export default function PlanningModal({
       <div className="bg-[#0B130E] border border-[#00C896]/40 rounded-xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_0_50px_rgba(0,200,150,0.15)] overflow-hidden">
         
         {/* Header */}
-        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-[#071d13] via-[#0d3b27] to-[#071d13]">
+        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between bg-slate-950/60">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-[#00C896]/10 text-[#00C896]">
-              <Sparkles className="w-5 h-5 animate-pulse" />
+            <div className="w-8 h-8 rounded-lg bg-[#00C896]/10 border border-[#00C896]/30 flex items-center justify-center text-[#00C896]">
+              <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                AutoGenesis Architectural Planning Workflow
+              <h2 className="text-sm font-bold text-white tracking-wide">
+                Autonomous Software Engineering Architecture
               </h2>
-              <p className="text-xs text-white/60">
-                Automated PRD → Implementation Plan synthesis prior to code generation.
+              <p className="text-[11px] text-white/50">
+                Self-validated PRD and Implementation Plan generated autonomously by AutoGenesis.
               </p>
             </div>
           </div>
-
           <button
             onClick={onClose}
-            className="p-1.5 rounded hover:bg-white/10 text-white/50 hover:text-white transition cursor-pointer"
+            className="text-white/40 hover:text-white p-1 rounded-md hover:bg-white/5 transition"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Tab Navigation & Status Badges */}
-        <div className="px-6 py-2 bg-slate-950/60 border-b border-white/10 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setActiveTab("prd")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-                activeTab === "prd"
-                  ? "bg-[#00C896] text-slate-950 shadow-[0_0_12px_rgba(0,200,150,0.3)]"
-                  : "bg-white/5 text-white/70 hover:bg-white/10"
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>PRD.md</span>
-              {isGeneratingPrd ? (
-                <Loader2 className="w-3 h-3 animate-spin text-amber-400" />
-              ) : prdContent ? (
-                <CheckCircle className="w-3 h-3 text-emerald-300" />
-              ) : null}
-            </button>
-
-            <button
-              onClick={() => setActiveTab("plan")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-                activeTab === "plan"
-                  ? "bg-[#00C896] text-slate-950 shadow-[0_0_12px_rgba(0,200,150,0.3)]"
-                  : "bg-white/5 text-white/70 hover:bg-white/10"
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>ImplementationPlan.md</span>
-              {isGeneratingPlan ? (
-                <Loader2 className="w-3 h-3 animate-spin text-amber-400" />
-              ) : implementationPlanContent ? (
-                <CheckCircle className="w-3 h-3 text-emerald-300" />
-              ) : null}
-            </button>
-          </div>
-
-          <div className="text-xs text-white/40 font-mono flex items-center gap-2">
-            <span>Workflow Status:</span>
+        {/* Navigation Tabs */}
+        <div className="flex items-center px-6 border-b border-white/10 bg-slate-950/30 gap-4 pt-2">
+          <button
+            onClick={() => setActiveTab("prd")}
+            className={`pb-2 text-xs font-semibold flex items-center gap-2 border-b-2 transition ${
+              activeTab === "prd"
+                ? "border-[#00C896] text-[#00C896]"
+                : "border-transparent text-white/50 hover:text-white/80"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>PRD.md</span>
             {isGeneratingPrd ? (
-              <span className="text-amber-400 flex items-center gap-1">
+              <Loader2 className="w-3 h-3 animate-spin text-[#00C896]" />
+            ) : prdContent ? (
+              <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+            ) : null}
+          </button>
+
+          <button
+            onClick={() => setActiveTab("plan")}
+            className={`pb-2 text-xs font-semibold flex items-center gap-2 border-b-2 transition ${
+              activeTab === "plan"
+                ? "border-[#00C896] text-[#00C896]"
+                : "border-transparent text-white/50 hover:text-white/80"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>ImplementationPlan.md</span>
+            {isGeneratingPlan ? (
+              <Loader2 className="w-3 h-3 animate-spin text-[#00C896]" />
+            ) : implementationPlanContent ? (
+              <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+            ) : null}
+          </button>
+
+          <div className="ml-auto text-[11px] text-[#00C896] flex items-center gap-1.5 pb-2 font-mono">
+            {isGeneratingPrd ? (
+              <>
                 <Loader2 className="w-3 h-3 animate-spin" /> Synthesizing PRD...
-              </span>
+              </>
             ) : isGeneratingPlan ? (
-              <span className="text-amber-400 flex items-center gap-1">
-                <Loader2 className="w-3 h-3 animate-spin" /> Building Technical Plan...
-              </span>
+              <>
+                <Loader2 className="w-3 h-3 animate-spin" /> Generating & Validating Plan...
+              </>
             ) : (
-              <span className="text-emerald-400 flex items-center gap-1">
-                ● Awaiting Confirmation
-              </span>
+              <>
+                <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Autonomous Validation Passed
+              </>
             )}
           </div>
         </div>
 
-        {/* Markdown Document Content Area */}
-        <div className="flex-1 p-6 overflow-y-auto custom-scrollbar font-sans text-sm text-white/90 leading-relaxed space-y-4">
+        {/* Content Viewer Body */}
+        <div className="flex-1 overflow-y-auto p-6 bg-[#040806]/80 selection:bg-[#00C896]/30">
           {activeTab === "prd" && (
             <div>
               {isGeneratingPrd ? (
-                <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-                  <Loader2 className="w-10 h-10 text-[#00C896] animate-spin" />
-                  <p className="text-sm text-white/70 font-medium">
+                <div className="py-20 flex flex-col items-center justify-center gap-3 text-white/60">
+                  <Loader2 className="w-8 h-8 animate-spin text-[#00C896]" />
+                  <p className="text-xs font-mono">
                     Synthesizing Product Requirements Document (PRD.md)...
                   </p>
-                  <p className="text-xs text-white/40 max-w-md">
-                    Extracting vision, personas, functional specs, user stories, and metrics.
+                  <p className="text-[11px] text-white/40">
+                    Conducting market research, personas, acceptance criteria, and folder structure.
                   </p>
                 </div>
               ) : prdContent ? (
@@ -149,12 +139,12 @@ export default function PlanningModal({
           {activeTab === "plan" && (
             <div>
               {isGeneratingPlan ? (
-                <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-                  <Loader2 className="w-10 h-10 text-[#00C896] animate-spin" />
-                  <p className="text-sm text-white/70 font-medium">
-                    Generating Technical Implementation Plan (ImplementationPlan.md)...
+                <div className="py-20 flex flex-col items-center justify-center gap-3 text-white/60">
+                  <Loader2 className="w-8 h-8 animate-spin text-[#00C896]" />
+                  <p className="text-xs font-mono">
+                    Synthesizing Technical Implementation Plan (ImplementationPlan.md)...
                   </p>
-                  <p className="text-xs text-white/40 max-w-md">
+                  <p className="text-[11px] text-white/40">
                     Building system architecture, folder map, schemas, and milestones based on PRD specs.
                   </p>
                 </div>
@@ -170,30 +160,18 @@ export default function PlanningModal({
         </div>
 
         {/* Action Controls Footer */}
-        <div className="px-6 py-4 border-t border-white/10 bg-slate-950 flex items-center justify-between">
-          <div className="text-xs text-white/50">
-            {activeTab === "prd"
-              ? "PRD.md is automatically created and stored in workspace root."
-              : "Review the technical blueprint. Proceed to start autonomous development."}
+        <div className="px-6 py-3 border-t border-white/10 bg-slate-950 flex items-center justify-between">
+          <div className="text-xs text-white/60 flex items-center gap-2 font-mono">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>Autonomous Engine: Artifacts validated and self-corrected autonomously without human confirmation.</span>
           </div>
 
           <div className="flex items-center gap-3">
             <button
-              onClick={onRejectAndRegenerate}
-              disabled={isGeneratingPrd || isGeneratingPlan}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/10 text-white/80 hover:text-white border border-white/10 transition cursor-pointer disabled:opacity-40"
+              onClick={onClose}
+              className="flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/10 text-white/80 hover:text-white border border-white/10 transition cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
-              <span>Reject & Regenerate Plan</span>
-            </button>
-
-            <button
-              onClick={onProceed}
-              disabled={isGeneratingPrd || isGeneratingPlan || !implementationPlanContent}
-              className="flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-[#00C896] to-emerald-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 transition shadow-[0_0_20px_rgba(0,200,150,0.4)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Proceed to Autonomous Code Generation</span>
+              <span>Close</span>
             </button>
           </div>
         </div>
