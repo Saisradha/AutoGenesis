@@ -273,7 +273,7 @@ project-root/
             break;
           } else {
             const issues = valData.issues || ["Requirements need deeper technical specification"];
-            addLog(`Revising PRD: Identified ${issues.length} item(s) — ${issues.slice(0, 2).join("; ")}`, "warning");
+            addLog(`Revising PRD: Identified ${issues.length} item(s) — ${issues.slice(0, 2).join("; ")}`, "info");
             if (cycle < MAX_VALIDATION_RETRIES) {
               const revRes = await fetch("/api/plan/revise-prd", {
                 method: "POST",
@@ -421,7 +421,7 @@ project-root/
             break;
           } else {
             const issues = valData.issues || ["Technical phases need explicit dependencies"];
-            addLog(`Revising Implementation Plan: Identified ${issues.length} item(s) — ${issues.slice(0, 2).join("; ")}`, "warning");
+            addLog(`Revising Implementation Plan: Identified ${issues.length} item(s) — ${issues.slice(0, 2).join("; ")}`, "info");
             if (cycle < MAX_VALIDATION_RETRIES) {
               const revRes = await fetch("/api/plan/revise-plan", {
                 method: "POST",
