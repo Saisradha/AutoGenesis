@@ -23,6 +23,39 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark scroll-smooth" suppressHydrationWarning>
+      <head>
+        {/* Suppress unhandled errors from third-party Chrome extensions (e.g. CRX Emulator, CrossPilot) */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                function isExt(e) {
+                  if (!e) return false;
+                  var m = typeof e === 'string' ? e : (e.message || String(e || ''));
+                  var s = e.stack || '';
+                  var f = e.filename || '';
+                  return m.indexOf('chrome: call method') !== -1 ||
+                         m.indexOf('chrome-extension://') !== -1 ||
+                         s.indexOf('chrome-extension://') !== -1 ||
+                         f.indexOf('chrome-extension://') !== -1;
+                }
+                window.addEventListener('error', function(ev) {
+                  if (isExt(ev.error) || (ev.filename && ev.filename.indexOf('chrome-extension://') !== -1) || (ev.message && ev.message.indexOf('chrome: call method') !== -1)) {
+                    ev.stopImmediatePropagation();
+                    ev.preventDefault();
+                  }
+                }, true);
+                window.addEventListener('unhandledrejection', function(ev) {
+                  if (isExt(ev.reason)) {
+                    ev.stopImmediatePropagation();
+                    ev.preventDefault();
+                  }
+                }, true);
+              })();
+            `,
+          }}
+        />
+      </head>
       <body
         className={`${inter.variable} font-sans bg-[#020e08] min-h-screen text-white antialiased`}
       >
