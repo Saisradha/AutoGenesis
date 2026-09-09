@@ -145,6 +145,15 @@ function SignUpContent() {
     );
   };
 
+  /* Clear guest developer mode session */
+  const clearGuestSession = () => {
+    document.cookie = "autogenesis_guest_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    try {
+      localStorage.removeItem("autogenesis_guest_session");
+    } catch {}
+  };
+
+  /* Guest developer mode bypass */
   const handleGuestLogin = () => {
     document.cookie = "autogenesis_guest_session=true; path=/; max-age=86400; SameSite=Lax";
     try {
@@ -170,6 +179,9 @@ function SignUpContent() {
     setSuccess("");
     setSupabaseOffline(false);
 
+    const cleanEmail = email.trim();
+    const cleanName = name.trim();
+
     // Client-side password match validation
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
@@ -179,13 +191,18 @@ function SignUpContent() {
       setError("Password must be at least 6 characters.");
       return;
     }
+    if (!cleanEmail) {
+      setError("Please enter a valid email address.");
+      return;
+    }
 
     setLoading(true);
     try {
+      clearGuestSession();
       const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-        email,
+        email: cleanEmail,
         password,
-        options: { data: { full_name: name } },
+        options: { data: { full_name: cleanName } },
       });
 
       if (signUpError) {
@@ -193,7 +210,7 @@ function SignUpContent() {
           setSupabaseOffline(true);
           setError(
             "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
-            "The server domain cannot be reached (DNS_PROBE_FINISHED_NXDOMAIN). " +
+            "The server domain cannot be reached. " +
             "Free-tier Supabase projects pause after 7 days of inactivity. " +
             "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
           );
@@ -202,7 +219,7 @@ function SignUpContent() {
         }
         if (signUpError.message.toLowerCase().includes("user already registered")) {
           setError(
-            "An account with " + email + " already exists. If you cannot log in, please check your email inbox (and spam folder) for a confirmation link, or click Forgot Password to reset."
+            "An account with " + cleanEmail + " already exists. If you cannot log in, please check your email inbox (and spam folder) for a confirmation link, or click Forgot Password to reset."
           );
         } else {
           setError(signUpError.message);
@@ -213,22 +230,24 @@ function SignUpContent() {
 
       // If email confirmation is disabled, Supabase returns a session immediately
       if (signUpData?.session) {
-        router.push(dashboardDestination);
+        clearGuestSession();
+        window.location.href = dashboardDestination;
         return;
       }
 
       // Try signing in right away in case confirmation isn't strictly enforced
       try {
-        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
         if (!signInError) {
-          router.push(dashboardDestination);
+          clearGuestSession();
+          window.location.href = dashboardDestination;
           return;
         }
       } catch {}
 
       // Email confirmation required — guide the user
       setSuccess(
-        "Account created! A confirmation email was sent to " + email +
+        "Account created! A confirmation email was sent to " + cleanEmail +
         ". Please check your inbox (and spam folder). Once confirmed, you can log in."
       );
       setLoading(false);
@@ -237,9 +256,7 @@ function SignUpContent() {
       setSupabaseOffline(true);
       setError(
         "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
-        "The server domain cannot be reached (DNS_PROBE_FINISHED_NXDOMAIN). " +
-        "Free-tier Supabase projects pause after 7 days of inactivity. " +
-        "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
+        "Please check your internet connection or continue in Guest Developer Mode below."
       );
     }
   }

@@ -186,9 +186,14 @@ function LoginContent() {
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [supabaseOffline, setSupabaseOffline] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
-    searchParams.get("error") ? "Authentication failed. Please try again." : null
-  );
+  const [error, setError] = useState<string | null>(() => {
+    const errParam = searchParams.get("error");
+    if (!errParam) return null;
+    if (errParam === "auth_callback_failed") {
+      return "Authentication callback could not complete. GitHub/OAuth authentication was either cancelled or the session expired. Please try signing in again.";
+    }
+    return `Authentication failed (${errParam}). Please try again.`;
+  });
   const [success, setSuccess] = useState<string | null>(null);
 
   // A prompt typed on the homepage before signing in is forwarded here via
@@ -211,6 +216,14 @@ function LoginContent() {
       msg.includes("enotfound") ||
       msg.includes("dns_probe")
     );
+  };
+
+  /* Clear guest developer mode session */
+  const clearGuestSession = () => {
+    document.cookie = "autogenesis_guest_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    try {
+      localStorage.removeItem("autogenesis_guest_session");
+    } catch {}
   };
 
   /* Guest developer mode bypass */
@@ -252,11 +265,11 @@ function LoginContent() {
     setError(null);
     setSupabaseOffline(false);
     try {
+      clearGuestSession();
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
           redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(dashboardDestination)}`,
-          skipBrowserRedirect: true,
         },
       });
 
@@ -266,7 +279,7 @@ function LoginContent() {
           setSupabaseOffline(true);
           setError(
             "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
-            "Your Supabase free-tier project is currently paused due to inactivity (standard after 7 days) or the URL is invalid. " +
+            "Your Supabase project is currently paused due to inactivity or the network is unavailable. " +
             "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
           );
         } else {
@@ -276,20 +289,7 @@ function LoginContent() {
       }
 
       if (data?.url) {
-        // Quick probe before navigating to prevent showing the raw Chrome DNS_PROBE_FINISHED_NXDOMAIN error page
-        try {
-          await fetch(data.url, { method: "HEAD", mode: "no-cors", signal: AbortSignal.timeout(3000) });
-          window.location.href = data.url;
-        } catch (probeErr) {
-          setLoading(false);
-          setSupabaseOffline(true);
-          setError(
-            "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
-            "The domain cannot be resolved (DNS_PROBE_FINISHED_NXDOMAIN). " +
-            "Free-tier Supabase projects are automatically paused after 7 days of inactivity. " +
-            "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
-          );
-        }
+        window.location.href = data.url;
       } else {
         setLoading(false);
       }
@@ -298,66 +298,77 @@ function LoginContent() {
       setSupabaseOffline(true);
       setError(
         "Unable to connect to Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
-        "The project is paused or offline. Unpause it at supabase.com/dashboard or continue in Guest Developer Mode below."
+        "Please check your internet connection or continue in Guest Developer Mode below."
       );
     }
   };
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) {
+      setError("Please enter both your email address and password.");
+      return;
+    }
     setLoading(true);
     setError(null);
     setSupabaseOffline(false);
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      setLoading(false);
+      clearGuestSession();
+      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
       if (error) {
+        setLoading(false);
         if (isSupabaseNetworkError(error)) {
           setSupabaseOffline(true);
           setError(
             "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
-            "The server domain cannot be reached (DNS_PROBE_FINISHED_NXDOMAIN). " +
-            "Free-tier Supabase projects pause after 7 days of inactivity. " +
+            "The server domain cannot be reached. Free-tier Supabase projects pause after 7 days of inactivity. " +
             "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
           );
           return;
         }
-        // Translate Supabase's opaque error into a helpful message
-        if (
-          error.message.toLowerCase().includes("invalid login credentials") ||
-          error.message.toLowerCase().includes("invalid credentials") ||
-          error.message.toLowerCase().includes("email not confirmed")
-        ) {
-          setError(
-            "Login failed. Either the password is wrong, or your email is not yet confirmed. " +
-            "Check your inbox (and spam folder) for a confirmation email, or sign up if you don't have an account."
-          );
+        const lower = error.message.toLowerCase();
+        if (lower.includes("invalid login credentials") || lower.includes("invalid credentials")) {
+          setError("Invalid email or password. Please verify your credentials or click Sign Up below to create an account.");
+        } else if (lower.includes("email not confirmed")) {
+          setError("Your email address is not yet confirmed. Please check your inbox (and spam folder) for a confirmation link, or sign up if you don't have an account.");
         } else {
           setError(error.message);
         }
         return;
       }
-      router.push(dashboardDestination);
+
+      if (data?.session) {
+        window.location.href = dashboardDestination;
+      } else {
+        router.push(dashboardDestination);
+      }
     } catch (err: any) {
       setLoading(false);
       setSupabaseOffline(true);
       setError(
-        "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
-        "The server domain cannot be resolved (DNS_PROBE_FINISHED_NXDOMAIN). " +
-        "Free-tier Supabase projects pause after 7 days of inactivity. " +
-        "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
+        "Unable to reach Supabase project. Please check your internet connection or continue in Guest Developer Mode below."
       );
     }
   };
 
+  const sanitizePhone = (raw: string): string => {
+    const cleaned = raw.replace(/[^\d+]/g, "");
+    return cleaned.startsWith("+") ? cleaned : `+${cleaned}`;
+  };
+
   const handlePhoneSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phone) return;
+    const formatted = sanitizePhone(phone);
+    if (!/^\+[1-9]\d{6,14}$/.test(formatted)) {
+      setError("Please enter a valid international phone number including country code (e.g. +15551234567 or +919876543210).");
+      return;
+    }
     setLoading(true);
     setError(null);
+    setSuccess(null);
     setSupabaseOffline(false);
     try {
-      const formatted = phone.startsWith("+") ? phone : `+${phone}`;
       const { error } = await supabase.auth.signInWithOtp({ phone: formatted });
       setLoading(false);
       if (error) {
@@ -366,10 +377,15 @@ function LoginContent() {
           setError("Supabase project is unreachable. Please unpause in Supabase dashboard or continue as Guest.");
           return;
         }
-        setError(error.message);
+        const msg = error.message.toLowerCase();
+        if (msg.includes("sms provider") || msg.includes("error sending sms") || msg.includes("twilio")) {
+          setError(`SMS delivery notice: ${error.message}. If using a trial SMS configuration, ensure this number is verified, or sign in using Email or Google.`);
+        } else {
+          setError(error.message);
+        }
         return;
       }
-      setSuccess("OTP sent to your phone!");
+      setSuccess(`Verification code sent to ${formatted}!`);
       setView("otp");
     } catch (err: any) {
       setLoading(false);
@@ -379,14 +395,17 @@ function LoginContent() {
   };
 
   const handleOtpVerify = async () => {
-    const code = otp.join("");
-    if (code.length !== 6) return;
+    const code = otp.join("").trim();
+    if (code.length !== 6) {
+      setError("Please enter all 6 digits of the verification code.");
+      return;
+    }
+    const formatted = sanitizePhone(phone);
     setLoading(true);
     setError(null);
     setSupabaseOffline(false);
     try {
-      const formatted = phone.startsWith("+") ? phone : `+${phone}`;
-      const { error } = await supabase.auth.verifyOtp({ phone: formatted, token: code, type: "sms" });
+      const { data, error } = await supabase.auth.verifyOtp({ phone: formatted, token: code, type: "sms" });
       setLoading(false);
       if (error) {
         if (isSupabaseNetworkError(error)) {
@@ -394,10 +413,15 @@ function LoginContent() {
           setError("Supabase project is unreachable. Please unpause in Supabase dashboard or continue as Guest.");
           return;
         }
-        setError(error.message);
+        if (error.message.toLowerCase().includes("token has expired") || error.message.toLowerCase().includes("invalid")) {
+          setError("Invalid or expired verification code. Please check the 6-digit code or request a new one.");
+        } else {
+          setError(error.message);
+        }
         return;
       }
-      router.push(dashboardDestination);
+      clearGuestSession();
+      window.location.href = dashboardDestination;
     } catch (err: any) {
       setLoading(false);
       setSupabaseOffline(true);

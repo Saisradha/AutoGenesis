@@ -26,19 +26,25 @@ export async function GET(request: Request) {
       if (user && providerToken) {
         const appMetadata = user.app_metadata || {}
         if (appMetadata.provider === 'github') {
-          await supabase.from('user_credentials').upsert({
-            user_id: user.id,
-            github_token: providerToken,
-            github_user: {
-              login: user.user_metadata?.user_name || user.user_metadata?.preferred_username || user.email,
-              avatar_url: user.user_metadata?.avatar_url,
-              name: user.user_metadata?.full_name || user.user_metadata?.name,
-            },
-            updated_at: new Date().toISOString(),
-          })
+          try {
+            await supabase.from('user_credentials').upsert({
+              user_id: user.id,
+              github_token: providerToken,
+              github_user: {
+                login: user.user_metadata?.user_name || user.user_metadata?.preferred_username || user.email,
+                avatar_url: user.user_metadata?.avatar_url,
+                name: user.user_metadata?.full_name || user.user_metadata?.name,
+              },
+              updated_at: new Date().toISOString(),
+            })
+          } catch (dbErr) {
+            console.warn("Notice: user_credentials upsert bypassed in callback:", dbErr)
+          }
         }
       }
-      return NextResponse.redirect(`${origin}${next}`)
+      const response = NextResponse.redirect(`${origin}${next}`)
+      response.cookies.delete('autogenesis_guest_session')
+      return response
     }
   }
 
