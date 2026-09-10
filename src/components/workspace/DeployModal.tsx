@@ -52,12 +52,22 @@ export default function DeployModal({
   deployedUrl,
   hasFiles,
 }: DeployModalProps) {
-  const [provider, setProvider] = useState<"vercel" | "netlify" | "cloudflare" | "docker">("vercel");
+  const [provider, setProvider] = useState<"vercel" | "netlify" | "railway" | "render" | "cloudflare" | "docker">("vercel");
   const [isDeploying, setIsDeploying] = useState(false);
   const [deployStep, setDeployStep] = useState<string>("Queued");
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [activeUrl, setActiveUrl] = useState<string | null>(deployedUrl);
+
+  // Provider credentials status for transparent deployment routing
+  const [credentials, setCredentials] = useState<Record<string, boolean>>({
+    vercel: false,
+    netlify: false,
+    railway: false,
+    render: false,
+    cloudflare: false,
+    docker: true,
+  });
 
   // Deployment History & Status State
   const [history, setHistory] = useState<DeploymentRecord[]>([]);
@@ -88,6 +98,9 @@ export default function DeployModal({
       const res = await fetch(`/api/deployment/status?projectId=${projectId}`);
       if (res.ok) {
         const data = await res.json();
+        if (data.providerCredentials) {
+          setCredentials(data.providerCredentials);
+        }
         if (data.history && Array.isArray(data.history)) {
           setHistory(data.history);
           const latest = data.history[data.history.length - 1];
@@ -158,7 +171,16 @@ export default function DeployModal({
   const versionTag = `v${history.length || 1}.0`;
   const cleanId = projectId ? projectId.substring(0, 8) : "workspace";
   
-  const cloudSuffix = provider === "netlify" ? "netlify.app" : provider === "cloudflare" ? "pages.dev" : "vercel.app";
+  const cloudSuffix =
+    provider === "netlify"
+      ? "netlify.app"
+      : provider === "cloudflare"
+      ? "pages.dev"
+      : provider === "railway"
+      ? "up.railway.app"
+      : provider === "render"
+      ? "onrender.com"
+      : "vercel.app";
   const webTargetUrl = provider === "vercel" 
     ? `https://autogenesis-${cleanId}-sradha.vercel.app` 
     : `https://autogenesis-${cleanId}.${cloudSuffix}`;
@@ -222,9 +244,9 @@ export default function DeployModal({
           {/* Active Live Site Status Banner */}
           <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-[#22C55E]/30 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#22C55E] font-bold flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
-                Active Deployment URL
+              <span className={`font-bold flex items-center gap-1.5 ${isCloudVerified ? "text-[#22C55E]" : "text-amber-400"}`}>
+                <span className={`w-2 h-2 rounded-full animate-pulse ${isCloudVerified ? "bg-[#22C55E]" : "bg-amber-400"}`} />
+                {isCloudVerified ? "Active Cloud Deployment URL" : "Local Sandbox Environment (Port 5000)"}
               </span>
               <span className="text-[10px] font-mono text-[#94A3B8]">
                 Provider: <span className="capitalize text-white font-bold">{provider}</span>
@@ -280,13 +302,15 @@ export default function DeployModal({
             <label className="block text-[11px] font-semibold text-[#94A3B8] uppercase tracking-wider mb-2">
               Target Hosting Provider
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {(
                 [
                   { id: "vercel", label: "Vercel", icon: "▲" },
                   { id: "netlify", label: "Netlify", icon: "⬡" },
+                  { id: "railway", label: "Railway", icon: "🚂" },
+                  { id: "render", label: "Render", icon: "⚡" },
                   { id: "cloudflare", label: "Cloudflare", icon: "☁" },
-                  { id: "docker", label: "Local Dev", icon: "🐳" },
+                  { id: "docker", label: "Local Sandbox", icon: "🐳" },
                 ] as const
               ).map((p) => (
                 <button
@@ -304,6 +328,38 @@ export default function DeployModal({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Provider Credentials Transparency Status */}
+          <div
+            className={`p-3 rounded-xl border flex items-center justify-between text-xs transition-colors ${
+              credentials[provider] && provider !== "docker"
+                ? "bg-emerald-950/40 border-emerald-500/30 text-emerald-300"
+                : "bg-amber-950/40 border-amber-500/30 text-amber-300"
+            }`}
+          >
+            <span className="flex items-center gap-2 font-medium">
+              {credentials[provider] && provider !== "docker" ? (
+                <>
+                  <ShieldCheck className="w-4 h-4 text-[#22C55E] shrink-0" />
+                  <span>Provider credentials available → Cloud deployment</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>No provider credentials → Local sandbox</span>
+                </>
+              )}
+            </span>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold uppercase ${
+                credentials[provider] && provider !== "docker"
+                  ? "bg-[#0F5132] text-[#22C55E] border border-[#22C55E]/40"
+                  : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+              }`}
+            >
+              {credentials[provider] && provider !== "docker" ? "Cloud Ready" : "Local Sandbox"}
+            </span>
           </div>
 
           {/* Error Alert */}

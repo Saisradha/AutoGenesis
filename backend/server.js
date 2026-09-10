@@ -1980,6 +1980,19 @@ app.get("/api/deployment/status", (req, res) => {
     // 4. Get hosting cost estimates
     const costs = costEstimator.estimateHostingCosts(projectId);
 
+    // 5. Check credentials availability per provider for UI transparency
+    const secrets = (envManager && typeof envManager.getSecretsList === "function") 
+      ? envManager.getSecretsList(projectId) 
+      : [];
+    const providerCredentials = {
+      vercel: !!(process.env.VERCEL_TOKEN || process.env.VERCEL_API_TOKEN || secrets.some(s => s.key === "VERCEL_TOKEN" || s.key === "VERCEL_API_TOKEN")),
+      netlify: !!(process.env.NETLIFY_AUTH_TOKEN || process.env.NETLIFY_TOKEN || secrets.some(s => s.key === "NETLIFY_AUTH_TOKEN" || s.key === "NETLIFY_TOKEN")),
+      railway: !!(process.env.RAILWAY_TOKEN || secrets.some(s => s.key === "RAILWAY_TOKEN")),
+      render: !!(process.env.RENDER_API_KEY || secrets.some(s => s.key === "RENDER_API_KEY")),
+      cloudflare: !!(process.env.CLOUDFLARE_API_TOKEN || secrets.some(s => s.key === "CLOUDFLARE_API_TOKEN")),
+      docker: true, // local sandbox always available
+    };
+
     res.json({
       history,
       activeDeployment: activeDeploy,
@@ -1987,6 +2000,7 @@ app.get("/api/deployment/status", (req, res) => {
       uptimeHistory,
       domains,
       costs,
+      providerCredentials,
     });
   } catch (error) {
     console.error("GET /api/deployment/status failed:", error.message);

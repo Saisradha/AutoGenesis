@@ -184,6 +184,9 @@ class BaseAdapter {
       id: deployId,
       url,
       localUrl,
+      cloudTargetUrl,
+      isCloud: false,
+      isSandbox: true,
       provider: this.name,
       status: "ready",
       environment,
@@ -423,6 +426,8 @@ class VercelAdapter extends BaseAdapter {
             const baseResult = await super.deploy(projectId, environment, envVars);
             baseResult.url = vercelLiveUrl;
             baseResult.cloudTargetUrl = vercelLiveUrl;
+            baseResult.isCloud = true;
+            baseResult.isSandbox = false;
             return baseResult;
           }
         } else {
@@ -545,6 +550,8 @@ class NetlifyAdapter extends BaseAdapter {
             const baseResult = await super.deploy(projectId, environment, envVars);
             baseResult.url = sites[0].ssl_url || sites[0].url || baseResult.url;
             baseResult.cloudTargetUrl = baseResult.url;
+            baseResult.isCloud = true;
+            baseResult.isSandbox = false;
             return baseResult;
           }
         }
@@ -576,6 +583,8 @@ class RailwayAdapter extends BaseAdapter {
           const baseResult = await super.deploy(projectId, environment, envVars);
           baseResult.cloudTargetUrl = `https://autogenesis-${projectId.substring(0, 8)}.up.railway.app`;
           baseResult.url = baseResult.cloudTargetUrl;
+          baseResult.isCloud = true;
+          baseResult.isSandbox = false;
           return baseResult;
         }
       } catch (e) {}
@@ -604,6 +613,8 @@ class RenderAdapter extends BaseAdapter {
           if (services && services.length > 0 && services[0].service) {
             baseResult.url = services[0].service.serviceDetails?.url || baseResult.url;
             baseResult.cloudTargetUrl = baseResult.url;
+            baseResult.isCloud = true;
+            baseResult.isSandbox = false;
           }
           return baseResult;
         }
@@ -627,6 +638,8 @@ class CloudflareAdapter extends BaseAdapter {
         const baseResult = await super.deploy(projectId, environment, envVars);
         baseResult.cloudTargetUrl = `https://autogenesis-${projectId.substring(0, 8)}.pages.dev`;
         baseResult.url = baseResult.cloudTargetUrl;
+        baseResult.isCloud = true;
+        baseResult.isSandbox = false;
         return baseResult;
       } catch (e) {}
     }
