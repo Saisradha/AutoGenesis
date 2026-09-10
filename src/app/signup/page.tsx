@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight, Mail, User, Eye, EyeOff, Sparkles, CheckCircle2, Zap, ExternalLink } from "lucide-react";
+import { ArrowRight, Mail, User, Eye, EyeOff, Sparkles, CheckCircle2, Zap, ExternalLink, Loader2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { LogoIcon } from "@/components/Logo";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -124,13 +124,73 @@ function SignUpContent() {
     : "/dashboard";
 
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => searchParams.get("email") || "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [showRecoveryActions, setShowRecoveryActions] = useState(false);
   const [supabaseOffline, setSupabaseOffline] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const handleDirectPasswordReset = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError("Please enter your email address to receive a password reset link.");
+      return;
+    }
+    setActionLoading(true);
+    setError("");
+    try {
+      const redirectUrl =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/reset-password`
+          : undefined;
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+        cleanEmail,
+        redirectUrl ? { redirectTo: redirectUrl } : undefined
+      );
+      setActionLoading(false);
+      if (resetErr) {
+        setError(resetErr.message);
+      } else {
+        setSuccess(
+          `Password reset link sent to ${cleanEmail}! Please check your email inbox and spam folder.`
+        );
+      }
+    } catch (err: any) {
+      setActionLoading(false);
+      setError(err?.message || "Failed to send password reset email.");
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError("Please enter your email address to resend verification.");
+      return;
+    }
+    setActionLoading(true);
+    setError("");
+    try {
+      const { error: resendErr } = await supabase.auth.resend({
+        type: "signup",
+        email: cleanEmail,
+      });
+      setActionLoading(false);
+      if (resendErr) {
+        setError(resendErr.message);
+      } else {
+        setSuccess(
+          `Verification link sent to ${cleanEmail}! Please check your email inbox and spam folder.`
+        );
+      }
+    } catch (err: any) {
+      setActionLoading(false);
+      setError(err?.message || "Failed to resend confirmation email.");
+    }
+  };
 
   const isSupabaseNetworkError = (err: any): boolean => {
     if (!err) return false;
@@ -177,6 +237,7 @@ function SignUpContent() {
     e.preventDefault();
     setError("");
     setSuccess("");
+    setShowRecoveryActions(false);
     setSupabaseOffline(false);
 
     const cleanEmail = email.trim();
@@ -218,12 +279,27 @@ function SignUpContent() {
           return;
         }
         if (signUpError.message.toLowerCase().includes("user already registered")) {
+          setShowRecoveryActions(true);
           setError(
-            "An account with " + cleanEmail + " already exists. If you cannot log in, please check your email inbox (and spam folder) for a confirmation link, or click Forgot Password to reset."
+            "An account with " + cleanEmail + " already exists. You can sign in below, send a password reset link, or sign in using Google or GitHub."
           );
         } else {
           setError(signUpError.message);
         }
+        setLoading(false);
+        return;
+      }
+
+      // Check if user already exists (Supabase enumeration protection returns user with empty identities)
+      if (
+        signUpData?.user &&
+        Array.isArray(signUpData.user.identities) &&
+        signUpData.user.identities.length === 0
+      ) {
+        setShowRecoveryActions(true);
+        setError(
+          "An account with " + cleanEmail + " already exists. You can sign in below, send a password reset link, or sign in using Google or GitHub."
+        );
         setLoading(false);
         return;
       }
@@ -355,6 +431,78 @@ function SignUpContent() {
                   <motion.div initial={{ opacity: 0, y: -8, height: 0 }} animate={{ opacity: 1, y: 0, height: "auto" }} exit={{ opacity: 0, y: -8, height: 0 }}
                     style={{ width: "100%", marginBottom: 14, padding: "12px 14px", borderRadius: 14, fontSize: 13, color: "#fca5a5", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.24)", lineHeight: 1.5 }}>
                     <div>{error}</div>
+                    {showRecoveryActions && (
+                      <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(239,68,68,0.2)", display: "flex", flexDirection: "column", gap: 8 }}>
+                        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", fontWeight: 500 }}>
+                          Account options for this email:
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/login?email=${encodeURIComponent(email.trim())}`)}
+                          style={{
+                            width: "100%",
+                            padding: "8px 12px",
+                            borderRadius: 8,
+                            border: "1px solid rgba(0,200,150,0.4)",
+                            background: "rgba(0,200,150,0.15)",
+                            color: "#00C896",
+                            fontWeight: 600,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                          }}
+                        >
+                          👉 Go to Login with this Email
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={handleDirectPasswordReset}
+                          style={{
+                            width: "100%",
+                            padding: "8px 12px",
+                            borderRadius: 8,
+                            border: "1px solid rgba(56,189,248,0.4)",
+                            background: "rgba(56,189,248,0.12)",
+                            color: "#38bdf8",
+                            fontWeight: 600,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                          }}
+                        >
+                          {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "🔑 Send Password Reset Link"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={handleResendConfirmation}
+                          style={{
+                            width: "100%",
+                            padding: "8px 12px",
+                            borderRadius: 8,
+                            border: "1px solid rgba(255,255,255,0.15)",
+                            background: "rgba(255,255,255,0.06)",
+                            color: "rgba(255,255,255,0.85)",
+                            fontWeight: 600,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                          }}
+                        >
+                          ✉️ Resend Confirmation Email
+                        </button>
+                      </div>
+                    )}
                     {supabaseOffline && (
                       <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(239,68,68,0.2)", display: "flex", flexDirection: "column", gap: 8 }}>
                         <a

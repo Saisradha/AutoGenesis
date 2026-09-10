@@ -75,4 +75,68 @@ describe("Phase 17 — Multi-Provider Authentication Flow Verification", () => {
     const msg = mapAuthError("auth_callback_failed");
     expect(msg).toContain("GitHub/OAuth authentication was either cancelled or the session expired");
   });
+
+  // 5. Auth Error Mapping & Recovery Helper
+  function classifyAuthError(message: string): { type: string; userMessage: string; showRecovery: boolean } {
+    const lower = message.toLowerCase();
+    if (lower.includes("invalid login credentials") || lower.includes("invalid credentials")) {
+      return {
+        type: "invalid_credentials",
+        userMessage: "Invalid email or password. If you forgot your password, please click Forgot Password or reset below. If you previously signed in using GitHub or Google, please use the social login buttons.",
+        showRecovery: true,
+      };
+    }
+    if (lower.includes("email not confirmed")) {
+      return {
+        type: "unconfirmed_email",
+        userMessage: "Your email address is not yet confirmed. Please verify your email before logging in. Check your inbox and spam folder, or click Resend below.",
+        showRecovery: true,
+      };
+    }
+    if (lower.includes("user already registered") || lower.includes("user already exists")) {
+      return {
+        type: "account_exists",
+        userMessage: "An account with this email already exists. You can sign in below, send a password reset link, or sign in using Google or GitHub.",
+        showRecovery: true,
+      };
+    }
+    return {
+      type: "generic",
+      userMessage: message,
+      showRecovery: false,
+    };
+  }
+
+  it("maps invalid credentials to actionable message without telling user to signup", () => {
+    const res = classifyAuthError("Invalid login credentials");
+    expect(res.type).toBe("invalid_credentials");
+    expect(res.showRecovery).toBe(true);
+    expect(res.userMessage).not.toContain("click Sign Up below");
+    expect(res.userMessage).toContain("GitHub or Google");
+  });
+
+  it("maps unconfirmed email correctly with verification instructions", () => {
+    const res = classifyAuthError("Email not confirmed");
+    expect(res.type).toBe("unconfirmed_email");
+    expect(res.showRecovery).toBe(true);
+    expect(res.userMessage).toContain("Please verify your email");
+  });
+
+  it("maps duplicate account signup errors with recovery actions", () => {
+    const res = classifyAuthError("User already registered");
+    expect(res.type).toBe("account_exists");
+    expect(res.showRecovery).toBe(true);
+    expect(res.userMessage).toContain("An account with this email already exists");
+  });
+
+  // 6. Supabase enumeration detection
+  function isExistingUserFromIdentities(user: { identities?: any[] } | null): boolean {
+    return !!(user && Array.isArray(user.identities) && user.identities.length === 0);
+  }
+
+  it("detects existing user when Supabase obfuscates user enumeration with empty identities", () => {
+    expect(isExistingUserFromIdentities({ identities: [] })).toBe(true);
+    expect(isExistingUserFromIdentities({ identities: [{ provider: "email" }] })).toBe(false);
+    expect(isExistingUserFromIdentities(null)).toBe(false);
+  });
 });

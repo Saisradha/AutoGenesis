@@ -180,11 +180,13 @@ function LoginContent() {
   const supabase = useMemo(() => createClient(), []);
 
   const [view, setView] = useState<AuthView>("main");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => searchParams.get("email") || "");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [showRecoveryActions, setShowRecoveryActions] = useState(false);
   const [supabaseOffline, setSupabaseOffline] = useState(false);
   const [error, setError] = useState<string | null>(() => {
     const errParam = searchParams.get("error");
@@ -194,7 +196,15 @@ function LoginContent() {
     }
     return `Authentication failed (${errParam}). Please try again.`;
   });
-  const [success, setSuccess] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(() => {
+    if (searchParams.get("reset") === "success") {
+      return "Your password has been reset successfully! You can now log in with your new password.";
+    }
+    if (searchParams.get("verified") === "true") {
+      return "Your email address has been verified! You can now log in.";
+    }
+    return null;
+  });
 
   // A prompt typed on the homepage before signing in is forwarded here via
   // ?prompt= ; carry it through to wherever the user lands next instead of
@@ -303,6 +313,64 @@ function LoginContent() {
     }
   };
 
+  const handleDirectPasswordReset = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError("Please enter your email address in the field above to receive a password reset link.");
+      return;
+    }
+    setActionLoading(true);
+    setError(null);
+    try {
+      const redirectUrl =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/reset-password`
+          : undefined;
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+        cleanEmail,
+        redirectUrl ? { redirectTo: redirectUrl } : undefined
+      );
+      setActionLoading(false);
+      if (resetErr) {
+        setError(resetErr.message);
+      } else {
+        setSuccess(
+          `Password reset link sent to ${cleanEmail}! Please check your inbox and spam folder.`
+        );
+      }
+    } catch (err: any) {
+      setActionLoading(false);
+      setError(err?.message || "Failed to send password reset email.");
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError("Please enter your email address in the field above to resend verification.");
+      return;
+    }
+    setActionLoading(true);
+    setError(null);
+    try {
+      const { error: resendErr } = await supabase.auth.resend({
+        type: "signup",
+        email: cleanEmail,
+      });
+      setActionLoading(false);
+      if (resendErr) {
+        setError(resendErr.message);
+      } else {
+        setSuccess(
+          `Verification link sent to ${cleanEmail}! Please check your email inbox and spam folder.`
+        );
+      }
+    } catch (err: any) {
+      setActionLoading(false);
+      setError(err?.message || "Failed to resend confirmation email.");
+    }
+  };
+
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim();
@@ -312,10 +380,15 @@ function LoginContent() {
     }
     setLoading(true);
     setError(null);
+    setSuccess(null);
+    setShowRecoveryActions(false);
     setSupabaseOffline(false);
     try {
       clearGuestSession();
-      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
       if (error) {
         setLoading(false);
         if (isSupabaseNetworkError(error)) {
@@ -329,9 +402,15 @@ function LoginContent() {
         }
         const lower = error.message.toLowerCase();
         if (lower.includes("invalid login credentials") || lower.includes("invalid credentials")) {
-          setError("Invalid email or password. Please verify your credentials or click Sign Up below to create an account.");
+          setShowRecoveryActions(true);
+          setError(
+            "Invalid email or password. If you forgot your password, please click Forgot Password or reset below. If you previously signed in using GitHub or Google, please use the social login buttons."
+          );
         } else if (lower.includes("email not confirmed")) {
-          setError("Your email address is not yet confirmed. Please check your inbox (and spam folder) for a confirmation link, or sign up if you don't have an account.");
+          setShowRecoveryActions(true);
+          setError(
+            "Your email address is not yet confirmed. Please verify your email before logging in. Check your inbox and spam folder, or click Resend below."
+          );
         } else {
           setError(error.message);
         }
@@ -649,6 +728,57 @@ function LoginContent() {
                     }}
                   >
                     <div>{error}</div>
+                    {showRecoveryActions && (
+                      <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(239,68,68,0.2)", display: "flex", flexDirection: "column", gap: 8 }}>
+                        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", fontWeight: 500 }}>
+                          Account recovery assistance:
+                        </div>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={handleDirectPasswordReset}
+                          style={{
+                            width: "100%",
+                            padding: "8px 12px",
+                            borderRadius: 8,
+                            border: "1px solid rgba(56,189,248,0.4)",
+                            background: "rgba(56,189,248,0.12)",
+                            color: "#38bdf8",
+                            fontWeight: 600,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                          }}
+                        >
+                          {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "🔑 Send Password Reset Link to this Email"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={handleResendConfirmation}
+                          style={{
+                            width: "100%",
+                            padding: "8px 12px",
+                            borderRadius: 8,
+                            border: "1px solid rgba(255,255,255,0.15)",
+                            background: "rgba(255,255,255,0.06)",
+                            color: "rgba(255,255,255,0.85)",
+                            fontWeight: 600,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                          }}
+                        >
+                          ✉️ Resend Email Confirmation Link
+                        </button>
+                      </div>
+                    )}
                     {supabaseOffline && (
                       <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(239,68,68,0.2)", display: "flex", flexDirection: "column", gap: 8 }}>
                         <a
@@ -732,14 +862,14 @@ function LoginContent() {
                           required
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          placeholder="Email / Username"
+                          placeholder="Email"
                           className="lg-input-placeholder"
                           autoComplete="email"
                         />
                       </div>
 
                       {/* Password with eye toggle */}
-                      <div style={{ marginBottom: 14 }}>
+                      <div style={{ marginBottom: 6 }}>
                         <PasswordInput
                           id="login-password"
                           value={password}
@@ -747,6 +877,24 @@ function LoginContent() {
                           placeholder="Password"
                           autoComplete="current-password"
                         />
+                      </div>
+
+                      {/* Forgot Password Link */}
+                      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
+                        <Link
+                          href={`/forgot-password${email ? `?email=${encodeURIComponent(email.trim())}` : ""}`}
+                          style={{
+                            fontSize: 12,
+                            color: "#00C896",
+                            textDecoration: "none",
+                            fontWeight: 500,
+                            transition: "opacity 0.2s",
+                          }}
+                          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.opacity = "0.8"; }}
+                          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.opacity = "1"; }}
+                        >
+                          Forgot Password?
+                        </Link>
                       </div>
 
                       {/* Login button */}
