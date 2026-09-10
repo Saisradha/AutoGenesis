@@ -40,7 +40,7 @@ export async function updateSession(request: NextRequest) {
     // Refresh auth session safely
     const { data } = await supabase.auth.getUser();
     user = data?.user ?? null;
-  } catch (err) {
+  } catch {
     // Supabase project may be paused or unreachable via DNS
     user = null;
   }

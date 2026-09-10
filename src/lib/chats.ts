@@ -14,7 +14,7 @@ export async function listChats(
 
     if (error) throw error;
     return data ?? [];
-  } catch (err) {
+  } catch {
     if (typeof localStorage !== "undefined") {
       try {
         const stored = localStorage.getItem(`autogenesis_chats_${projectId}`);
@@ -48,7 +48,7 @@ export async function addChat(
 
     if (error) throw error;
     return data;
-  } catch (err) {
+  } catch {
     if (typeof localStorage !== "undefined") {
       try {
         const key = `autogenesis_chats_${projectId}`;
@@ -70,7 +70,7 @@ export async function clearChats(
       .delete()
       .eq("project_id", projectId);
     if (error) throw error;
-  } catch (err) {
+  } catch {
     if (typeof localStorage !== "undefined") {
       try {
         localStorage.removeItem(`autogenesis_chats_${projectId}`);

@@ -9,7 +9,6 @@ import {
   Sparkles,
   Save,
   Bell,
-  Check,
 } from "lucide-react";
 import type { GitStatus } from "@/lib/git";
 

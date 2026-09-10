@@ -72,7 +72,7 @@ export default function PermissionDialog({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           className="absolute inset-0 bg-black/60 backdrop-blur-md"
-          onClick={onReject}
+          onClick={onClose || onReject}
         />
 
         {/* Modal Window */}
@@ -90,7 +90,7 @@ export default function PermissionDialog({
                 <h3 className="text-lg font-bold text-zinc-100">AI Permission Required</h3>
               </div>
               <button
-                onClick={onReject}
+                onClick={onClose || onReject}
                 className="text-zinc-400 hover:text-zinc-200 transition-colors p-1 rounded-lg hover:bg-zinc-800/50"
               >
                 <X className="w-5 h-5" />

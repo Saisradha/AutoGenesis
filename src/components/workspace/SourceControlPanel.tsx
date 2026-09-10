@@ -5,7 +5,6 @@ import {
   GitBranch,
   GitCommit,
   RotateCcw,
-  Plus,
   CheckCircle2,
   Clock,
   FileCode,
@@ -52,7 +51,7 @@ export default function SourceControlPanel({
       {/* Header */}
       <div className="px-3 py-2 border-b border-white/10 bg-[#0B1712] flex items-center justify-between">
         <span className="text-[10px] font-bold text-[#94A3B8] uppercase tracking-widest flex items-center gap-1.5">
-          <GitBranch className="w-3.5 h-3.5 text-[#22C55E]" /> Source Control
+          <GitBranch className="w-3.5 h-3.5 text-[#22C55E]" /> {projectName ? `${projectName} • Git` : "Source Control"}
         </span>
         <div className="flex gap-1">
           <button

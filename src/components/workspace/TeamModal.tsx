@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, Users, UserPlus, Shield, Trash2, Mail, CheckCircle2, AlertCircle } from "lucide-react";
+import { X, Users, UserPlus, Trash2, Mail, CheckCircle2, AlertCircle } from "lucide-react";
 
 interface TeamModalProps {
   isOpen: boolean;

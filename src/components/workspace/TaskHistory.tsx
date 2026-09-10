@@ -1,6 +1,6 @@
 "use client";
 
-import { History, RotateCcw, Check, Sparkles, AlertCircle, FileCode, Clock } from "lucide-react";
+import { History, RotateCcw, Clock } from "lucide-react";
 import { useState } from "react";
 
 export interface TaskHistoryItem {

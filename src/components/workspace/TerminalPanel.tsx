@@ -46,7 +46,13 @@ export default function TerminalPanel({
 }: TerminalPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [panelTab, setPanelTab] = useState<PanelTab>("terminal");
+  const [panelTab, setPanelTab] = useState<PanelTab>((activeTab as PanelTab) || "terminal");
+  const currentTab = (activeTab as PanelTab) || panelTab;
+
+  const handleTabSelect = (tab: PanelTab) => {
+    setPanelTab(tab);
+    if (setActiveTab) setActiveTab(tab);
+  };
   const [terminalTabs, setTerminalTabs] = useState<TerminalTab[]>([
     { id: "1", name: "bash", history: [] },
   ]);
@@ -137,7 +143,7 @@ export default function TerminalPanel({
                         `\nProcess exited with code ${event.code} (took ${event.duration}ms)`,
                       ]);
                     }
-                  } catch (err) {}
+                  } catch {}
                 }
               }
             }
@@ -204,9 +210,9 @@ export default function TerminalPanel({
           {panelTabs.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setPanelTab(tab.id)}
+              onClick={() => handleTabSelect(tab.id)}
               className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold border-b-2 transition-all cursor-pointer shrink-0 ${
-                panelTab === tab.id
+                currentTab === tab.id
                   ? "text-[#22C55E] border-[#22C55E] bg-[#142019]/60"
                   : "text-[#94A3B8] hover:text-[#CBD5E1] border-transparent hover:bg-white/[0.02]"
               }`}
@@ -289,7 +295,7 @@ export default function TerminalPanel({
 
       {/* Panel content */}
       <div className="flex-1 flex flex-col min-h-0">
-        {panelTab === "terminal" && (
+        {currentTab === "terminal" && (
           <div className="flex-1 flex flex-col min-h-0">
             <div
               ref={containerRef}

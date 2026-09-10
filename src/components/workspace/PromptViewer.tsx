@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Sparkles, Copy, Check, ChevronDown, ChevronUp, FileText, Play } from "lucide-react";
+import { Sparkles, Copy, Check, ChevronDown, ChevronUp, FileText } from "lucide-react";
 
 interface PromptViewerProps {
   prompt: string;

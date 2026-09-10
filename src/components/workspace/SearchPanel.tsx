@@ -9,7 +9,6 @@ import {
   CaseSensitive,
   Regex,
   WholeWord,
-  X,
   FileCode,
 } from "lucide-react";
 import type { ProjectFile } from "@/types/file";

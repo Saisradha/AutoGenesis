@@ -14,7 +14,7 @@ export async function listFiles(
 
     if (error) throw error;
     return data ?? [];
-  } catch (err) {
+  } catch {
     if (typeof localStorage !== "undefined") {
       try {
         const stored = localStorage.getItem(`autogenesis_files_${projectId}`);
@@ -40,7 +40,7 @@ export async function getFile(
 
     if (error) throw error;
     return data;
-  } catch (err) {
+  } catch {
     if (typeof localStorage !== "undefined") {
       try {
         const stored: ProjectFile[] = JSON.parse(localStorage.getItem(`autogenesis_files_${projectId}`) || "[]");
@@ -85,7 +85,7 @@ export async function upsertFile(
 
     if (error) throw error;
     return data;
-  } catch (err) {
+  } catch {
     if (typeof localStorage !== "undefined") {
       try {
         const key = `autogenesis_files_${projectId}`;
@@ -134,7 +134,7 @@ export async function batchUpsertFiles(
 
     if (error) throw error;
     return data ?? [];
-  } catch (err) {
+  } catch {
     if (typeof localStorage !== "undefined") {
       try {
         const key = `autogenesis_files_${projectId}`;
@@ -161,7 +161,7 @@ export async function deleteFile(
   try {
     const { error } = await supabase.from("files").delete().eq("id", fileId);
     if (error) throw error;
-  } catch (err) {
+  } catch {
     // silently catch offline
   }
 }

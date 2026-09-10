@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import {
   FileText,
-  CheckCircle,
   CheckCircle2,
   Loader2,
   Sparkles,
