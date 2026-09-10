@@ -807,4 +807,5 @@ YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
 module.exports = {
   orchestrateCompany,
   notifyApproval,
+  checkApprovalRequirement,
 };
