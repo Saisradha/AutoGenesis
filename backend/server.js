@@ -2767,12 +2767,20 @@ app.get("/", (_req, res) => {
 });
 
 const handleHealthCheck = (_req, res) => {
+  const os = require("os");
   res.json({
     status: "ok",
+    uptime: process.uptime(),
+    timestamp: new Date().toISOString(),
+    version: "2.0.0",
     maxPromptLength: MAX_PROMPT_LENGTH,
     model: aiModels.getPrimaryModel(),
     fallbackModels: aiModels.getFallbackModels(),
     aiConfigured: !!process.env.OPENROUTER_API_KEY,
+    system: {
+      memory: process.memoryUsage(),
+      cpuLoad: typeof os.loadavg === "function" ? os.loadavg() : [0, 0, 0],
+    },
   });
 };
 
