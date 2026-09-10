@@ -1214,17 +1214,62 @@ app.post("/api/terminal/kill", (req, res) => {
   }
 });
 
-// ── REST API: POST /api/ai/orchestrate (Phase 5 SSE) ───────────────
+// ── Phase 5 Active SSE Orchestrations Registry (Resilient Reconnect) ───────────────
+const activeOrchestrations = new Map();
+
+function getActiveOrchestrationForProject(projectId) {
+  for (const [id, record] of activeOrchestrations.entries()) {
+    if (record.projectId === projectId && record.status === "running") {
+      return record;
+    }
+  }
+  return null;
+}
+
+function broadcastOrchEvent(record, payload) {
+  record.events.push(payload);
+  const dataStr = `data: ${JSON.stringify(payload)}\n\n`;
+  for (const clientRes of record.clients) {
+    try {
+      clientRes.write(dataStr);
+    } catch (err) {
+      // client connection closed
+    }
+  }
+}
+
+// ── REST API: GET /api/ai/orchestrate/active (Query ongoing task for project) ──
+app.get("/api/ai/orchestrate/active", (req, res) => {
+  try {
+    const { projectId } = req.query;
+    if (!projectId) {
+      return res.status(400).json({ error: "projectId is required" });
+    }
+    const record = getActiveOrchestrationForProject(projectId);
+    if (record) {
+      return res.json({
+        active: true,
+        executionId: record.executionId,
+        status: record.status,
+        currentStep: record.currentStep,
+        currentMessage: record.currentMessage,
+        prompt: record.prompt,
+        agentMode: record.agentMode,
+        startTime: record.startTime,
+      });
+    }
+    return res.json({ active: false });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── REST API: POST /api/ai/orchestrate (Phase 5 SSE with Reconnect Support) ──
 app.post("/api/ai/orchestrate", async (req, res) => {
   try {
-    const { projectId, prompt, memoryItems, agentMode } = req.body;
-    if (!projectId || !prompt) {
-      return res.status(400).json({ error: "projectId and prompt are required" });
-    }
-
-    // Sync Supabase project memory items to backend disk before running
-    if (memoryItems && Array.isArray(memoryItems)) {
-      aiMemory.saveMemory(projectId, memoryItems);
+    const { projectId, prompt, memoryItems, agentMode, executionId: requestedExecutionId } = req.body;
+    if (!projectId && !requestedExecutionId) {
+      return res.status(400).json({ error: "projectId or executionId is required" });
     }
 
     // Set up SSE headers
@@ -1235,26 +1280,118 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       "X-Accel-Buffering": "no",
     });
 
-    const sendEvent = (step, message) => {
-      res.write(`data: ${JSON.stringify({ type: "progress", step, message })}\n\n`);
-    };
+    // Check if re-attaching to existing active or recent orchestration
+    let record = requestedExecutionId ? activeOrchestrations.get(requestedExecutionId) : null;
+    if (!record && projectId) {
+      record = getActiveOrchestrationForProject(projectId);
+    }
 
-    // Keep-alive heartbeat
+    if (record) {
+      record.clients.add(res);
+
+      const heartbeat = setInterval(() => {
+        try { res.write(":\n\n"); } catch (e) {}
+      }, 10000);
+
+      req.on("close", () => {
+        clearInterval(heartbeat);
+        record.clients.delete(res);
+      });
+
+      // Replay all accumulated events to synchronize the reconnecting client
+      for (const ev of record.events) {
+        try {
+          res.write(`data: ${JSON.stringify(ev)}\n\n`);
+        } catch (e) {
+          break;
+        }
+      }
+
+      // If execution finished while client was disconnected, close stream
+      if (record.status === "completed" || record.status === "error") {
+        clearInterval(heartbeat);
+        record.clients.delete(res);
+        res.write("data: [DONE]\n\n");
+        res.end();
+      }
+      return;
+    }
+
+    // No existing orchestration running: start new task
+    if (!projectId || !prompt) {
+      res.write(`data: ${JSON.stringify({ type: "error", message: "projectId and prompt are required" })}\n\n`);
+      res.write("data: [DONE]\n\n");
+      return res.end();
+    }
+
+    // Sync Supabase project memory items to backend disk before running
+    if (memoryItems && Array.isArray(memoryItems)) {
+      aiMemory.saveMemory(projectId, memoryItems);
+    }
+
+    const executionId = `orch_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const newRecord = {
+      executionId,
+      projectId,
+      prompt,
+      agentMode,
+      startTime: Date.now(),
+      status: "running",
+      currentStep: "analyzing",
+      currentMessage: "Analyzing workspace and detecting mode...",
+      events: [],
+      clients: new Set([res]),
+      result: null,
+      error: null,
+    };
+    activeOrchestrations.set(executionId, newRecord);
+
+    // Announce initialization with executionId
+    broadcastOrchEvent(newRecord, { type: "init", executionId, projectId, status: "running" });
+
+    // Client heartbeat
     const heartbeat = setInterval(() => {
-      res.write(":\n\n");
+      try { res.write(":\n\n"); } catch (e) {}
     }, 10000);
 
-    try {
-      const result = await aiOrchestrator.orchestrate(projectId, prompt, sendEvent, agentMode);
-      res.write(`data: ${JSON.stringify({ type: "complete", result })}\n\n`);
-    } catch (err) {
-      console.error("Orchestration step failed:", err.message);
-      res.write(`data: ${JSON.stringify({ type: "error", message: err.message })}\n\n`);
-    } finally {
+    req.on("close", () => {
       clearInterval(heartbeat);
-      res.write("data: [DONE]\n\n");
-      res.end();
-    }
+      newRecord.clients.delete(res);
+    });
+
+    const sendEvent = (step, message) => {
+      newRecord.currentStep = step;
+      newRecord.currentMessage = message;
+      broadcastOrchEvent(newRecord, { type: "progress", step, message, executionId });
+    };
+
+    // Execute in background so client disconnect does not terminate task
+    (async () => {
+      try {
+        const result = await aiOrchestrator.orchestrate(projectId, prompt, sendEvent, agentMode);
+        newRecord.status = "completed";
+        newRecord.result = result;
+        broadcastOrchEvent(newRecord, { type: "complete", result, executionId });
+      } catch (err) {
+        console.error(`Orchestration [${executionId}] failed:`, err.message);
+        newRecord.status = "error";
+        newRecord.error = err.message;
+        broadcastOrchEvent(newRecord, { type: "error", message: err.message, executionId });
+      } finally {
+        clearInterval(heartbeat);
+        for (const clientRes of newRecord.clients) {
+          try {
+            clientRes.write("data: [DONE]\n\n");
+            clientRes.end();
+          } catch (e) {}
+        }
+        newRecord.clients.clear();
+        // Retain completed execution record in memory for 15 minutes to allow reconnecting clients to receive final results
+        setTimeout(() => {
+          activeOrchestrations.delete(executionId);
+        }, 15 * 60 * 1000);
+      }
+    })();
   } catch (error) {
     console.error("POST /api/ai/orchestrate failed:", error.message);
     if (!res.headersSent) {
@@ -1527,6 +1664,9 @@ app.post("/api/company/approve", (req, res) => {
 
     approval.status = "approved";
     companyMemory.saveCompanyState(projectId, state);
+    if (typeof companyOrchestrator.notifyApproval === "function") {
+      companyOrchestrator.notifyApproval(approvalId, "approved");
+    }
 
     res.json({ success: true, state });
   } catch (error) {
@@ -1551,6 +1691,9 @@ app.post("/api/company/reject", (req, res) => {
 
     approval.status = "rejected";
     companyMemory.saveCompanyState(projectId, state);
+    if (typeof companyOrchestrator.notifyApproval === "function") {
+      companyOrchestrator.notifyApproval(approvalId, "rejected");
+    }
 
     res.json({ success: true, state });
   } catch (error) {

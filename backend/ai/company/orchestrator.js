@@ -10,6 +10,9 @@ const terminalService = require("../../services/terminal");
 
 const WORKSPACES_DIR = path.join(__dirname, "..", "..", "workspaces");
 
+const EventEmitter = require("events");
+const approvalEmitter = new EventEmitter();
+
 /**
  * Helper to check if proposed changes or task require human approval.
  */
@@ -48,25 +51,79 @@ function checkApprovalRequirement(task, proposedChanges = []) {
 }
 
 /**
- * Poll state for human approval decision.
+ * Notify waiting orchestration of approval decision.
+ */
+function notifyApproval(approvalId, decision) {
+  approvalEmitter.emit(`approval:${approvalId}`, decision);
+}
+
+/**
+ * Poll state for human approval decision with immediate event-driven resolution.
  */
 async function waitForApproval(projectId, approvalId, bus) {
-  let attempts = 0;
-  // Wait up to 10 minutes (600 attempts * 1000ms)
-  while (attempts < 600) {
-    attempts++;
-    await new Promise(r => setTimeout(r, 1000));
-    const state = loadCompanyState(projectId);
-    const approval = state.pendingApprovals?.find(a => a.id === approvalId);
-    if (!approval) return false;
-    if (approval.status === "approved") {
-      return true;
-    }
-    if (approval.status === "rejected") {
-      return false;
-    }
-  }
-  return false;
+  return new Promise((resolve) => {
+    let resolved = false;
+    let fallbackPoll = null;
+
+    const cleanup = () => {
+      resolved = true;
+      approvalEmitter.off(`approval:${approvalId}`, onDecision);
+      if (fallbackPoll) clearInterval(fallbackPoll);
+    };
+
+    const onDecision = (decision) => {
+      if (resolved) return;
+      cleanup();
+      resolve(decision === "approved");
+    };
+
+    approvalEmitter.once(`approval:${approvalId}`, onDecision);
+
+    // Initial check
+    try {
+      const state = loadCompanyState(projectId);
+      const approval = state.pendingApprovals?.find(a => a.id === approvalId);
+      if (approval) {
+        if (approval.status === "approved") {
+          cleanup();
+          return resolve(true);
+        }
+        if (approval.status === "rejected") {
+          cleanup();
+          return resolve(false);
+        }
+      }
+    } catch (e) {}
+
+    // Polling fallback every 250ms (up to 10 minutes: 2400 * 250ms)
+    let attempts = 0;
+    fallbackPoll = setInterval(() => {
+      if (resolved) return;
+      attempts++;
+      if (attempts > 2400) {
+        cleanup();
+        return resolve(false);
+      }
+      try {
+        const s = loadCompanyState(projectId);
+        const app = s.pendingApprovals?.find(a => a.id === approvalId);
+        if (!app) {
+          cleanup();
+          return resolve(false);
+        }
+        if (app.status === "approved") {
+          cleanup();
+          return resolve(true);
+        }
+        if (app.status === "rejected") {
+          cleanup();
+          return resolve(false);
+        }
+      } catch (e) {
+        // tolerate brief file lock during concurrent write
+      }
+    }, 250);
+  });
 }
 
 /**
@@ -749,4 +806,5 @@ YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT:
 
 module.exports = {
   orchestrateCompany,
+  notifyApproval,
 };

@@ -9,7 +9,7 @@ import { generateProject, chatWithAI } from "@/lib/generation";
 import { updateProjectStatus, setDeployedUrl } from "@/lib/projects";
 import { loadWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
 import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
-import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
+import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, checkActiveOrchestration, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
 
 import type { Project } from "@/types/project";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
@@ -1060,6 +1060,73 @@ project-root/
       setIsChatSending(false);
     }
   }
+
+  // Resilient Orchestration: automatically reconnect to active background task if user refreshed or navigated away
+  useEffect(() => {
+    if (!project?.id) return;
+    let isMounted = true;
+
+    const reconnectIfActive = async () => {
+      try {
+        const activeInfo = await checkActiveOrchestration(project.id);
+        if (activeInfo && activeInfo.active && isMounted) {
+          setIsChatSending(true);
+          addLog(`Reconnecting to active orchestration: ${activeInfo.currentMessage || "in progress"}...`, "info");
+          updateStep(activeInfo.currentStep || "analyzing", "running", activeInfo.currentMessage || "In progress", 50);
+
+          const result = await streamOrchestrate(
+            project.id,
+            activeInfo.prompt || "",
+            (step, message) => {
+              const stepMap: Record<string, string> = {
+                analyzing: "analyzing",
+                planning: "planning",
+                generating: "generating",
+                validating: "validating",
+              };
+              const mappedStep = stepMap[step] || "generating";
+              updateStep(mappedStep, "running", message, 50);
+            },
+            memories,
+            activeInfo.agentMode,
+            activeInfo.executionId
+          );
+
+          if (isMounted) {
+            updateStep("analyzing", "completed", "Done", 100);
+            updateStep("planning", "completed", "Done", 100);
+            updateStep("generating", "completed", "Done", 100);
+
+            const summaryMsg = `**Mode**: ${result.mode?.toUpperCase() || "ORCHESTRATE"}\n\n${result.explanation || ""}`;
+            const assistantMsg = await addChat(supabase, project.id, "assistant", summaryMsg);
+            setChats((prev) => [...prev, assistantMsg]);
+
+            if (result.files && result.files.length > 0) {
+              setPendingChanges(result.files);
+              setPendingGoal(result.goal || "Apply AI modifications");
+              setPendingExplanation(result.explanation || "");
+              setPendingTaskId(result.taskId || null);
+              setPermissionOpen(true);
+              addLog(`AI generated patches for ${result.files.length} files. Waiting for approval...`, "info");
+            } else {
+              setProgressSteps([]);
+              addLog(`AI orchestration completed successfully.`, "success");
+            }
+          }
+        }
+      } catch (e: any) {
+        console.warn("No active orchestration to reconnect to or connection settled:", e.message);
+      } finally {
+        if (isMounted) setIsChatSending(false);
+      }
+    };
+
+    reconnectIfActive();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [project?.id]);
 
   const handleRetry = useCallback(() => {
     const targetPrompt = lastPromptSent.trim() || prompt.trim();

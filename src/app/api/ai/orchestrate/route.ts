@@ -2,20 +2,39 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const projectId = searchParams.get("projectId");
+    if (!projectId) {
+      return NextResponse.json({ error: "projectId is required" }, { status: 400 });
+    }
+
+    const response = await backendFetch(`/api/ai/orchestrate/active?projectId=${encodeURIComponent(projectId)}`);
+    if (!response.ok) {
+      return NextResponse.json({ active: false });
+    }
+    const data = await response.json();
+    return NextResponse.json(data);
+  } catch (error: unknown) {
+    return handleBackendError(error);
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
 
-    const { projectId, prompt, memoryItems, agentMode } = await request.json();
-    if (!projectId || !prompt) {
-      return NextResponse.json({ error: "projectId and prompt are required" }, { status: 400 });
+    const { projectId, prompt, memoryItems, agentMode, executionId } = await request.json();
+    if (!projectId && !executionId) {
+      return NextResponse.json({ error: "projectId or executionId is required" }, { status: 400 });
     }
 
     // Call Express orchestrate endpoint
     const response = await backendFetch("/api/ai/orchestrate", {
       method: "POST",
-      body: { projectId, prompt, memoryItems, agentMode },
+      body: { projectId, prompt, memoryItems, agentMode, executionId },
     });
 
     if (!response.ok) {

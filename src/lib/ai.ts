@@ -22,18 +22,40 @@ export interface ExecutionResult {
   error?: string;
 }
 
+export interface ActiveOrchestrationInfo {
+  active: boolean;
+  executionId?: string;
+  status?: string;
+  currentStep?: string;
+  currentMessage?: string;
+  prompt?: string;
+  agentMode?: string;
+  startTime?: number;
+}
+
+export async function checkActiveOrchestration(projectId: string): Promise<ActiveOrchestrationInfo> {
+  try {
+    const res = await fetch(`/api/ai/orchestrate?projectId=${encodeURIComponent(projectId)}`);
+    if (!res.ok) return { active: false };
+    return await res.json();
+  } catch {
+    return { active: false };
+  }
+}
+
 // Phase 5 Orchestrator & Undo APIs
 export async function streamOrchestrate(
   projectId: string,
   prompt: string,
   onProgress: (step: string, message: string) => void,
   memoryItems?: MemoryItem[],
-  agentMode?: string
-): Promise<{ mode: string; goal: string; explanation: string; files: ExecutionResultFile[]; taskId?: string }> {
+  agentMode?: string,
+  executionId?: string
+): Promise<{ mode: string; goal: string; explanation: string; files: ExecutionResultFile[]; taskId?: string; executionId?: string }> {
   const response = await fetch("/api/ai/orchestrate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId, prompt, memoryItems, agentMode }),
+    body: JSON.stringify({ projectId, prompt, memoryItems, agentMode, executionId }),
   });
 
   if (!response.ok) {
@@ -47,6 +69,7 @@ export async function streamOrchestrate(
   let currentData = "";
   let finalResult: any = null;
   let taskId: string | undefined = undefined;
+  let currentExecutionId: string | undefined = executionId;
   let serverError: string | null = null;
 
   const handleDataString = (rawJson: string) => {
@@ -61,7 +84,10 @@ export async function streamOrchestrate(
     }
 
     if (event) {
-      if (event.type === "progress") {
+      if (event.type === "init" && event.executionId) {
+        currentExecutionId = event.executionId;
+      } else if (event.type === "progress") {
+        if (event.executionId) currentExecutionId = event.executionId;
         onProgress(event.step, event.message);
       } else if (event.type === "complete" && event.result) {
         finalResult = event.result;
@@ -123,7 +149,7 @@ export async function streamOrchestrate(
     throw new Error("Orchestration stream completed without result payload. Click Retry to run again.");
   }
 
-  return { ...finalResult, taskId };
+  return { ...finalResult, taskId, executionId: currentExecutionId };
 }
 
 export async function applyChanges(
