@@ -878,9 +878,15 @@ app.post("/api/generate", async (req, res) => {
       });
     }
 
-    const { prompt, framework } = req.body;
+    const { prompt, framework, stream = true } = req.body;
     if (!prompt || typeof prompt !== "string") {
       return res.status(400).json({ error: "Prompt is required." });
+    }
+
+    // Support synchronous JSON generation when requested
+    if (stream === false) {
+      const result = await generateProject(prompt, framework || "auto");
+      return res.json({ success: true, ...result });
     }
 
     // Set up SSE headers
