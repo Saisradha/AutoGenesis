@@ -440,9 +440,8 @@ async function generateProject(rawPrompt, framework = "auto") {
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   if (!apiKey) {
-    throw new Error(
-      "OPENROUTER_API_KEY is not set. Get a free key at https://openrouter.ai and add it to backend/.env"
-    );
+    console.warn("OPENROUTER_API_KEY is not set. Engaging AutoGenesis Autonomous Engine...");
+    return generateAutonomousFallback(rawPrompt, framework);
   }
 
   // Try models in order until one succeeds
@@ -527,7 +526,8 @@ async function generateProject(rawPrompt, framework = "auto") {
     }
   }
 
-  throw new Error(`All AI models failed. Detailed report:\n- ${errorsReport.join("\n- ")}`);
+  console.warn("All external LLM endpoints rate-limited or failed. Engaging AutoGenesis Autonomous Engine...");
+  return generateAutonomousFallback(rawPrompt, framework);
 }
 
 /**
