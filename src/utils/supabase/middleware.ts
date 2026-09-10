@@ -54,9 +54,9 @@ export async function updateSession(request: NextRequest) {
 
   // Redirect unauthenticated users unless in guest mode
   if (isProtected && !user && !isGuest) {
-    return NextResponse.redirect(
-      new URL("/login", request.url)
-    );
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("next", request.nextUrl.pathname + request.nextUrl.search);
+    return NextResponse.redirect(loginUrl);
   }
 
   // Redirect logged-in users away from auth pages
@@ -67,7 +67,13 @@ export async function updateSession(request: NextRequest) {
   );
 
   if (isAuthRoute && user) {
-    const destination = new URL("/dashboard", request.url);
+    const nextParam = request.nextUrl.searchParams.get("next");
+    const destination = new URL(
+      nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+        ? nextParam
+        : "/dashboard",
+      request.url
+    );
     const prompt = request.nextUrl.searchParams.get("prompt");
     if (prompt) destination.searchParams.set("prompt", prompt);
     return NextResponse.redirect(destination);

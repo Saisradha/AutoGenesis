@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { LogoIcon } from "@/components/Logo";
+import { logSafeAuthDiagnostic, classifyAuthError } from "@/lib/authErrorMapper";
 
 type AuthView = "main" | "phone" | "otp";
 
@@ -210,9 +211,13 @@ function LoginContent() {
   // ?prompt= ; carry it through to wherever the user lands next instead of
   // silently dropping it.
   const pendingPrompt = searchParams.get("prompt");
-  const dashboardDestination = pendingPrompt
-    ? `/dashboard?prompt=${encodeURIComponent(pendingPrompt)}`
-    : "/dashboard";
+  const nextParam = searchParams.get("next");
+  const dashboardDestination =
+    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+      ? nextParam
+      : pendingPrompt
+      ? `/dashboard?prompt=${encodeURIComponent(pendingPrompt)}`
+      : "/dashboard";
 
   /* helper: detect unreachable Supabase (DNS NXDOMAIN or network offline) */
   const isSupabaseNetworkError = (err: any): boolean => {
@@ -330,9 +335,17 @@ function LoginContent() {
         cleanEmail,
         redirectUrl ? { redirectTo: redirectUrl } : undefined
       );
+      logSafeAuthDiagnostic({
+        operation: "resetPassword",
+        success: !resetErr,
+        status: resetErr?.status,
+        code: resetErr?.code,
+        message: resetErr?.message,
+      });
       setActionLoading(false);
       if (resetErr) {
-        setError(resetErr.message);
+        const classified = classifyAuthError(resetErr);
+        setError(classified.userMessage);
       } else {
         setSuccess(
           `Password reset link sent to ${cleanEmail}! Please check your inbox and spam folder.`
@@ -340,7 +353,8 @@ function LoginContent() {
       }
     } catch (err: any) {
       setActionLoading(false);
-      setError(err?.message || "Failed to send password reset email.");
+      const classified = classifyAuthError(err);
+      setError(classified.userMessage);
     }
   };
 
@@ -357,9 +371,17 @@ function LoginContent() {
         type: "signup",
         email: cleanEmail,
       });
+      logSafeAuthDiagnostic({
+        operation: "resendVerification",
+        success: !resendErr,
+        status: resendErr?.status,
+        code: resendErr?.code,
+        message: resendErr?.message,
+      });
       setActionLoading(false);
       if (resendErr) {
-        setError(resendErr.message);
+        const classified = classifyAuthError(resendErr);
+        setError(classified.userMessage);
       } else {
         setSuccess(
           `Verification link sent to ${cleanEmail}! Please check your email inbox and spam folder.`
@@ -367,7 +389,8 @@ function LoginContent() {
       }
     } catch (err: any) {
       setActionLoading(false);
-      setError(err?.message || "Failed to resend confirmation email.");
+      const classified = classifyAuthError(err);
+      setError(classified.userMessage);
     }
   };
 
@@ -389,31 +412,31 @@ function LoginContent() {
         email: cleanEmail,
         password,
       });
+
+      // Safe diagnostic logging as required by Step 2
+      logSafeAuthDiagnostic({
+        operation: "signInWithPassword",
+        success: !error && !!data?.session,
+        status: error?.status,
+        code: error?.code,
+        message: error?.message,
+        hasUser: !!data?.user,
+        hasSession: !!data?.session,
+        isEmailConfirmed: !!data?.user?.email_confirmed_at,
+      });
+
       if (error) {
         setLoading(false);
-        if (isSupabaseNetworkError(error)) {
+        const classified = classifyAuthError(error);
+        if (classified.type === "network_offline") {
           setSupabaseOffline(true);
-          setError(
-            "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
-            "The server domain cannot be reached. Free-tier Supabase projects pause after 7 days of inactivity. " +
-            "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
-          );
-          return;
         }
-        const lower = error.message.toLowerCase();
-        if (lower.includes("invalid login credentials") || lower.includes("invalid credentials")) {
-          setShowRecoveryActions(true);
-          setError(
-            "Invalid email or password. If you forgot your password, please click Forgot Password or reset below. If you previously signed in using GitHub or Google, please use the social login buttons."
-          );
-        } else if (lower.includes("email not confirmed")) {
-          setShowRecoveryActions(true);
-          setError(
-            "Your email address is not yet confirmed. Please verify your email before logging in. Check your inbox and spam folder, or click Resend below."
-          );
-        } else {
-          setError(error.message);
-        }
+        setShowRecoveryActions(
+          classified.type === "invalid_credentials" ||
+          classified.type === "email_not_confirmed" ||
+          classified.type === "timeout"
+        );
+        setError(classified.userMessage);
         return;
       }
 
@@ -424,10 +447,16 @@ function LoginContent() {
       }
     } catch (err: any) {
       setLoading(false);
-      setSupabaseOffline(true);
-      setError(
-        "Unable to reach Supabase project. Please check your internet connection or continue in Guest Developer Mode below."
-      );
+      logSafeAuthDiagnostic({
+        operation: "signInWithPassword",
+        success: false,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      const classified = classifyAuthError(err);
+      if (classified.type === "network_offline") {
+        setSupabaseOffline(true);
+      }
+      setError(classified.userMessage);
     }
   };
 

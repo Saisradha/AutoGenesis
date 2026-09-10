@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Mail, User, Eye, EyeOff, Sparkles, CheckCircle2, Zap, ExternalLink, Loader2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { LogoIcon } from "@/components/Logo";
+import { logSafeAuthDiagnostic, classifyAuthError } from "@/lib/authErrorMapper";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -266,27 +267,26 @@ function SignUpContent() {
         options: { data: { full_name: cleanName } },
       });
 
+      // Safe diagnostic logging as required by Step 2
+      logSafeAuthDiagnostic({
+        operation: "signUp",
+        success: !signUpError && !!signUpData?.user,
+        status: signUpError?.status,
+        code: signUpError?.code,
+        message: signUpError?.message,
+        hasUser: !!signUpData?.user,
+        hasSession: !!signUpData?.session,
+        isEmailConfirmed: !!signUpData?.user?.email_confirmed_at,
+      });
+
       if (signUpError) {
-        if (isSupabaseNetworkError(signUpError)) {
-          setSupabaseOffline(true);
-          setError(
-            "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
-            "The server domain cannot be reached. " +
-            "Free-tier Supabase projects pause after 7 days of inactivity. " +
-            "Please unpause it in your Supabase dashboard or continue in Guest Developer Mode below."
-          );
-          setLoading(false);
-          return;
-        }
-        if (signUpError.message.toLowerCase().includes("user already registered")) {
-          setShowRecoveryActions(true);
-          setError(
-            "An account with " + cleanEmail + " already exists. You can sign in below, send a password reset link, or sign in using Google or GitHub."
-          );
-        } else {
-          setError(signUpError.message);
-        }
         setLoading(false);
+        const classified = classifyAuthError(signUpError);
+        if (classified.type === "network_offline") {
+          setSupabaseOffline(true);
+        }
+        setShowRecoveryActions(classified.type === "user_already_exists");
+        setError(classified.userMessage);
         return;
       }
 
@@ -298,7 +298,7 @@ function SignUpContent() {
       ) {
         setShowRecoveryActions(true);
         setError(
-          "An account with " + cleanEmail + " already exists. You can sign in below, send a password reset link, or sign in using Google or GitHub."
+          "An account with " + cleanEmail + " already exists. Please sign in or use your registered social login button."
         );
         setLoading(false);
         return;

@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { classifyAuthError, logSafeAuthDiagnostic } from "@/lib/authErrorMapper";
 
 describe("Phase 17 — Multi-Provider Authentication Flow Verification", () => {
   // 1. Phone number sanitization to E.164
@@ -53,6 +54,7 @@ describe("Phase 17 — Multi-Provider Authentication Flow Verification", () => {
   it("safely resolves valid relative redirect destinations", () => {
     expect(sanitizeNext("/dashboard?prompt=hello")).toBe("/dashboard?prompt=hello");
     expect(sanitizeNext("/workspace/proj-123")).toBe("/workspace/proj-123");
+    expect(sanitizeNext("/workspace")).toBe("/workspace");
   });
 
   it("prevents open redirects and defaults to /dashboard on malicious paths", () => {
@@ -76,60 +78,92 @@ describe("Phase 17 — Multi-Provider Authentication Flow Verification", () => {
     expect(msg).toContain("GitHub/OAuth authentication was either cancelled or the session expired");
   });
 
-  // 5. Auth Error Mapping & Recovery Helper
-  function classifyAuthError(message: string): { type: string; userMessage: string; showRecovery: boolean } {
-    const lower = message.toLowerCase();
-    if (lower.includes("invalid login credentials") || lower.includes("invalid credentials")) {
-      return {
-        type: "invalid_credentials",
-        userMessage: "Invalid email or password. If you forgot your password, please click Forgot Password or reset below. If you previously signed in using GitHub or Google, please use the social login buttons.",
-        showRecovery: true,
-      };
-    }
-    if (lower.includes("email not confirmed")) {
-      return {
-        type: "unconfirmed_email",
-        userMessage: "Your email address is not yet confirmed. Please verify your email before logging in. Check your inbox and spam folder, or click Resend below.",
-        showRecovery: true,
-      };
-    }
-    if (lower.includes("user already registered") || lower.includes("user already exists")) {
-      return {
-        type: "account_exists",
-        userMessage: "An account with this email already exists. You can sign in below, send a password reset link, or sign in using Google or GitHub.",
-        showRecovery: true,
-      };
-    }
-    return {
-      type: "generic",
-      userMessage: message,
-      showRecovery: false,
-    };
-  }
-
-  it("maps invalid credentials to actionable message without telling user to signup", () => {
-    const res = classifyAuthError("Invalid login credentials");
+  // 5. Centralized Auth Error Classification Tests
+  it("classifies invalid credentials with clear OAuth explanation without misleading signup prompt", () => {
+    const res = classifyAuthError({
+      message: "Invalid login credentials",
+      status: 400,
+      code: "invalid_credentials",
+    });
     expect(res.type).toBe("invalid_credentials");
-    expect(res.showRecovery).toBe(true);
-    expect(res.userMessage).not.toContain("click Sign Up below");
-    expect(res.userMessage).toContain("GitHub or Google");
+    expect(res.userMessage).toContain("Invalid email or password");
+    expect(res.userMessage).toContain("Google or GitHub");
+    expect(res.userMessage).not.toContain("Sign Up below to create an account");
   });
 
-  it("maps unconfirmed email correctly with verification instructions", () => {
-    const res = classifyAuthError("Email not confirmed");
-    expect(res.type).toBe("unconfirmed_email");
-    expect(res.showRecovery).toBe(true);
-    expect(res.userMessage).toContain("Please verify your email");
+  it("classifies unconfirmed email correctly with verification instructions", () => {
+    const res = classifyAuthError({
+      message: "Email not confirmed",
+      status: 400,
+      code: "email_not_confirmed",
+    });
+    expect(res.type).toBe("email_not_confirmed");
+    expect(res.userMessage).toContain("Please verify your email before logging in");
   });
 
-  it("maps duplicate account signup errors with recovery actions", () => {
-    const res = classifyAuthError("User already registered");
-    expect(res.type).toBe("account_exists");
-    expect(res.showRecovery).toBe(true);
+  it("classifies duplicate account signup errors with recovery context", () => {
+    const res = classifyAuthError({
+      message: "User already registered",
+      status: 422,
+      code: "user_already_exists",
+    });
+    expect(res.type).toBe("user_already_exists");
     expect(res.userMessage).toContain("An account with this email already exists");
   });
 
-  // 6. Supabase enumeration detection
+  it("classifies HTTP 504 Gateway Timeout into service timeout notice", () => {
+    const res = classifyAuthError({
+      message: "{}",
+      status: 504,
+      code: undefined,
+    });
+    expect(res.type).toBe("timeout");
+    expect(res.userMessage).toContain("Authentication service request timed out");
+  });
+
+  it("classifies network errors accurately", () => {
+    const res = classifyAuthError(new Error("Failed to fetch"));
+    expect(res.type).toBe("network_offline");
+    expect(res.userMessage).toContain("Unable to reach the authentication service");
+  });
+
+  // 6. Safe Diagnostic Logging Contract
+  it("logs safe diagnostic telemetry without exposing passwords, tokens, or cookies", () => {
+    const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    logSafeAuthDiagnostic({
+      operation: "signInWithPassword",
+      success: false,
+      status: 400,
+      code: "invalid_credentials",
+      message: "Invalid login credentials",
+      hasUser: false,
+      hasSession: false,
+      isEmailConfirmed: false,
+    });
+
+    expect(consoleSpy).toHaveBeenCalled();
+    const loggedOutput = consoleSpy.mock.calls[0][1];
+    const parsed = JSON.parse(loggedOutput);
+
+    expect(parsed.operation).toBe("signInWithPassword");
+    expect(parsed.status).toBe(400);
+    expect(parsed.code).toBe("invalid_credentials");
+    expect(parsed.hasUser).toBe(false);
+    expect(parsed.hasSession).toBe(false);
+
+    // Verify absolutely no sensitive keys exist in logged payload
+    expect(parsed.password).toBeUndefined();
+    expect(parsed.token).toBeUndefined();
+    expect(parsed.access_token).toBeUndefined();
+    expect(parsed.refresh_token).toBeUndefined();
+    expect(parsed.cookie).toBeUndefined();
+    expect(parsed.secret).toBeUndefined();
+
+    consoleSpy.mockRestore();
+  });
+
+  // 7. Supabase enumeration detection
   function isExistingUserFromIdentities(user: { identities?: any[] } | null): boolean {
     return !!(user && Array.isArray(user.identities) && user.identities.length === 0);
   }

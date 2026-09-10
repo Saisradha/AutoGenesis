@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/client";
+import { logSafeAuthDiagnostic, classifyAuthError } from "@/lib/authErrorMapper";
 
 export interface AuthState {
   user: User | null;
@@ -84,9 +85,22 @@ export function useAuth() {
           email: email.trim().toLowerCase(),
           password,
         });
+
+        logSafeAuthDiagnostic({
+          operation: "signInWithPassword",
+          success: !signInErr && !!data?.session,
+          status: signInErr?.status,
+          code: signInErr?.code,
+          message: signInErr?.message,
+          hasUser: !!data?.user,
+          hasSession: !!data?.session,
+          isEmailConfirmed: !!data?.user?.email_confirmed_at,
+        });
+
         setLoading(false);
         if (signInErr) {
-          setError(signInErr.message);
+          const classified = classifyAuthError(signInErr);
+          setError(classified.userMessage);
           return { data: null, error: signInErr };
         }
         setUser(data.user);
@@ -94,8 +108,8 @@ export function useAuth() {
         return { data, error: null };
       } catch (err: unknown) {
         setLoading(false);
-        const errMsg = err instanceof Error ? err.message : "Authentication service unreachable";
-        setError(errMsg);
+        const classified = classifyAuthError(err);
+        setError(classified.userMessage);
         return { data: null, error: err };
       }
     },
@@ -112,9 +126,22 @@ export function useAuth() {
           password,
           options: fullName ? { data: { full_name: fullName.trim() } } : undefined,
         });
+
+        logSafeAuthDiagnostic({
+          operation: "signUp",
+          success: !signUpErr && !!data?.user,
+          status: signUpErr?.status,
+          code: signUpErr?.code,
+          message: signUpErr?.message,
+          hasUser: !!data?.user,
+          hasSession: !!data?.session,
+          isEmailConfirmed: !!data?.user?.email_confirmed_at,
+        });
+
         setLoading(false);
         if (signUpErr) {
-          setError(signUpErr.message);
+          const classified = classifyAuthError(signUpErr);
+          setError(classified.userMessage);
           return { data: null, error: signUpErr };
         }
         if (data.session) {
@@ -124,8 +151,8 @@ export function useAuth() {
         return { data, error: null };
       } catch (err: unknown) {
         setLoading(false);
-        const errMsg = err instanceof Error ? err.message : "Sign up service unreachable";
-        setError(errMsg);
+        const classified = classifyAuthError(err);
+        setError(classified.userMessage);
         return { data: null, error: err };
       }
     },
