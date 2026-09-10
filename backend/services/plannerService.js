@@ -119,8 +119,6 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
         }),
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
-
       if (!response.ok) {
         const errText = await response.text();
         errorsReport.push(`${model}: HTTP ${response.status} (${errText.slice(0, 100)})`);
@@ -139,11 +137,12 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
       }
       return markdown.trim();
     } catch (error) {
-      clearTimeout(timeoutId);
       const isTimeout = error.name === "AbortError";
-      const msg = isTimeout ? "Request timed out (20s)" : error.message;
+      const msg = isTimeout ? "Request timed out" : error.message;
       console.warn(`[PlannerService] PRD generation attempt error with model ${model}: ${msg}`);
       errorsReport.push(`${model}: ${msg}`);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -240,7 +239,6 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
         }),
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const errText = await response.text();
@@ -260,11 +258,12 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
       }
       return markdown.trim();
     } catch (error) {
-      clearTimeout(timeoutId);
       const isTimeout = error.name === "AbortError";
       const msg = isTimeout ? "Request timed out (20s)" : error.message;
       console.warn(`[PlannerService] Implementation plan error with model ${model}: ${msg}`);
       errorsReport.push(`${model}: ${msg}`);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -577,8 +576,6 @@ Respond ONLY with a valid JSON object matching this exact schema:
         }),
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
-
       if (response.ok) {
         const data = await response.json();
         const rawContent = data.choices?.[0]?.message?.content || "";
@@ -598,6 +595,8 @@ Respond ONLY with a valid JSON object matching this exact schema:
         }
       }
     } catch {
+      // Ignore and proceed to next model
+    } finally {
       clearTimeout(timeoutId);
     }
   }
@@ -674,8 +673,6 @@ Output ONLY the revised Markdown without preamble or code wrapper fences.`;
         }),
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
-
       if (response.ok) {
         const data = await response.json();
         const content = data.choices?.[0]?.message?.content?.trim() || "";
@@ -684,6 +681,8 @@ Output ONLY the revised Markdown without preamble or code wrapper fences.`;
         }
       }
     } catch {
+      // Try next candidate
+    } finally {
       clearTimeout(timeoutId);
     }
   }
@@ -814,8 +813,6 @@ Respond ONLY with a valid JSON object matching this schema:
         }),
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
-
       if (response.ok) {
         const data = await response.json();
         const rawContent = data.choices?.[0]?.message?.content || "";
@@ -833,6 +830,8 @@ Respond ONLY with a valid JSON object matching this schema:
         } catch {}
       }
     } catch {
+      // Try next candidate
+    } finally {
       clearTimeout(timeoutId);
     }
   }
@@ -906,8 +905,6 @@ Output ONLY the revised Markdown without preamble or code block fences.`;
         }),
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
-
       if (response.ok) {
         const data = await response.json();
         const content = data.choices?.[0]?.message?.content?.trim() || "";
@@ -916,6 +913,8 @@ Output ONLY the revised Markdown without preamble or code block fences.`;
         }
       }
     } catch {
+      // Try next candidate
+    } finally {
       clearTimeout(timeoutId);
     }
   }

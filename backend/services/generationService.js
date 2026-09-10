@@ -479,8 +479,6 @@ async function generateProject(rawPrompt, framework = "auto") {
           signal: controller.signal,
         });
 
-        clearTimeout(timeoutId);
-
         if (response.status === 429) {
           console.warn(`Model ${model} rate-limited (HTTP 429). Fast failover to next candidate...`);
           errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
@@ -516,10 +514,11 @@ async function generateProject(rawPrompt, framework = "auto") {
 
         return projectPayload;
       } catch (err) {
-        clearTimeout(timeoutId);
         errorsReport.push(`${model}: ${err.message}`);
         console.error(`Error with model ${model}:`, err.message);
         break;
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
 
