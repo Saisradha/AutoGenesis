@@ -4,8 +4,14 @@ const path = require("path");
 const fs = require("fs");
 
 const WORKSPACES_DIR = path.join(__dirname, "..", "workspaces");
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || "autogenesis-enterprise-secret-key-32b"; // Must be 32 chars
-const KEY_BUFFER = crypto.scryptSync(ENCRYPTION_KEY, "salt", 32);
+
+function getKeyBuffer() {
+  const key = process.env.ENCRYPTION_KEY;
+  if (!key || key.trim().length < 32) {
+    throw new Error("FATAL: ENCRYPTION_KEY is required and must be at least 32 characters long.");
+  }
+  return crypto.scryptSync(key.trim(), "autogenesis_secure_salt_2026", 32);
+}
 
 // Token Store (In-memory + Persisted to disk)
 const TOKEN_STORE_FILE = path.join(__dirname, "..", "data", "tokens.json");
@@ -19,7 +25,7 @@ function ensureDataDir() {
 function encrypt(text) {
   if (!text) return "";
   const iv = crypto.randomBytes(16);
-  const cipher = crypto.createCipheriv("aes-256-gcm", KEY_BUFFER, iv);
+  const cipher = crypto.createCipheriv("aes-256-gcm", getKeyBuffer(), iv);
   let encrypted = cipher.update(text, "utf8", "hex");
   encrypted += cipher.final("hex");
   const authTag = cipher.getAuthTag().toString("hex");
@@ -34,7 +40,7 @@ function decrypt(cipherText) {
     const iv = Buffer.from(parts[0], "hex");
     const authTag = Buffer.from(parts[1], "hex");
     const encrypted = parts[2];
-    const decipher = crypto.createDecipheriv("aes-256-gcm", KEY_BUFFER, iv);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", getKeyBuffer(), iv);
     decipher.setAuthTag(authTag);
     let decrypted = decipher.update(encrypted, "hex", "utf8");
     decrypted += decipher.final("utf8");

@@ -6,8 +6,8 @@
 function validateEnv() {
   const isProduction = process.env.NODE_ENV === 'production';
 
-  const requiredKeys = ['OPENROUTER_API_KEY'];
-  const missing = requiredKeys.filter((key) => !process.env[key]);
+  const requiredKeys = ['OPENROUTER_API_KEY', 'ENCRYPTION_KEY'];
+  const missing = requiredKeys.filter((key) => !process.env[key] || !process.env[key].trim());
 
   if (missing.length > 0) {
     console.error(
@@ -15,6 +15,13 @@ function validateEnv() {
     );
     console.error(
       'Please configure your environment variables before starting the backend server.\n'
+    );
+    process.exit(1);
+  }
+
+  if (process.env.ENCRYPTION_KEY.trim().length < 32) {
+    console.error(
+      '\n❌ FATAL: ENCRYPTION_KEY must be at least 32 characters long for AES-256 security.'
     );
     process.exit(1);
   }
