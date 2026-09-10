@@ -93,9 +93,12 @@ function isRetryableError(status, errorMessage = "") {
   return false;
 }
 
+const DEFAULT_MODEL_TIMEOUT_MS = 6000;
+
 module.exports = {
   DEFAULT_PRIMARY_MODEL,
   DEFAULT_FALLBACK_MODELS,
+  DEFAULT_MODEL_TIMEOUT_MS,
   getPrimaryModel,
   getFallbackModels,
   getModelCandidates,

@@ -98,7 +98,7 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
 
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -219,7 +219,7 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
 
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -555,7 +555,7 @@ Respond ONLY with a valid JSON object matching this exact schema:
   const modelsToTry = aiModels.getModelCandidates();
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -653,7 +653,7 @@ Output ONLY the revised Markdown without preamble or code wrapper fences.`;
   const modelsToTry = aiModels.getModelCandidates();
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 16000);
+    const timeoutId = setTimeout(() => controller.abort(), (aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000) * 1.5);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -792,7 +792,7 @@ Respond ONLY with a valid JSON object matching this schema:
   const modelsToTry = aiModels.getModelCandidates();
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -885,7 +885,7 @@ Output ONLY the revised Markdown without preamble or code block fences.`;
   const modelsToTry = aiModels.getModelCandidates();
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 16000);
+    const timeoutId = setTimeout(() => controller.abort(), (aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000) * 1.5);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",

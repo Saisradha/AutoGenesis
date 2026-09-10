@@ -455,7 +455,7 @@ async function generateProject(rawPrompt, framework = "auto") {
 
     while (retries >= 0) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 25000); // 25s connection timeout
+      const timeoutId = setTimeout(() => controller.abort(), 12000); // 12s connection timeout
 
       try {
         const response = await fetch(OPENROUTER_API_URL, {
@@ -482,11 +482,9 @@ async function generateProject(rawPrompt, framework = "auto") {
         clearTimeout(timeoutId);
 
         if (response.status === 429) {
-          console.warn(`Model ${model} rate-limited (HTTP 429). Retrying in 2.5 seconds...`);
-          retries--;
-          hitRateLimit = true;
-          await new Promise((resolve) => setTimeout(resolve, 2500));
-          continue;
+          console.warn(`Model ${model} rate-limited (HTTP 429). Fast failover to next candidate...`);
+          errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
+          break;
         }
 
         if (!response.ok) {
@@ -555,7 +553,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
 
     while (retries >= 0) {
       const controller = new AbortController();
-      const connectionTimeout = setTimeout(() => controller.abort(), 25000); // 25s connect timeout
+      const connectionTimeout = setTimeout(() => controller.abort(), 12000); // 12s connect timeout
 
       try {
         onEvent({ type: "status", stage: "planning", message: `Connecting to AI model: ${model}...` });
@@ -585,11 +583,9 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
         clearTimeout(connectionTimeout);
 
         if (response.status === 429) {
-          console.warn(`Model ${model} rate-limited (HTTP 429). Retrying in 2.5 seconds...`);
-          retries--;
-          hitRateLimit = true;
-          await new Promise((resolve) => setTimeout(resolve, 2500));
-          continue;
+          console.warn(`Model ${model} rate-limited (HTTP 429). Fast failover to next candidate...`);
+          errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
+          break;
         }
 
         if (!response.ok) {
