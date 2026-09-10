@@ -205,7 +205,8 @@ app.post("/api/plan/implementation-plan", async (req, res) => {
 // Autonomous Planning: Validate PRD
 app.post("/api/plan/validate-prd", async (req, res) => {
   try {
-    const { prdContent, prompt, framework } = req.body;
+    const prdContent = req.body.prdContent || req.body.prd;
+    const { prompt, framework } = req.body;
     if (!prdContent || !prompt) {
       return res.status(400).json({ error: "prdContent and prompt are required" });
     }
@@ -221,12 +222,13 @@ app.post("/api/plan/validate-prd", async (req, res) => {
 // Autonomous Planning: Revise PRD
 app.post("/api/plan/revise-prd", async (req, res) => {
   try {
-    const { originalPrd, prompt, issues, assumptions, framework, projectId } = req.body;
+    const originalPrd = req.body.originalPrd || req.body.prdContent || req.body.prd;
+    const { prompt, issues, assumptions, framework, projectId } = req.body;
     if (!originalPrd || !prompt) {
       return res.status(400).json({ error: "originalPrd and prompt are required" });
     }
 
-    const revisedPrd = await plannerService.revisePRD(originalPrd, prompt, issues, assumptions, framework || "react");
+    const revisedPrd = await plannerService.revisePRD(originalPrd, prompt, issues || [], assumptions || [], framework || "react");
 
     if (projectId) {
       const projDir = path.join(WORKSPACES_DIR, projectId);
@@ -244,7 +246,9 @@ app.post("/api/plan/revise-prd", async (req, res) => {
 // Autonomous Planning: Validate Implementation Plan
 app.post("/api/plan/validate-plan", async (req, res) => {
   try {
-    const { planContent, prdContent, prompt } = req.body;
+    const planContent = req.body.planContent || req.body.plan;
+    const prdContent = req.body.prdContent || req.body.prd;
+    const { prompt } = req.body;
     if (!planContent || !prdContent || !prompt) {
       return res.status(400).json({ error: "planContent, prdContent, and prompt are required" });
     }
@@ -260,7 +264,9 @@ app.post("/api/plan/validate-plan", async (req, res) => {
 // Autonomous Planning: Revise Implementation Plan
 app.post("/api/plan/revise-plan", async (req, res) => {
   try {
-    const { originalPlan, prdContent, prompt, issues, assumptions, projectId } = req.body;
+    const originalPlan = req.body.originalPlan || req.body.planContent || req.body.plan;
+    const prdContent = req.body.prdContent || req.body.prd;
+    const { prompt, issues, assumptions, projectId } = req.body;
     if (!originalPlan || !prdContent || !prompt) {
       return res.status(400).json({ error: "originalPlan, prdContent, and prompt are required" });
     }
