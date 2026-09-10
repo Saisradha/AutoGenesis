@@ -190,7 +190,12 @@ app.post("/api/plan/implementation-plan", async (req, res) => {
       fs.writeFileSync(path.join(projDir, "ImplementationPlan.md"), planContent, "utf8");
     }
 
-    res.json({ success: true, implementationPlan: planContent });
+    res.json({
+      success: true,
+      implementationPlan: planContent,
+      plan: planContent,
+      planContent,
+    });
   } catch (error) {
     console.error("POST /api/plan/implementation-plan failed:", error.message);
     const statusCode = error.message.includes("429") || error.message.includes("rate") ? 429 : 502;
