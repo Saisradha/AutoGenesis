@@ -3,6 +3,8 @@ name: PR Quality Checks
 on:
   pull_request:
     branches: [ main ]
+  push:
+    branches: [ main ]
 
 jobs:
   validate:
@@ -31,8 +33,11 @@ jobs:
       - name: Typecheck TypeScript
         run: npx tsc --noEmit
 
-      - name: Run Unit Tests
+      - name: Run Frontend Unit Tests
         run: npm run test
+
+      - name: Run Backend Unit Tests
+        run: cd backend && npm test
 
       - name: Verify Next.js Build
         run: npm run build
