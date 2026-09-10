@@ -40,184 +40,87 @@ It plans, designs, builds, tests, debugs, deploys, monitors, and continuously im
 
 ---
 
-# ✨ Core Features
+# ✨ Core Architecture & Capabilities
 
-## 🤖 Autonomous Multi-Agent AI Company
+## 🤖 12-Role Autonomous AI Software Company
 
-Every project is handled by specialized AI agents working together.
+AutoGenesis simulates a full-stack engineering organization where 12 specialized AI agents execute synchronized software development:
 
-- CEO Agent
-- Product Manager
-- Software Architect
-- UI/UX Designer
-- Frontend Engineer
-- Backend Engineer
-- Database Engineer
-- AI Engineer
-- QA Engineer
-- Security Engineer
-- DevOps Engineer
-- Analytics Agent
-- Maintenance Agent
-
----
-
-## 💬 Natural Language Development
-
-Describe your idea in plain English.
-
-Example:
-
-> Build an AI-powered e-commerce platform with authentication, payments, analytics, and an admin dashboard.
-
-The AI company handles everything else.
+| Role | Agent Name | Primary Responsibility & Autonomous Function |
+| :--- | :--- | :--- |
+| **CEO** | **Sarah** | Strategic vision, roadmap goal planning, risk assessment, and executive sign-off |
+| **Product Manager** | **Peter** | User story synthesis, acceptance criteria, priority matrix, and 18-section PRD specification |
+| **Lead Architect** | **Alice** | System topology, topological dependency graphs, interface contracts, and 10-section Plan |
+| **Frontend Engineer** | **Frank** | React 19/Next.js UI components, Tailwind styling, client state managers, and animations |
+| **Backend Engineer** | **Bob** | Express/Next.js API route proxies, controllers, middleware, and backend business logic |
+| **Database Engineer** | **Diana** | PostgreSQL schemas, Supabase migrations, RLS policies, indexes, and relationship models |
+| **AI Engineer** | **Arthur** | OpenRouter candidate routing, fast failover models, prompt templates, and streaming |
+| **DevOps Engineer** | **David** | Cloud deployment adapters (Vercel, Netlify, Railway, Render), Dockerfile, and CI/CD pipelines |
+| **QA Engineer** | **Quinn** | Automated compilation checks (`tsc --noEmit`, build test), error parsing, and test runner |
+| **Security Engineer** | **Sam** | AES-256 token encryption, secret leak scanning, RLS audit, and destructive action controls |
+| **Code Reviewer** | **Claire** | Git diff analysis, code standards enforcement, line additions/removals verification |
+| **Documentation Writer** | **Dan** | Living `PRD.md`, `ImplementationPlan.md`, API specs, and Markdown documentation generation |
 
 ---
 
-## 💻 Real VS Code-like Workspace
+## ⚡ Zero-Human-Confirmation Autonomous Pipeline
 
-A professional development environment featuring:
+AutoGenesis eliminates unnecessary human confirmation bottlenecks between requirement planning and code execution:
 
-- Monaco Editor
-- File Explorer
-- AI Assistant Panel
-- Integrated Terminal
-- Project Explorer
-- Tabs
-- Syntax Highlighting
-- Auto Save
-- Multi-file Editing
-- Project History
-
----
-
-## 📂 Persistent Project Workspace
-
-Every project is permanently stored.
-
-Features include:
-
-- Multiple Projects
-- File Versioning
-- Project History
-- Restore Previous Versions
-- Import Existing Projects
-
----
-
-## 🧠 Intelligent Code Generation
-
-Instead of generating isolated files, AutoGenesis understands the complete application architecture.
-
-It can:
-
-- Create complete applications
-- Modify existing code
-- Refactor projects
-- Explain every change
-- Ask permission before editing files
-- Generate production-ready architectures
-
----
-
-## 🎨 AI UI Designer
-
-Automatically creates:
-
-- Modern Interfaces
-- Responsive Layouts
-- Component Libraries
-- Mobile-first Designs
-- Dark Mode
-- Beautiful Animations
-
----
-
-## 🧪 Automated Testing
-
-Every generated project is automatically validated using AI.
-
-Includes:
-
-- Unit Testing
-- Integration Testing
-- UI Testing
-- Bug Detection
-- Auto Debugging
-- Error Recovery
-
----
-
-## 🚀 One-Click Deployment
-
-Deploy applications directly to:
-
-- Vercel
-- Netlify
-- Railway
-- Render
-- Docker
-- Kubernetes
-- OnRender
-
----
-
-## 📊 Continuous Monitoring
-
-Deployment is only the beginning.
-
-AutoGenesis continuously:
-
-- Monitors production
-- Detects bugs
-- Tracks analytics
-- Suggests improvements
-- Generates updates
-- Maintains software automatically
-
----
-
-# 🏗️ Software Development Lifecycle
-
+```mermaid
+graph TD
+    A[User Request] --> B[18-Section PRD Synthesis]
+    B --> C[Autonomous PRD Validation & Self-Checking]
+    C -->|Score < 80| D[Multi-Cycle PRD Self-Correction Loop]
+    D --> C
+    C -->|Score >= 80| E[10-Section Implementation Plan Synthesis]
+    E --> F[Autonomous Plan Validation & Architecture Check]
+    F -->|Missing Specs| G[Multi-Cycle Plan Self-Correction Loop]
+    G --> F
+    F -->|Plan Verified| H[Zero Human Confirmation: Autonomous Decision]
+    H --> I[Multi-File Code Generation & Orchestration]
+    I --> J[Disk & Supabase Two-Way Sync]
+    J --> K[QA Automated Compilation Check: tsc / npm run build]
+    K -->|Build Errors| L[Debugger QA Agent Auto-Repair Loop]
+    L --> J
+    K -->|Build Passed| M[Local Git Init & Atomic Conventional Commit]
+    M --> N[Authenticated GitHub Remote Push]
+    N --> O[Deployment: Cloud Adapter or Local Sandbox]
 ```
-User Idea
-      │
-      ▼
-Requirement Analysis
-      │
-      ▼
-Project Planning
-      │
-      ▼
-Architecture Design
-      │
-      ▼
-UI/UX Design
-      │
-      ▼
-Frontend Development
-      │
-      ▼
-Backend Development
-      │
-      ▼
-Database Design
-      │
-      ▼
-Testing & QA
-      │
-      ▼
-Debugging
-      │
-      ▼
-Deployment
-      │
-      ▼
-Monitoring
-      │
-      ▼
-Continuous Improvements
-```
+
+1. **Autonomous PRD Synthesis & Validation**: Produces an exhaustive 18-section PRD (`PRD.md`). An autonomous auditor validates requirements completeness, edge cases, and acceptance criteria. If issues are detected, the system executes up to 3 self-correction cycles without stopping for human prompts.
+2. **Autonomous Implementation Plan Synthesis & Validation**: Generates a 10-section technical blueprint (`ImplementationPlan.md`) covering topological order, component contracts, directory structure, and QA tests. Validates dependency cycles and architectural soundess.
+3. **Zero-Human-Confirmation Decision**: Once validation passes, the AI Lead Architect makes the executive decision to proceed directly to multi-file implementation.
+4. **Code Generation & Two-Way Synchronization**: Patches and full files are written simultaneously to Supabase database records and local workspace disk storage.
+5. **Compilation Checks & Auto-Repair Loop**: Automatically executes `npx tsc --noEmit` and build checks. If compilation errors arise, the Debugger QA agent isolates the affected files and repairs syntax and type errors automatically (up to 3 repair cycles).
+6. **Git Initialization & Remote Push**: Automatically initializes Git in the workspace, commits with conventional commit semantics, and pushes to user-configured GitHub remote repositories using encrypted credentials.
+
+---
+
+## 🌐 Transparent Cloud & Local Sandbox Deployment
+
+AutoGenesis provides complete transparency regarding deployment destinations without misleading claims:
+
+* **Provider Credentials Available → Cloud Deployment**:
+  When valid provider tokens (`VERCEL_TOKEN`, `NETLIFY_AUTH_TOKEN`, `RAILWAY_TOKEN`, `RENDER_API_KEY`, or `CLOUDFLARE_API_TOKEN`) are configured, the platform publishes directly to production edge clouds.
+* **No Provider Credentials → Local Sandbox Fallback**:
+  When provider API tokens are not configured, projects run securely within the AutoGenesis built-in local sandbox (`http://127.0.0.1:5000/workspaces/:id/index.html`). The UI clearly badges the deployment as **Local Sandbox Mode** rather than claiming an unauthenticated cloud deployment occurred.
+
+---
+
+## 🔄 AI Chat Resilience & SSE Stream Reconnection
+
+* **Persistent Background Tasks**: If a user refreshes the browser or navigates away during an active orchestration, the backend task continues running without cancellation.
+* **Stream Reattachment**: When returning to the workspace, the frontend queries `/api/ai/orchestrate/active`, reconnects to the existing session, replays past progress steps, and receives the completed result payload without spawning duplicate executions.
+* **Sub-Millisecond Approval Handling**: Event-driven `approvalEmitter` provides instant reaction when human approval is granted or rejected, with a 250ms fallback poll.
+
+---
+
+## 🔒 Enterprise Security & Encryption
+
+* **Mandatory Encryption Key**: `ENCRYPTION_KEY` (minimum 32 characters) is validated strictly at startup. The backend halts boot with clear diagnostics if this secret is missing or insecure.
+* **Safe Credential Storage**: GitHub Personal Access Tokens and provider secrets are encrypted via AES-256 before storage in database or disk records.
+* **Strict Git Tracking Rules**: Nested `node_modules` and environment secret files are completely untracked from Git index history.
 
 ---
 
@@ -501,11 +404,14 @@ AutoGenesis includes an autonomous offline resilience layer:
 Run the comprehensive test suites:
 
 ```bash
-# Run Frontend Tests (40 Vitest unit & integration tests)
+# Run Frontend Tests (50 Vitest unit & integration tests)
 npm test
 
-# Run Backend Tests (38 Node.js unit & integration tests)
-node --test backend/
+# Run Backend Tests (46 Node.js unit & integration tests)
+npm test --prefix backend
+
+# Next.js Turbopack Production Build (68 routes verified clean)
+npm run build
 
 # Typecheck (TypeScript compiler verification with 0 errors)
 npx tsc --noEmit
