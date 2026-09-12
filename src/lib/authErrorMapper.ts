@@ -22,6 +22,7 @@ export interface ClassifiedAuthError {
     | "invalid_credentials"
     | "email_not_confirmed"
     | "oauth_only"
+    | "oauth_account_conflict"
     | "user_already_exists"
     | "timeout"
     | "network_offline"
@@ -145,7 +146,23 @@ export function classifyAuthError(err: unknown): ClassifiedAuthError {
     };
   }
 
-  // 6. Generic Fallback (preserve raw message safely without sensitive tokens)
+  // 6. OAuth Multiple Accounts Conflict (Supabase GoTrue identity linking conflict)
+  if (
+    lower.includes("multiple accounts with the same email address") ||
+    lower.includes("linking domain detected") ||
+    (lower.includes("multiple accounts") && lower.includes("linking"))
+  ) {
+    return {
+      type: "oauth_account_conflict",
+      userMessage:
+        "Account Identity Conflict: Multiple user identities exist for this email address in Supabase (e.g. an email/password account and a social login). Supabase prevents merging them automatically for security.",
+      rawMessage,
+      status: status || 500,
+      code: code || "oauth_account_conflict",
+    };
+  }
+
+  // 7. Generic Fallback (preserve raw message safely without sensitive tokens)
   return {
     type: "generic",
     userMessage: rawMessage || "Authentication failed. Please check your credentials and try again.",
