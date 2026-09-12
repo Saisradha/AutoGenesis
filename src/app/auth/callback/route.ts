@@ -55,19 +55,31 @@ export async function GET(request: Request) {
       response.cookies.delete('autogenesis_guest_session')
       return response
     } else if (error) {
-      console.error('[Auth Callback] exchangeCodeForSession error:', error.message)
+      const isConflict =
+        error.message.includes('linking domain') ||
+        error.message.includes('Multiple accounts') ||
+        error.message.includes('conflict');
       const errParams = new URLSearchParams({
-        error: 'exchange_failed',
+        error: isConflict ? 'account_conflict' : 'exchange_failed',
         error_description: error.message,
+        ...(isConflict ? { conflict: 'true' } : {}),
       })
       return NextResponse.redirect(`${origin}/login?${errParams.toString()}`)
     }
   }
 
   // Forward provider error if present, else default to auth_callback_failed
+  const isConflict =
+    (errorDescription &&
+      (errorDescription.includes('linking domain') ||
+        errorDescription.includes('Multiple accounts') ||
+        errorDescription.includes('conflict'))) ||
+    (errorParam && errorParam.includes('conflict'));
+
   const fallbackParams = new URLSearchParams({
     error: errorParam || 'auth_callback_failed',
     ...(errorDescription ? { error_description: errorDescription } : {}),
+    ...(isConflict ? { conflict: 'true' } : {}),
   })
   return NextResponse.redirect(`${origin}/login?${fallbackParams.toString()}`)
 }
