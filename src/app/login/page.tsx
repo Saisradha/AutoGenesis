@@ -187,14 +187,29 @@ function LoginContent() {
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
-  const [showRecoveryActions, setShowRecoveryActions] = useState(false);
+  const [errorType, setErrorType] = useState<string | null>(() => {
+    const errParam = searchParams.get("error");
+    const errDesc = searchParams.get("error_description");
+    if (!errParam && !errDesc) return null;
+    const classified = classifyAuthError({ message: errDesc || errParam, code: errParam || undefined });
+    return classified.type;
+  });
+  const [showRecoveryActions, setShowRecoveryActions] = useState<boolean>(() => {
+    const errParam = searchParams.get("error");
+    const errDesc = searchParams.get("error_description");
+    if (!errParam && !errDesc) return false;
+    const classified = classifyAuthError({ message: errDesc || errParam, code: errParam || undefined });
+    return classified.type === "oauth_account_conflict" || classified.type === "invalid_credentials";
+  });
+  const [showDbInstructions, setShowDbInstructions] = useState(false);
   const [supabaseOffline, setSupabaseOffline] = useState(false);
   const [error, setError] = useState<string | null>(() => {
     const errParam = searchParams.get("error");
-    if (!errParam) return null;
     const errDesc = searchParams.get("error_description");
+    if (!errParam && !errDesc) return null;
     if (errDesc) {
-      return `OAuth Error: ${errDesc}`;
+      const classified = classifyAuthError({ message: errDesc, code: errParam || undefined });
+      return classified.userMessage;
     }
     if (errParam === "auth_callback_failed") {
       return "Authentication callback could not complete. GitHub/OAuth authentication was either cancelled, the secret was invalid, or the session expired. Please try signing in again.";
@@ -432,11 +447,13 @@ function LoginContent() {
       if (error) {
         setLoading(false);
         const classified = classifyAuthError(error);
+        setErrorType(classified.type);
         if (classified.type === "network_offline") {
           setSupabaseOffline(true);
         }
         setShowRecoveryActions(
           classified.type === "invalid_credentials" ||
+          classified.type === "oauth_account_conflict" ||
           classified.type === "email_not_confirmed" ||
           classified.type === "timeout"
         );
@@ -760,12 +777,59 @@ function LoginContent() {
                       lineHeight: 1.5,
                     }}
                   >
-                    <div>{error}</div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+                      <div style={{ flex: 1 }}>{error}</div>
+                      <button
+                        type="button"
+                        onClick={() => setError(null)}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "rgba(255,255,255,0.45)",
+                          cursor: "pointer",
+                          padding: "2px",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          borderRadius: 4,
+                          flexShrink: 0,
+                          transition: "color 0.2s",
+                        }}
+                        onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "#ffffff"; }}
+                        onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.45)"; }}
+                        title="Dismiss error notification"
+                      >
+                        <X style={{ width: 15, height: 15 }} />
+                      </button>
+                    </div>
                     {showRecoveryActions && (
                       <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(239,68,68,0.2)", display: "flex", flexDirection: "column", gap: 8 }}>
-                        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", fontWeight: 500 }}>
-                          Account recovery assistance:
+                        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", fontWeight: 600 }}>
+                          Instant recovery options:
                         </div>
+                        <button
+                          type="button"
+                          onClick={handleGuestLogin}
+                          style={{
+                            width: "100%",
+                            padding: "9px 12px",
+                            borderRadius: 8,
+                            border: "1px solid rgba(0,200,150,0.5)",
+                            background: "rgba(0,200,150,0.16)",
+                            color: "#00C896",
+                            fontWeight: 700,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                            transition: "all 0.2s ease",
+                          }}
+                        >
+                          <Zap style={{ width: 14, height: 14 }} />
+                          ⚡ Continue Instantly in Guest Developer Mode
+                        </button>
                         <button
                           type="button"
                           disabled={actionLoading}
@@ -788,6 +852,51 @@ function LoginContent() {
                         >
                           {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "🔑 Send Password Reset Link to this Email"}
                         </button>
+                        {errorType === "oauth_account_conflict" && (
+                          <div style={{ marginTop: 2 }}>
+                            <button
+                              type="button"
+                              onClick={() => setShowDbInstructions((prev) => !prev)}
+                              style={{
+                                background: "none",
+                                border: "none",
+                                color: "#38bdf8",
+                                fontSize: 11,
+                                textDecoration: "underline",
+                                cursor: "pointer",
+                                padding: 0,
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 4,
+                              }}
+                            >
+                              <span>{showDbInstructions ? "▼ Hide Supabase Account Fix Steps" : "▶ How to resolve duplicate accounts in Supabase"}</span>
+                            </button>
+                            {showDbInstructions && (
+                              <div
+                                style={{
+                                  marginTop: 6,
+                                  padding: 8,
+                                  borderRadius: 6,
+                                  background: "rgba(0,0,0,0.35)",
+                                  fontSize: 11,
+                                  color: "rgba(255,255,255,0.85)",
+                                  lineHeight: 1.45,
+                                }}
+                              >
+                                <div style={{ marginBottom: 4 }}>
+                                  1. Open <strong>Supabase Dashboard → Authentication → Users</strong>.
+                                </div>
+                                <div style={{ marginBottom: 4 }}>
+                                  2. Search for your email and delete the duplicate/unconfirmed user row.
+                                </div>
+                                <div>
+                                  3. Or execute <code>supabase/fix_duplicate_accounts.sql</code> in the SQL Editor.
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                         <button
                           type="button"
                           disabled={actionLoading}
@@ -894,7 +1003,10 @@ function LoginContent() {
                           type="email"
                           required
                           value={email}
-                          onChange={(e) => setEmail(e.target.value)}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (error) setError(null);
+                          }}
                           placeholder="Email"
                           className="lg-input-placeholder"
                           autoComplete="email"
@@ -906,7 +1018,10 @@ function LoginContent() {
                         <PasswordInput
                           id="login-password"
                           value={password}
-                          onChange={(e) => setPassword(e.target.value)}
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            if (error) setError(null);
+                          }}
                           placeholder="Password"
                           autoComplete="current-password"
                         />
