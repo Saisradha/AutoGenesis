@@ -253,6 +253,15 @@ function LoginContent() {
     );
   };
 
+  /* Reset error state and clear error query parameters from URL */
+  const handleResetToManualLogin = () => {
+    setError(null);
+    setErrorType(null);
+    setShowRecoveryActions(false);
+    setShowDbInstructions(false);
+    router.replace("/login");
+  };
+
   /* Clear guest developer mode session */
   const clearGuestSession = () => {
     document.cookie = "autogenesis_guest_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT";
@@ -830,6 +839,28 @@ function LoginContent() {
                         >
                           <Zap style={{ width: 14, height: 14 }} />
                           ⚡ Continue Instantly in Guest Developer Mode
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleResetToManualLogin}
+                          style={{
+                            width: "100%",
+                            padding: "8px 12px",
+                            borderRadius: 8,
+                            border: "1px solid rgba(255,255,255,0.18)",
+                            background: "rgba(255,255,255,0.06)",
+                            color: "rgba(255,255,255,0.9)",
+                            fontWeight: 600,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                            transition: "all 0.2s ease",
+                          }}
+                        >
+                          🔄 Clear Error & Switch to Clean Manual Sign-in
                         </button>
                         <button
                           type="button"
