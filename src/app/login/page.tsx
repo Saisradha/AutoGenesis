@@ -202,6 +202,7 @@ function LoginContent() {
     return classified.type === "oauth_account_conflict" || classified.type === "invalid_credentials";
   });
   const [showDbInstructions, setShowDbInstructions] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
   const [supabaseOffline, setSupabaseOffline] = useState(false);
   const [error, setError] = useState<string | null>(() => {
     const errParam = searchParams.get("error");
@@ -890,9 +891,35 @@ function LoginContent() {
                                 <div style={{ marginBottom: 4 }}>
                                   2. Search for your email and delete the duplicate/unconfirmed user row.
                                 </div>
-                                <div>
+                                <div style={{ marginBottom: 6 }}>
                                   3. Or execute <code>supabase/fix_duplicate_accounts.sql</code> in the SQL Editor.
                                 </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const targetEmail = email.trim() || "saisradha888@gmail.com";
+                                    const sql = `DELETE FROM auth.users WHERE lower(email) = lower('${targetEmail}');`;
+                                    navigator.clipboard.writeText(sql);
+                                    setCopiedSql(true);
+                                    setTimeout(() => setCopiedSql(false), 2500);
+                                  }}
+                                  style={{
+                                    padding: "5px 10px",
+                                    borderRadius: 6,
+                                    border: "1px solid rgba(56,189,248,0.4)",
+                                    background: "rgba(56,189,248,0.12)",
+                                    color: "#38bdf8",
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 5,
+                                    transition: "all 0.2s ease",
+                                  }}
+                                >
+                                  {copiedSql ? "✓ Cleanup SQL Copied!" : "📋 Copy 1-Line SQL Cleanup Query"}
+                                </button>
                               </div>
                             )}
                           </div>
