@@ -127,6 +127,17 @@ describe("Phase 17 — Multi-Provider Authentication Flow Verification", () => {
     expect(res.userMessage).toContain("Unable to reach the authentication service");
   });
 
+  it("classifies GoTrue duplicate account linking domain error as oauth_account_conflict", () => {
+    const res = classifyAuthError({
+      message: "Multiple accounts with the same email address in the same linking domain detected: default",
+      status: 500,
+      code: "unexpected_failure",
+    });
+    expect(res.type).toBe("oauth_account_conflict");
+    expect(res.userMessage).toContain("Account Identity Conflict");
+    expect(res.userMessage).toContain("Multiple user identities exist for this email address");
+  });
+
   // 6. Safe Diagnostic Logging Contract
   it("logs safe diagnostic telemetry without exposing passwords, tokens, or cookies", () => {
     const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
