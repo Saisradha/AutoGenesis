@@ -192,8 +192,12 @@ function LoginContent() {
   const [error, setError] = useState<string | null>(() => {
     const errParam = searchParams.get("error");
     if (!errParam) return null;
+    const errDesc = searchParams.get("error_description");
+    if (errDesc) {
+      return `OAuth Error: ${errDesc}`;
+    }
     if (errParam === "auth_callback_failed") {
-      return "Authentication callback could not complete. GitHub/OAuth authentication was either cancelled or the session expired. Please try signing in again.";
+      return "Authentication callback could not complete. GitHub/OAuth authentication was either cancelled, the secret was invalid, or the session expired. Please try signing in again.";
     }
     return `Authentication failed (${errParam}). Please try again.`;
   });

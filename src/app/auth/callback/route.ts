@@ -16,6 +16,15 @@ export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
   const next = sanitizeNext(searchParams.get('next'))
+  const errorParam = searchParams.get('error')
+  const errorDescription = searchParams.get('error_description')
+
+  console.log('[Auth Callback]', {
+    hasCode: !!code,
+    error: errorParam,
+    errorDescription,
+    origin,
+  })
 
   if (code) {
     const supabase = await createClient()
@@ -45,9 +54,20 @@ export async function GET(request: Request) {
       const response = NextResponse.redirect(`${origin}${next}`)
       response.cookies.delete('autogenesis_guest_session')
       return response
+    } else if (error) {
+      console.error('[Auth Callback] exchangeCodeForSession error:', error.message)
+      const errParams = new URLSearchParams({
+        error: 'exchange_failed',
+        error_description: error.message,
+      })
+      return NextResponse.redirect(`${origin}/login?${errParams.toString()}`)
     }
   }
 
-  // Return the user to an error page with instructions
-  return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`)
+  // Forward provider error if present, else default to auth_callback_failed
+  const fallbackParams = new URLSearchParams({
+    error: errorParam || 'auth_callback_failed',
+    ...(errorDescription ? { error_description: errorDescription } : {}),
+  })
+  return NextResponse.redirect(`${origin}/login?${fallbackParams.toString()}`)
 }
