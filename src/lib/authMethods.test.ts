@@ -78,6 +78,29 @@ describe("Phase 17 — Multi-Provider Authentication Flow Verification", () => {
     expect(msg).toContain("GitHub/OAuth authentication was either cancelled or the session expired");
   });
 
+  // 4b. URL Query Sanitization when switching to clean manual login
+  function cleanAuthUrl(rawUrl: string): string {
+    const url = new URL(rawUrl, "http://localhost:3000");
+    url.searchParams.delete("error");
+    url.searchParams.delete("error_description");
+    url.searchParams.delete("conflict");
+    return `${url.pathname}${url.search ? url.search : ""}`;
+  }
+
+  it("strips error parameters from auth URL when switching to manual sign-in", () => {
+    const dirtyUrl = "/login?error=exchange_failed&error_description=Multiple+accounts&next=/dashboard";
+    const cleaned = cleanAuthUrl(dirtyUrl);
+    expect(cleaned).toBe("/login?next=%2Fdashboard");
+    expect(cleaned).not.toContain("error=");
+    expect(cleaned).not.toContain("Multiple+accounts");
+  });
+
+  it("returns base /login when only error parameters were present", () => {
+    const dirtyUrl = "/login?error=auth_callback_failed";
+    const cleaned = cleanAuthUrl(dirtyUrl);
+    expect(cleaned).toBe("/login");
+  });
+
   // 5. Centralized Auth Error Classification Tests
   it("classifies invalid credentials with clear OAuth explanation without misleading signup prompt", () => {
     const res = classifyAuthError({
