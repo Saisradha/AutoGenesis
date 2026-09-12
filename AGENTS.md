@@ -80,3 +80,12 @@ GitHub Update:
 ## 10. MANDATORY IN ALL FUTURE PHASES
 * Active for the entire AutoGenesis development lifecycle.
 * Commit and push are pre-approved by the user. Do not ask for confirmation before pushing normal development changes.
+
+## 11. END-OF-TASK CONTRIBUTION SUMMARY
+At the end of every task, show:
+* Number of commits created
+* Commit messages
+* Whether each push succeeded
+* Current branch
+* Final git status
+* Latest commit hash
