@@ -152,12 +152,14 @@ AutoGenesis provides complete transparency regarding deployment destinations wit
 
 ---
 
-## Authentication
+## Authentication & Access Control
 
-- Supabase Auth
-- Google OAuth
-- GitHub OAuth
-- Magic Links
+- **Supabase Auth with GoTrue Security**: Secure email/password, Google OAuth, and GitHub OAuth.
+- **Identity Conflict Protection**: Clear error classification preventing confusion on duplicate identity/linking domain conflicts.
+- **Instant Developer Guest Mode**: 1-click local bypass so developers are never blocked if Supabase is offline or encountering account conflicts.
+- **Duplicate Account Resolution**: Pre-packaged atomic SQL scripts in [`supabase/fix_duplicate_accounts.sql`](supabase/fix_duplicate_accounts.sql).
+- **Comprehensive Troubleshooting**: Full diagnosis and fix instructions in [`docs/Auth_Troubleshooting.md`](docs/Auth_Troubleshooting.md).
+- **Health Diagnostic Endpoint**: Public verification route at `/api/auth/diagnostic` for endpoint latency and connectivity testing.
 
 ---
 
