@@ -13,6 +13,25 @@ const aiModels = require("../config/aiModels");
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 /**
+ * Robustly extract a JSON object from LLM output that may contain
+ * markdown fences, preamble text, or trailing content.
+ */
+function extractJson(text) {
+  if (!text) return null;
+  // Strip markdown fences
+  let clean = text.replace(/```(?:json)?\s*/gi, "").replace(/```/g, "").trim();
+  // Try direct parse first
+  try { return JSON.parse(clean); } catch (_) {}
+  // Find the first { ... } block
+  const start = clean.indexOf("{");
+  const end = clean.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    try { return JSON.parse(clean.slice(start, end + 1)); } catch (_) {}
+  }
+  return null;
+}
+
+/**
  * Phase 5 — Central AI Orchestrator.
  * Handles the complete pipeline: Analysis → Mode Routing → Planning → Execution Diffs.
  */
@@ -49,11 +68,10 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
         model: aiModels.getPrimaryModel(),
         messages: [
           { role: "system", content: SYSTEM_ORCHESTRATOR },
-          { role: "user", content: `PROMPT: ${prompt}\nWORKSPACE FILES: ${JSON.stringify(Object.keys(index.files))}` },
+          { role: "user", content: `PROMPT: ${prompt}\nWORKSPACE FILES: ${JSON.stringify(Object.keys(index.files))}\n\nRespond ONLY with a JSON object: {"mode":"edit|create|fix|explain","targetFiles":[],"summary":"..."}` },
         ],
         max_tokens: 500,
         temperature: 0.1,
-        response_format: { type: "json_object" },
       }),
     });
 
@@ -61,11 +79,15 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
       const data = await response.json();
       const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
       if (text) {
-        const parsed = JSON.parse(text.trim());
-        mode = parsed.mode || "edit";
-        targetFiles = parsed.targetFiles || [];
-        summary = parsed.summary || summary;
+        const parsed = extractJson(text);
+        if (parsed) {
+          mode = parsed.mode || "edit";
+          targetFiles = parsed.targetFiles || [];
+          summary = parsed.summary || summary;
+        }
       }
+    } else {
+      console.warn(`[AI Router] HTTP ${response.status} — defaulting to edit mode`);
     }
   } catch (err) {
     console.error("AI Router failed, falling back to edit mode:", err.message);
@@ -95,11 +117,10 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
         model: aiModels.getPrimaryModel(),
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: `CONTEXT:\n${context}\n\nUSER PROMPT: ${prompt}` },
+          { role: "user", content: `CONTEXT:\n${context}\n\nUSER PROMPT: ${prompt}\n\nRespond ONLY with JSON: {"explanation":"..."}` },
         ],
         max_tokens: 4000,
         temperature: 0.3,
-        response_format: { type: "json_object" },
       }),
     });
 
@@ -116,12 +137,12 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
 
     const data = await response.json();
     const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
-    const parsed = JSON.parse(text.trim());
+    const parsed = extractJson(text) || { explanation: text };
 
     return {
       mode,
       goal: summary,
-      explanation: parsed.explanation,
+      explanation: parsed.explanation || text,
       files: [],
     };
   }

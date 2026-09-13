@@ -9,6 +9,21 @@ const aiModels = require("../config/aiModels");
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 /**
+ * Robustly extract a JSON object from LLM output (handles markdown fences, preamble).
+ */
+function extractJson(text) {
+  if (!text) return null;
+  let clean = text.replace(/```(?:json)?\s*/gi, "").replace(/```/g, "").trim();
+  try { return JSON.parse(clean); } catch (_) {}
+  const start = clean.indexOf("{");
+  const end = clean.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    try { return JSON.parse(clean.slice(start, end + 1)); } catch (_) {}
+  }
+  return null;
+}
+
+/**
  * Phase 5 — Enhanced executor with before/after tracking and patch output.
  * Reads existing file content before generation to compute accurate diffs.
  */
@@ -67,19 +82,18 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
             { role: "system", content: systemPrompt },
             {
               role: "user",
-              content: buildMultimodalMessage(`WORKSPACE CONTEXT:\n${compressedContext}\n\nINSTRUCTION:\n${promptContent}`),
+              content: buildMultimodalMessage(`WORKSPACE CONTEXT:\n${compressedContext}\n\nINSTRUCTION:\n${promptContent}\n\nRespond ONLY with JSON: {"explanation":"...","files":[{"path":"...","content":"...","action":"create|edit|delete"}]}`),
             },
           ],
           max_tokens: 12000,
           temperature: 0.3,
-          response_format: { type: "json_object" },
         }),
       });
 
       if (!response.ok) {
         const errBody = await response.text();
-        if (response.status === 429 || (errBody && errBody.includes("Rate limit"))) {
-          console.warn(`[AI Executor] OpenRouter rate limit (HTTP ${response.status}). Engaging AutoGenesis Autonomous Engine...`);
+        if (response.status === 429 || response.status === 404 || response.status >= 500 || (errBody && errBody.includes("Rate limit"))) {
+          console.warn(`[AI Executor] OpenRouter HTTP ${response.status}. Engaging AutoGenesis Autonomous Engine...`);
           return generateAutonomousTaskExecution(projectId, task, mode);
         }
         throw new Error(`OpenRouter returned HTTP ${response.status}: ${errBody}`);
@@ -91,8 +105,8 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
         throw new Error("Empty execution response");
       }
 
-      const parsed = JSON.parse(text.trim());
-      if (!parsed.explanation || !Array.isArray(parsed.files)) {
+      const parsed = extractJson(text);
+      if (!parsed || !parsed.explanation || !Array.isArray(parsed.files)) {
         throw new Error("Invalid executor payload (missing explanation or files array)");
       }
 
