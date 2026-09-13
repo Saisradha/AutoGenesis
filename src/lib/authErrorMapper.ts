@@ -162,7 +162,26 @@ export function classifyAuthError(err: unknown): ClassifiedAuthError {
     };
   }
 
-  // 7. Generic Fallback (preserve raw message safely without sensitive tokens)
+  // 7. Expired Session / Missing Token (Password reset or magic link expiration)
+  if (
+    lower.includes("auth session missing") ||
+    lower.includes("session expired") ||
+    lower.includes("token has expired") ||
+    lower.includes("otp_expired") ||
+    lower.includes("invalid or has expired") ||
+    code === "session_expired" ||
+    code === "otp_expired"
+  ) {
+    return {
+      type: "session_failure",
+      userMessage: "Your authentication session has expired or the link is invalid. Please request a new link.",
+      rawMessage,
+      status: status || 400,
+      code: code || "session_expired",
+    };
+  }
+
+  // 8. Generic Fallback (preserve raw message safely without sensitive tokens)
   return {
     type: "generic",
     userMessage: rawMessage || "Authentication failed. Please check your credentials and try again.",

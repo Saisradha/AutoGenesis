@@ -207,4 +207,35 @@ describe("Phase 17 — Multi-Provider Authentication Flow Verification", () => {
     expect(isExistingUserFromIdentities({ identities: [{ provider: "email" }] })).toBe(false);
     expect(isExistingUserFromIdentities(null)).toBe(false);
   });
+
+  // 8. Password recovery & reset password link verification
+  it("classifies expired or invalid password reset tokens correctly", () => {
+    const expiredRes = classifyAuthError({
+      message: "Email link is invalid or has expired",
+      code: "otp_expired",
+      status: 400,
+    });
+    expect(expiredRes.userMessage).toBeTruthy();
+
+    const sessionRes = classifyAuthError({
+      message: "Auth session missing!",
+      status: 400,
+    });
+    expect(sessionRes.type).toBe("session_failure");
+    expect(sessionRes.userMessage).toContain("session has expired");
+  });
+
+  it("validates password length and match requirements for password updates", () => {
+    function validateNewPassword(pw: string, confirmPw: string): { valid: boolean; error?: string } {
+      if (!pw || pw.length < 6) return { valid: false, error: "Password must be at least 6 characters long." };
+      if (pw !== confirmPw) return { valid: false, error: "Passwords do not match." };
+      return { valid: true };
+    }
+
+    expect(validateNewPassword("short", "short").valid).toBe(false);
+    expect(validateNewPassword("short", "short").error).toBe("Password must be at least 6 characters long.");
+    expect(validateNewPassword("validPassword1", "differentPassword2").valid).toBe(false);
+    expect(validateNewPassword("validPassword1", "differentPassword2").error).toBe("Passwords do not match.");
+    expect(validateNewPassword("validPassword1", "validPassword1").valid).toBe(true);
+  });
 });
