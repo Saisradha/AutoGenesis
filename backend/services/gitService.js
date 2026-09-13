@@ -14,10 +14,55 @@ function getWorkspacePath(projectId) {
   return path.join(WORKSPACES_DIR, projectId);
 }
 
+let _gitAvailable = null;
+function isGitAvailable() {
+  if (_gitAvailable !== null) return _gitAvailable;
+  try {
+    execSync("git --version", { stdio: "ignore" });
+    _gitAvailable = true;
+  } catch (e) {
+    _gitAvailable = false;
+  }
+  return _gitAvailable;
+}
+
+/**
+ * Sanitize escaped string literals (literal \n, \", \t, \r) into valid source text
+ */
+function sanitizeFileContent(content) {
+  if (typeof content !== "string") return "";
+  let clean = content.trim();
+
+  // Strip wrapping outer quotes if string was wrapped in JSON string quotes
+  if (clean.startsWith('"') && clean.endsWith('"') && clean.length >= 2) {
+    try {
+      clean = JSON.parse(clean);
+    } catch (e) {
+      clean = clean.slice(1, -1);
+    }
+  }
+
+  // Unescape literal backslash sequences
+  if (clean.includes("\\n") || clean.includes('\\"') || clean.includes("\\t") || clean.includes("\\r")) {
+    clean = clean
+      .replace(/\\r\\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'")
+      .replace(/\\\\/g, "\\");
+  }
+
+  return clean;
+}
+
 /**
  * Run a command in a specific workspace directory
  */
 function runGitCommand(workspacePath, command) {
+  if (!isGitAvailable()) {
+    return "";
+  }
   try {
     return execSync(command, {
       cwd: workspacePath,
@@ -56,6 +101,7 @@ function syncFilesToWorkspace(projectId, files) {
     let content = file.content;
     // Defensive sanitization for API call crashes and null dereferences
     if (typeof content === "string") {
+      content = sanitizeFileContent(content);
       content = content.replace(/\bdata\[(\d+)\]\.Search\.filter\b/g, "(data[$1]?.Search || []).filter");
       content = content.replace(/featuredMovie\.poster_path/g, "(featuredMovie?.poster_path || featuredMovie?.Poster || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&q=80')");
     }
@@ -103,15 +149,14 @@ function syncFilesToWorkspace(projectId, files) {
  * Initialize a local git repository
  */
 function gitInit(projectId) {
+  if (!isGitAvailable()) return;
   const workspacePath = getWorkspacePath(projectId);
 
   // Check if already initialized
   const gitPath = path.join(workspacePath, ".git");
   if (!fs.existsSync(gitPath)) {
-    runGitCommand(workspacePath, "git init -b main");
-    
-    // Set local git config for commits if global isn't configured
     try {
+      runGitCommand(workspacePath, "git init -b main");
       runGitCommand(workspacePath, 'git config user.name "AutoGenesis"');
       runGitCommand(workspacePath, 'git config user.email "bot@autogenesis.ai"');
     } catch (e) {
@@ -124,6 +169,9 @@ function gitInit(projectId) {
  * Stage and commit changes safely
  */
 function gitCommit(projectId, message) {
+  if (!isGitAvailable()) {
+    return false;
+  }
   const workspacePath = getWorkspacePath(projectId);
   gitInit(projectId);
 
@@ -221,12 +269,12 @@ function gitPush(projectId, remoteUrl, token = null) {
 function gitStatus(projectId) {
   const workspacePath = getWorkspacePath(projectId);
   
-  if (!fs.existsSync(workspacePath)) {
+  if (!isGitAvailable() || !fs.existsSync(workspacePath)) {
     return {
       connected: false,
       branch: "main",
       lastCommit: null,
-      syncStatus: "unknown",
+      syncStatus: "clean",
       pendingChanges: [],
     };
   }

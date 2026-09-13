@@ -64,6 +64,33 @@ interface TerminalLog {
   type: "info" | "reasoning" | "success" | "error";
 }
 
+export function sanitizeCodeContent(content: string): string {
+  if (!content || typeof content !== "string") return "";
+  let clean = content.trim();
+
+  // Strip wrapping outer quotes if string was wrapped in JSON string quotes
+  if (clean.startsWith('"') && clean.endsWith('"') && clean.length >= 2) {
+    try {
+      clean = JSON.parse(clean);
+    } catch (e) {
+      clean = clean.slice(1, -1);
+    }
+  }
+
+  // Unescape literal backslash sequences
+  if (clean.includes("\\n") || clean.includes('\\"') || clean.includes("\\t") || clean.includes("\\r")) {
+    clean = clean
+      .replace(/\\r\\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'")
+      .replace(/\\\\/g, "\\");
+  }
+
+  return clean.trim();
+}
+
 type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot" | "company" | "deploy" | "qa" | "graph" | "memory" | "github_hub" | "vercel_hub";
 
 export default function LiveWorkspace({ project: initialProject }: { project: Project }) {
@@ -893,7 +920,10 @@ project-root/
         if (event.type === "status") {
           addLog(event.message || "", event.stage === "planning" ? "reasoning" : "info");
         } else if (event.type === "complete") {
-          generatedFiles = event.files || [];
+          generatedFiles = (event.files || []).map((f) => ({
+            ...f,
+            content: sanitizeCodeContent(f.content),
+          }));
           steps = event.steps || [];
           addLog(`Compiled plan steps: ${steps.join(", ")}`, "success");
         } else if (event.type === "error") {
@@ -1519,15 +1549,22 @@ project-root/
     addLog("Synchronizing workspace files to disk for run...", "info");
     try {
       if (files.length > 0) {
-        const payload = files.map((f) => ({ path: f.path, content: f.content }));
-        // Sync to disk
-        await syncGitRepository(project.id, payload, remoteUrl, "Auto-sync before run");
+        const payload = files.map((f) => ({
+          path: f.path,
+          content: sanitizeCodeContent(f.content),
+        }));
+        // Sync to disk defensively without aborting if host lacks git binary
+        try {
+          await syncGitRepository(project.id, payload, remoteUrl, "Auto-sync before run");
+        } catch (syncErr: any) {
+          console.warn("Git auto-sync notice before run:", syncErr.message);
+        }
       }
       
-      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+      const backendUrl = (process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
       const htmlFile = files.find((f) => f.path.endsWith(".html"));
       const entryFile = htmlFile ? htmlFile.path : "index.html";
-      const runUrl = `${backendUrl.replace(/\/$/, "")}/workspaces/${project.id}/${entryFile}?t=${Date.now()}`;
+      const runUrl = `${backendUrl}/workspaces/${project.id}/${entryFile}?t=${Date.now()}`;
       
       addLog(`Project running! Opening preview window...`, "success");
       window.open(runUrl, "_blank");
@@ -1740,7 +1777,7 @@ project-root/
     .filter((f) => openFilePaths.includes(f.path))
     .map((f) => ({
       path: f.path,
-      content: f.content,
+      content: sanitizeCodeContent(f.content),
       language: f.language || "plaintext",
     }));
 

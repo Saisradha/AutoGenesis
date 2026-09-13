@@ -161,6 +161,13 @@ RESPOND WITH ONLY VALID JSON. Shape:
   "files": [{ "path": string, "content": string, "language": string }]
 }
 
+CRITICAL CODE FORMATTING & SYNTAX INTEGRITY:
+- Every code file MUST contain complete, valid source code with natural line breaks and clean multi-line indentation.
+- Never output single-line code filled with literal '\\n' or '\\"' escape sequences.
+- For HTML: include valid <!DOCTYPE html>, <html lang="en">, <head>, and <body>. Link <link rel="stylesheet" href="style.css"> and <script src="script.js" defer></script>.
+- For CSS: use clean CSS variables, flex/grid layouts, responsive media queries, and smooth hover animations.
+- For JS: use DOMContentLoaded, robust event listeners, and interactive UI behavior.
+
 ══════════════════════════════════════════
 STEP 1 — CLASSIFY THE PROJECT TYPE
 ══════════════════════════════════════════
@@ -212,6 +219,39 @@ Always choose the COMPLETE, premium solution — not the minimal one.`;
 }
 
 /**
+ * Sanitize escaped string literals (literal \n, \", \t, \r) into valid, clean source text
+ */
+function sanitizeFileContent(content) {
+  if (typeof content !== "string") return "";
+  let clean = content.trim();
+
+  // Strip wrapping outer quotes if string was wrapped in JSON string quotes
+  if (clean.startsWith('"') && clean.endsWith('"') && clean.length >= 2) {
+    try {
+      clean = JSON.parse(clean);
+    } catch (e) {
+      clean = clean.slice(1, -1);
+    }
+  }
+
+  // Unescape literal backslash sequences into real line breaks and quotes
+  if (clean.includes("\\n") || clean.includes('\\"') || clean.includes("\\t") || clean.includes("\\r")) {
+    clean = clean
+      .replace(/\\r\\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'")
+      .replace(/\\\\/g, "\\");
+  }
+
+  // Defensively strip any accidental leading/trailing quote fragments from regex capture
+  clean = clean.replace(/^"|"$/g, "");
+
+  return clean.trim();
+}
+
+/**
  * Robustly parses and extracts project JSON or code files from an LLM response.
  * Handles markdown code blocks, reasoning/thinking text, trailing commas, partial JSON,
  * and conversational responses containing raw HTML/CSS/JS code blocks.
@@ -245,7 +285,7 @@ function extractProjectPayloadRobustly(rawText, rawPrompt, model) {
         .filter((f) => f && typeof f.path === "string" && typeof f.content === "string")
         .map((f) => ({
           path: f.path.replace(/^\/+/, ""),
-          content: f.content,
+          content: sanitizeFileContent(f.content),
           language: f.language || getLanguageFromPath(f.path),
         }));
 
@@ -324,7 +364,7 @@ function extractProjectPayloadRobustly(rawText, rawPrompt, model) {
           .filter((f) => f && typeof f.path === "string" && typeof f.content === "string")
           .map((f) => ({
             path: f.path.replace(/^\/+/, ""),
-            content: f.content,
+            content: sanitizeFileContent(f.content),
             language: f.language || getLanguageFromPath(f.path),
           }));
 
@@ -349,7 +389,7 @@ function extractProjectPayloadRobustly(rawText, rawPrompt, model) {
   while ((fenceMatch = fenceRegex.exec(rawText)) !== null) {
     const filename = fenceMatch[1];
     const lang = (fenceMatch[2] || "").toLowerCase();
-    const content = fenceMatch[3].trim();
+    const content = sanitizeFileContent(fenceMatch[3]);
     if (filename && !codeFiles.some(f => f.path === filename)) {
       codeFiles.push({ path: filename, content, language: getLanguageFromPath(filename) });
     } else if (lang === "html" && content.includes("<html") && !codeFiles.some(f => f.path === "index.html")) {
@@ -365,7 +405,7 @@ function extractProjectPayloadRobustly(rawText, rawPrompt, model) {
   if (!codeFiles.some(f => f.path === "index.html")) {
     const htmlMatch = rawText.match(/<!DOCTYPE html[\s\S]*?<\/html>/i);
     if (htmlMatch) {
-      codeFiles.push({ path: "index.html", content: htmlMatch[0].trim(), language: "html" });
+      codeFiles.push({ path: "index.html", content: sanitizeFileContent(htmlMatch[0]), language: "html" });
     }
   }
 
@@ -373,7 +413,7 @@ function extractProjectPayloadRobustly(rawText, rawPrompt, model) {
   if (!codeFiles.some(f => f.path === "style.css")) {
     const cssMatch = rawText.match(/(?:CSS:?[\s\r\n]+)([\s\S]*?)(?=(?:\r?\n\s*(?:JS|JavaScript):)|(?:```)|(?:\r?\n\s*Let's)|$)/i);
     if (cssMatch && cssMatch[1].trim().length > 20) {
-      codeFiles.push({ path: "style.css", content: cssMatch[1].trim(), language: "css" });
+      codeFiles.push({ path: "style.css", content: sanitizeFileContent(cssMatch[1]), language: "css" });
     }
   }
 
@@ -381,7 +421,7 @@ function extractProjectPayloadRobustly(rawText, rawPrompt, model) {
   if (!codeFiles.some(f => f.path === "script.js")) {
     const jsMatch = rawText.match(/(?:document\.addEventListener[\s\S]*?\}\s*\);)/i);
     if (jsMatch && jsMatch[0].trim().length > 30) {
-      codeFiles.push({ path: "script.js", content: jsMatch[0].trim(), language: "javascript" });
+      codeFiles.push({ path: "script.js", content: sanitizeFileContent(jsMatch[0]), language: "javascript" });
     }
   }
 
@@ -403,11 +443,7 @@ function extractProjectPayloadRobustly(rawText, rawPrompt, model) {
     try {
       const filePath = match[1].replace(/^\/+/, "");
       let content = match[2];
-      content = content
-        .replace(/\\n/g, "\n")
-        .replace(/\\t/g, "\t")
-        .replace(/\\"/g, '"')
-        .replace(/\\\\/g, "\\");
+      content = sanitizeFileContent(content);
       if (filePath && content.length > 10) {
         files.push({
           path: filePath,
