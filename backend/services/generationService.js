@@ -42,32 +42,47 @@ CONCISE & COMPLETE OUTPUT
 - Avoid repetitive 500-line dummy arrays so the full multi-file JSON payload completes cleanly without truncation.
 
 ═══════════════════════════════════════
-INDUSTRY INTELLIGENCE
+INDUSTRY & DOMAIN INTELLIGENCE
 ═══════════════════════════════════════
-Before generating, analyze the business domain and automatically include ALL necessary pages:
-Hotel/Resort → Home, Rooms, Booking, Gallery, Dining, About, Contact (min 7 pages)
-Restaurant → Home, Menu, Reservation, Chef, Gallery, About, Contact (min 7 pages)
-E-commerce → Home, Products, Product Details, Cart, Checkout, About, Contact (min 7 pages)
-Education → Home, Courses, Course Details, Instructors, About, Contact (min 6 pages)
-SaaS → Home, Features, Pricing, Dashboard, About, Contact (min 6 pages)
-Portfolio → Home, Projects, About, Skills, Contact (min 5 pages)
-Blog → Home, Articles, Article Detail, About, Contact (min 5 pages)
-Healthcare → Home, Services, Doctors, Appointments, About, Contact (min 6 pages)
-Travel → Home, Destinations, Packages, Booking, About, Contact (min 6 pages)
-Real Estate → Home, Properties, Property Details, Agents, About, Contact (min 6 pages)
+Before generating, deeply analyze the project's exact purpose and emotional context:
+
+• ROMANTIC / PERSONAL / CELEBRATION (girlfriend, boyfriend, "miss you", love, anniversary, valentine, birthday):
+  - Design Philosophy: Heartfelt, enchanting, emotionally touching, and visually breathtaking.
+  - Colors: Deep velvet night/wine (#12060c, #200d17, #2b091c), vibrant glowing rose (#ff4d6d, #c9184a), soft romantic blush (#ff758f), warm gold (#ffd166), gentle pearl text (#fff0f3).
+  - Typography: Google Fonts (Playfair Display, Great Vibes, Outfit, or Dancing Script).
+  - Structure & Components:
+    * Romantic hero with touching title ("Every Moment Without You Feels Incomplete", personalized romantic greeting).
+    * Floating interactive hearts canvas or CSS particle effects reacting to mouse/touch.
+    * Interactive "Open Love Letter" / Envelope modal that unfolds to reveal a heartfelt romantic letter with smooth animations.
+    * "Reasons Why I Miss You / Reasons I Love You" interactive 3D flip or expand cards.
+    * Polaroid memory photo gallery with sweet nostalgic captions.
+    * "Virtual Hug / Love Counter" button with heart explosion particles on click.
+    * Ambient romantic melody toggle using the Web Audio API.
+  - STRICTLY FORBIDDEN FOR ROMANTIC PAGES:
+    * Corporate SaaS navbars, "Features", "Pricing", "Services", "About Us", "Enterprise", "Deploy Test", "Get Started", or B2B tech jargon.
+
+• BUSINESS & COMMERCIAL DOMAINS (automatically include appropriate pages):
+  Hotel/Resort → Home, Rooms, Booking, Gallery, Dining, About, Contact (min 7 pages)
+  Restaurant → Home, Menu, Reservation, Chef, Gallery, About, Contact (min 7 pages)
+  E-commerce → Home, Products, Product Details, Cart, Checkout, About, Contact (min 7 pages)
+  Education → Home, Courses, Course Details, Instructors, About, Contact (min 6 pages)
+  SaaS → Home, Features, Pricing, Dashboard, About, Contact (min 6 pages)
+  Portfolio → Home, Projects, About, Skills, Contact (min 5 pages)
+  Blog → Home, Articles, Article Detail, About, Contact (min 5 pages)
+  Healthcare → Home, Services, Doctors, Appointments, About, Contact (min 6 pages)
 
 ═══════════════════════════════════════
 PREMIUM UI DESIGN SYSTEM
 ═══════════════════════════════════════
-Every website MUST look like a premium SaaS product (Stripe, Linear, Vercel quality):
-1. Typography: Google Fonts (Inter or Outfit). Headings 2.5-4rem bold, body 1-1.125rem.
-2. Dark Theme Default: bg #0F172A, cards #1E293B, primary #6366F1, secondary #EC4899, text #F8FAFC.
-3. Layout: Full-width hero, max-width 1200px containers, 2rem/4rem spacing.
-4. Cards: border-radius 16px, subtle border, backdrop-filter blur, box-shadow.
+Every website MUST look exceptionally polished and high-end:
+1. Typography: Google Fonts tailored to domain (Outfit/Inter for apps, Playfair Display/Dancing Script for romantic/editorial).
+2. Color Palette: Domain-tailored harmonious colors (Velvet/Rose for romantic, Slate/Indigo for SaaS, Dark Amber for culinary).
+3. Layout: Full-width hero, max-width 1200px containers, fluid spacing.
+4. Cards: border-radius 16px, subtle glassmorphic border, backdrop-filter blur, box-shadow.
 5. Buttons: border-radius 12px, padding 12px 28px, hover scale(1.02), transitions 0.3s.
-6. Animations: Fade-in on scroll, hover lift, smooth transitions.
-7. Navigation: Sticky navbar with logo, links, CTA. Mobile hamburger menu.
-8. Footer: Multi-column with links, social icons, copyright.
+6. Animations: Smooth micro-interactions, hover lifts, keyframe transitions.
+7. Navigation: Header with brand identity, contextual links, and relevant action CTA (or romantic greeting banner for personal pages).
+8. Footer: Elegant footer with copyright and domain-appropriate message.
 
 ═══════════════════════════════════════
 RELIABLE IMAGE SYSTEM
@@ -490,7 +505,7 @@ async function generateProject(rawPrompt, framework = "auto") {
 
     while (retries >= 0) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000); // 12s connection timeout
+      const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s connection timeout
 
       try {
         const response = await fetch(OPENROUTER_API_URL, {
@@ -588,7 +603,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
 
     while (retries >= 0) {
       const controller = new AbortController();
-      const connectionTimeout = setTimeout(() => controller.abort(), 12000); // 12s connect timeout
+      const connectionTimeout = setTimeout(() => controller.abort(), 60000); // 60s connect timeout
 
       try {
         onEvent({ type: "status", stage: "planning", message: `Connecting to AI model: ${model}...` });
@@ -740,6 +755,1034 @@ function generateAutonomousFallback(rawPrompt, framework = "auto", onEvent) {
       stage: "coding",
       message: "Engaging AutoGenesis Autonomous Engine (Bypassing LLM rate limits)...",
     });
+  }
+
+  const isRomantic =
+    rawPrompt.toLowerCase().includes("girlfriend") ||
+    rawPrompt.toLowerCase().includes("boyfriend") ||
+    rawPrompt.toLowerCase().includes("miss you") ||
+    rawPrompt.toLowerCase().includes("love") ||
+    rawPrompt.toLowerCase().includes("romantic") ||
+    rawPrompt.toLowerCase().includes("valentine") ||
+    rawPrompt.toLowerCase().includes("anniversary") ||
+    rawPrompt.toLowerCase().includes("wedding") ||
+    rawPrompt.toLowerCase().includes("crush");
+
+  if (isRomantic) {
+    return {
+      projectName: "Forever-Miss-You",
+      description: "Heartfelt, interactive 'Miss You' web experience featuring animated floating hearts, interactive love letter, memory flip cards, polaroid gallery, and romantic melody.",
+      steps: [
+        "Synthesize velvet rose design tokens, glassmorphism & fluid typography",
+        "Render 60fps HTML5 Canvas particle engine for floating, swaying hearts",
+        "Build interactive love letter modal with animated wax seal unfold",
+        "Construct 3D flip cards for 'Reasons Why I Miss You' sentiments",
+        "Integrate Web Audio API romantic melody synthesizer & virtual hug explosions",
+      ],
+      files: [
+        {
+          path: "index.html",
+          language: "html",
+          content: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>To The One I Miss Most in the World ❤️</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Ambient Particle Canvas -->
+  <canvas id="heartsCanvas"></canvas>
+
+  <!-- Romantic Header -->
+  <header class="navbar">
+    <div class="nav-container">
+      <div class="brand">
+        <span class="heart-pulse">❤️</span>
+        <span class="brand-text">Forever & Always</span>
+      </div>
+      <button class="music-btn" id="audioToggle" aria-label="Toggle Romantic Melody">
+        <span class="music-icon">🎵</span>
+        <span id="audioLabel">Play Sweet Melody</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <main>
+    <section class="hero-section">
+      <div class="hero-container">
+        <div class="badge-pill">
+          <span class="sparkle">✨</span> Thinking of you every single second
+        </div>
+        <h1 class="hero-title">
+          Every Moment Without You Feels <span class="text-glow">Incomplete</span>
+        </h1>
+        <p class="hero-subtitle">
+          No matter how many miles stand between us, you are the first thought on my mind every morning and the sweetest dream every night. I built this little corner of the internet just to make you smile.
+        </p>
+        <div class="hero-actions">
+          <button class="btn-primary" id="openLetterBtn">
+            <span>💌</span> Read My Love Letter
+          </button>
+          <button class="btn-secondary" id="hugBtn">
+            <span>🤗</span> Send Virtual Hug (<span id="hugCount">0</span>)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Reasons Section -->
+    <section class="reasons-section">
+      <div class="section-container">
+        <div class="section-header">
+          <h2 class="section-title">Reasons Why I Miss You So Much</h2>
+          <p class="section-subtitle">Click each card to reveal the little things that make you unforgettable</p>
+        </div>
+        <div class="cards-grid">
+          <!-- Card 1 -->
+          <div class="flip-card" tabindex="0">
+            <div class="flip-card-inner">
+              <div class="flip-card-front">
+                <div class="card-icon">✨</div>
+                <h3>Your Radiant Smile</h3>
+                <p class="tap-hint">Tap to reveal ❤️</p>
+              </div>
+              <div class="flip-card-back">
+                <p>The way your eyes crinkle and your entire face lights up when you laugh. It's the most gorgeous sight in the world, and I miss seeing that sparkle in person.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2 -->
+          <div class="flip-card" tabindex="0">
+            <div class="flip-card-inner">
+              <div class="flip-card-front">
+                <div class="card-icon">🫂</div>
+                <h3>The Warmth of Your Hugs</h3>
+                <p class="tap-hint">Tap to reveal ❤️</p>
+              </div>
+              <div class="flip-card-back">
+                <p>There is no safer or more peaceful place in the world than wrapped in your arms. Every beat of your heart feels like home, and I can't wait to hold you again.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 3 -->
+          <div class="flip-card" tabindex="0">
+            <div class="flip-card-inner">
+              <div class="flip-card-front">
+                <div class="card-icon">🌙</div>
+                <h3>Our Late-Night Talks</h3>
+                <p class="tap-hint">Tap to reveal ❤️</p>
+              </div>
+              <div class="flip-card-back">
+                <p>Whispering about our wildest dreams, sharing secrets, and laughing until late at night. The whole world fades away whenever I'm talking with you.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 4 -->
+          <div class="flip-card" tabindex="0">
+            <div class="flip-card-inner">
+              <div class="flip-card-front">
+                <div class="card-icon">💖</div>
+                <h3>Everything About You</h3>
+                <p class="tap-hint">Tap to reveal ❤️</p>
+              </div>
+              <div class="flip-card-back">
+                <p>Your kindness, your gentle soul, your silly jokes, and the unconditional love you bring into my life. Every single detail makes me fall in love all over again.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Memories Gallery Section -->
+    <section class="memories-section">
+      <div class="section-container">
+        <div class="section-header">
+          <h2 class="section-title">Treasured Memories</h2>
+          <p class="section-subtitle">Moments etched in my heart until we write our next chapter</p>
+        </div>
+        <div class="gallery-grid">
+          <div class="polaroid-card">
+            <div class="polaroid-img">
+              <img src="https://images.unsplash.com/photo-1518199266791-5375a83190b7?w=800&auto=format&fit=crop&q=80" alt="Golden sunset strolls" loading="lazy">
+            </div>
+            <p class="polaroid-caption">Golden hour walks with you 🌅</p>
+          </div>
+          <div class="polaroid-card">
+            <div class="polaroid-img">
+              <img src="https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=800&auto=format&fit=crop&q=80" alt="Cozy coffee dates" loading="lazy">
+            </div>
+            <p class="polaroid-caption">When hours felt like minutes ☕</p>
+          </div>
+          <div class="polaroid-card">
+            <div class="polaroid-img">
+              <img src="https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800&auto=format&fit=crop&q=80" alt="Stargazing nights" loading="lazy">
+            </div>
+            <p class="polaroid-caption">Wishing on stars for our next hug ✨</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Love Letter Modal -->
+  <div class="modal-backdrop" id="letterModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button class="close-btn" id="closeLetterBtn" aria-label="Close Love Letter">✕</button>
+      <div class="letter-envelope-header">
+        <div class="wax-seal">💌</div>
+        <span class="envelope-tag">Strictly for Your Eyes Only</span>
+      </div>
+      <div class="letter-content">
+        <h3 class="letter-salutation">My Dearest Love,</h3>
+        <p>If I had a flower for every time you crossed my mind, I could walk through an endless garden forever.</p>
+        <p>Being apart from you is hard, but it only proves how deeply I love you. You are my favorite hello, my hardest goodbye, my greatest comfort, and my brightest light.</p>
+        <p>I made this page to remind you that wherever you are, you are deeply cherished, endlessly missed, and loved beyond measure.</p>
+        <p>Counting down the days until I can look into your eyes, hold your hand, and never let you go.</p>
+        <p class="letter-signoff">Forever & Always Yours,<br><span class="signoff-heart">With All My Heart ❤️</span></p>
+      </div>
+      <button class="btn-primary modal-close-action" id="closeLetterActionBtn">Keep In My Heart ❤️</button>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <p>Crafted with endless love & devotion ❤️ | Always on my mind, forever in my heart.</p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>`,
+        },
+        {
+          path: "style.css",
+          language: "css",
+          content: `:root {
+  --bg-deep: #0f050b;
+  --bg-card: rgba(28, 10, 20, 0.78);
+  --bg-glass: rgba(255, 77, 109, 0.08);
+  --rose-main: #ff4d6d;
+  --rose-glow: rgba(255, 77, 109, 0.45);
+  --rose-soft: #ff758f;
+  --crimson: #c9184a;
+  --gold: #ffd166;
+  --text-light: #fff0f3;
+  --text-muted: #f4978e;
+  --border-card: rgba(255, 77, 109, 0.22);
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-deep);
+  color: var(--text-light);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  overflow-x: hidden;
+  position: relative;
+  background-image: 
+    radial-gradient(circle at 20% 20%, rgba(201, 24, 74, 0.18) 0%, transparent 50%),
+    radial-gradient(circle at 80% 80%, rgba(255, 77, 109, 0.14) 0%, transparent 50%);
+  background-attachment: fixed;
+}
+
+/* 60fps Floating Hearts Canvas */
+#heartsCanvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Navigation Header */
+.navbar {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  background: rgba(15, 5, 11, 0.85);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border-card);
+  z-index: 50;
+  padding: 16px 0;
+}
+
+.nav-container {
+  max-width: 1150px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--text-light);
+}
+
+.heart-pulse {
+  display: inline-block;
+  animation: pulse 1.6s infinite ease-in-out;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); filter: drop-shadow(0 0 10px var(--rose-main)); }
+}
+
+.music-btn {
+  background: var(--bg-glass);
+  border: 1px solid var(--border-card);
+  color: var(--text-light);
+  padding: 9px 18px;
+  border-radius: 30px;
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.3s ease;
+}
+
+.music-btn:hover {
+  background: var(--rose-main);
+  border-color: var(--rose-main);
+  box-shadow: 0 0 20px var(--rose-glow);
+  transform: translateY(-2px);
+}
+
+/* Hero Section */
+.hero-section {
+  position: relative;
+  z-index: 10;
+  padding: 90px 24px 70px;
+  text-align: center;
+}
+
+.hero-container {
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+.badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 77, 109, 0.12);
+  border: 1px solid var(--border-card);
+  padding: 8px 20px;
+  border-radius: 30px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--rose-soft);
+  margin-bottom: 28px;
+  letter-spacing: 0.5px;
+}
+
+.hero-title {
+  font-family: var(--font-serif);
+  font-size: 3.4rem;
+  font-weight: 700;
+  line-height: 1.18;
+  margin-bottom: 22px;
+  letter-spacing: -0.5px;
+}
+
+.text-glow {
+  color: var(--rose-main);
+  text-shadow: 0 0 24px var(--rose-glow);
+  font-style: italic;
+}
+
+.hero-subtitle {
+  font-size: 1.18rem;
+  color: var(--text-muted);
+  margin-bottom: 38px;
+  line-height: 1.7;
+}
+
+.hero-actions {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--rose-main) 0%, var(--crimson) 100%);
+  color: white;
+  border: none;
+  padding: 15px 32px;
+  border-radius: 35px;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 8px 25px var(--rose-glow);
+  transition: all 0.3s ease;
+}
+
+.btn-primary:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 12px 30px rgba(255, 77, 109, 0.6);
+}
+
+.btn-secondary {
+  background: var(--bg-card);
+  color: var(--text-light);
+  border: 1px solid var(--border-card);
+  padding: 15px 30px;
+  border-radius: 35px;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  transition: all 0.3s ease;
+}
+
+.btn-secondary:hover {
+  background: rgba(255, 77, 109, 0.15);
+  border-color: var(--rose-main);
+  transform: translateY(-2px);
+}
+
+/* Sections */
+.reasons-section, .memories-section {
+  position: relative;
+  z-index: 10;
+  padding: 60px 24px;
+}
+
+.section-container {
+  max-width: 1150px;
+  margin: 0 auto;
+}
+
+.section-header {
+  text-align: center;
+  margin-bottom: 45px;
+}
+
+.section-title {
+  font-family: var(--font-serif);
+  font-size: 2.2rem;
+  margin-bottom: 12px;
+}
+
+.section-subtitle {
+  color: var(--text-muted);
+  font-size: 1rem;
+}
+
+/* Flip Cards */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 24px;
+}
+
+.flip-card {
+  background-color: transparent;
+  height: 260px;
+  perspective: 1000px;
+  cursor: pointer;
+}
+
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  text-align: center;
+  transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+  transform-style: preserve-3d;
+}
+
+.flip-card:hover .flip-card-inner,
+.flip-card.flipped .flip-card-inner {
+  transform: rotateY(180deg);
+}
+
+.flip-card-front, .flip-card-back {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  border-radius: 20px;
+  padding: 30px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid var(--border-card);
+  backdrop-filter: blur(12px);
+}
+
+.flip-card-front {
+  background: var(--bg-card);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.card-icon {
+  font-size: 2.4rem;
+  margin-bottom: 16px;
+}
+
+.flip-card-front h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.tap-hint {
+  font-size: 0.8rem;
+  color: var(--rose-soft);
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.flip-card-back {
+  background: linear-gradient(145deg, rgba(40, 15, 30, 0.95), rgba(20, 8, 16, 0.95));
+  color: var(--text-light);
+  transform: rotateY(180deg);
+  border-color: var(--rose-main);
+  box-shadow: 0 10px 35px var(--rose-glow);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+/* Polaroid Gallery */
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 30px;
+}
+
+.polaroid-card {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 16px 16px 24px;
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.45);
+  transition: all 0.35s ease;
+  transform: rotate(-1.5deg);
+}
+
+.polaroid-card:nth-child(2) {
+  transform: rotate(1.8deg);
+}
+
+.polaroid-card:nth-child(3) {
+  transform: rotate(-1deg);
+}
+
+.polaroid-card:hover {
+  transform: scale(1.04) rotate(0deg);
+  box-shadow: 0 20px 45px var(--rose-glow);
+  z-index: 5;
+}
+
+.polaroid-img {
+  width: 100%;
+  height: 240px;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.polaroid-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s ease;
+}
+
+.polaroid-card:hover .polaroid-img img {
+  transform: scale(1.06);
+}
+
+.polaroid-caption {
+  font-family: var(--font-serif);
+  font-style: italic;
+  color: #2b1820;
+  font-size: 1rem;
+  text-align: center;
+  font-weight: 600;
+}
+
+/* Love Letter Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 3, 7, 0.82);
+  backdrop-filter: blur(10px);
+  z-index: 1000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.modal-backdrop.active {
+  display: flex;
+  opacity: 1;
+}
+
+.modal-card {
+  background: #fff8f0;
+  color: #2d1820;
+  border-radius: 20px;
+  max-width: 580px;
+  width: 100%;
+  padding: 40px;
+  position: relative;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6), 0 0 50px var(--rose-glow);
+  transform: scale(0.92);
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  border: 8px solid rgba(255, 77, 109, 0.15);
+}
+
+.modal-backdrop.active .modal-card {
+  transform: scale(1);
+}
+
+.close-btn {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  background: rgba(45, 24, 32, 0.08);
+  border: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 1rem;
+  color: #2d1820;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+}
+
+.close-btn:hover {
+  background: var(--rose-main);
+  color: white;
+}
+
+.letter-envelope-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+  border-bottom: 1px dashed rgba(45, 24, 32, 0.2);
+  padding-bottom: 16px;
+}
+
+.wax-seal {
+  font-size: 2.2rem;
+}
+
+.envelope-tag {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--crimson);
+  font-weight: 700;
+}
+
+.letter-content {
+  font-family: var(--font-serif);
+  font-size: 1.12rem;
+  line-height: 1.8;
+  color: #3b2029;
+}
+
+.letter-salutation {
+  font-size: 1.5rem;
+  margin-bottom: 16px;
+  color: var(--crimson);
+}
+
+.letter-content p {
+  margin-bottom: 16px;
+}
+
+.letter-signoff {
+  margin-top: 24px;
+  font-weight: 700;
+}
+
+.signoff-heart {
+  color: var(--crimson);
+  font-size: 1.2rem;
+}
+
+.modal-close-action {
+  width: 100%;
+  margin-top: 24px;
+  justify-content: center;
+}
+
+/* Toast Burst */
+.toast-container {
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.toast-item {
+  background: linear-gradient(135deg, var(--rose-main), var(--crimson));
+  color: white;
+  padding: 14px 24px;
+  border-radius: 30px;
+  box-shadow: 0 8px 24px rgba(201, 24, 74, 0.4);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: slideUp 0.35s ease forwards;
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Exploding Mini-Heart Particles */
+.floating-particle-heart {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9998;
+  font-size: 1.4rem;
+  animation: floatBurst 1.5s ease-out forwards;
+}
+
+@keyframes floatBurst {
+  0% { opacity: 1; transform: translate(0, 0) scale(0.6); }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(1.6) rotate(var(--rot)); }
+}
+
+/* Footer */
+.footer {
+  text-align: center;
+  padding: 50px 24px;
+  border-top: 1px solid var(--border-card);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  position: relative;
+  z-index: 10;
+}
+
+@media (max-width: 768px) {
+  .hero-title { font-size: 2.3rem; }
+  .hero-subtitle { font-size: 1rem; }
+  .modal-card { padding: 26px 20px; }
+  .letter-content { font-size: 1rem; }
+}
+`,
+        },
+        {
+          path: "script.js",
+          language: "javascript",
+          content: `// ── 60fps Floating Hearts Canvas Engine ─────────────────────────────────────
+const canvas = document.getElementById("heartsCanvas");
+const ctx = canvas.getContext("2d");
+
+let width = (canvas.width = window.innerWidth);
+let height = (canvas.height = window.innerHeight);
+
+window.addEventListener("resize", () => {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+});
+
+let mouse = { x: -1000, y: -1000 };
+window.addEventListener("mousemove", (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+window.addEventListener("touchmove", (e) => {
+  if (e.touches.length > 0) {
+    mouse.x = e.touches[0].clientX;
+    mouse.y = e.touches[0].clientY;
+  }
+});
+
+class HeartParticle {
+  constructor() {
+    this.reset(true);
+  }
+
+  reset(initial = false) {
+    this.x = Math.random() * width;
+    this.y = initial ? Math.random() * height : height + 30;
+    this.size = Math.random() * 14 + 10;
+    this.speed = Math.random() * 1.2 + 0.6;
+    this.swaySpeed = Math.random() * 0.02 + 0.01;
+    this.swayDistance = Math.random() * 25 + 10;
+    this.angle = Math.random() * Math.PI * 2;
+    this.opacity = Math.random() * 0.5 + 0.25;
+    this.color = ["#ff4d6d", "#ff758f", "#c9184a", "#ffd166"][Math.floor(Math.random() * 4)];
+  }
+
+  update() {
+    this.y -= this.speed;
+    this.angle += this.swaySpeed;
+    this.x += Math.sin(this.angle) * 0.5;
+
+    // Gentle attraction to cursor
+    const dx = mouse.x - this.x;
+    const dy = mouse.y - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 180) {
+      this.x += (dx / dist) * 1.5;
+      this.y += (dy / dist) * 1.5;
+    }
+
+    if (this.y < -40 || this.x < -40 || this.x > width + 40) {
+      this.reset();
+    }
+  }
+
+  draw() {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.globalAlpha = this.opacity;
+    ctx.fillStyle = this.color;
+
+    // Draw bezier heart
+    const s = this.size / 30;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(-15 * s, -15 * s, -30 * s, 10 * s, 0, 30 * s);
+    ctx.bezierCurveTo(30 * s, 10 * s, 15 * s, -15 * s, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+const particles = Array.from({ length: 42 }, () => new HeartParticle());
+
+function animateCanvas() {
+  ctx.clearRect(0, 0, width, height);
+  particles.forEach((p) => {
+    p.update();
+    p.draw();
+  });
+  requestAnimationFrame(animateCanvas);
+}
+animateCanvas();
+
+// ── Interactive Flip Cards (Touch & Click Support) ─────────────────────────
+document.querySelectorAll(".flip-card").forEach((card) => {
+  card.addEventListener("click", () => {
+    card.classList.toggle("flipped");
+  });
+  card.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      card.classList.toggle("flipped");
+    }
+  });
+});
+
+// ── Love Letter Modal Controller ───────────────────────────────────────────
+const modal = document.getElementById("letterModal");
+const openBtn = document.getElementById("openLetterBtn");
+const closeBtn = document.getElementById("closeLetterBtn");
+const closeActionBtn = document.getElementById("closeLetterActionBtn");
+
+function openModal() {
+  modal.classList.add("active");
+  document.body.style.overflow = "hidden";
+}
+
+function closeModal() {
+  modal.classList.remove("active");
+  document.body.style.overflow = "";
+}
+
+openBtn.addEventListener("click", openModal);
+closeBtn.addEventListener("click", closeModal);
+closeActionBtn.addEventListener("click", closeModal);
+
+modal.addEventListener("click", (e) => {
+  if (e.target === modal) closeModal();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && modal.classList.contains("active")) {
+    closeModal();
+  }
+});
+
+// ── Virtual Hug Generator & Heart Burst ────────────────────────────────────
+let hugCount = parseInt(localStorage.getItem("virtual_hug_count") || "0", 10);
+const hugCountSpan = document.getElementById("hugCount");
+hugCountSpan.innerText = hugCount;
+
+const hugBtn = document.getElementById("hugBtn");
+hugBtn.addEventListener("click", (e) => {
+  hugCount++;
+  localStorage.setItem("virtual_hug_count", hugCount);
+  hugCountSpan.innerText = hugCount;
+
+  // Trigger heart burst from button position
+  const rect = hugBtn.getBoundingClientRect();
+  const startX = rect.left + rect.width / 2;
+  const startY = rect.top + rect.height / 2;
+
+  for (let i = 0; i < 18; i++) {
+    createHeartBurst(startX, startY);
+  }
+
+  showToast("A warm, tight hug just arrived for you! 🥰");
+});
+
+function createHeartBurst(x, y) {
+  const heart = document.createElement("div");
+  heart.className = "floating-particle-heart";
+  heart.innerText = ["❤️", "💖", "💕", "✨", "🥰"][Math.floor(Math.random() * 5)];
+  heart.style.left = \`\${x}px\`;
+  heart.style.top = \`\${y}px\`;
+
+  const angle = Math.random() * Math.PI * 2;
+  const distance = Math.random() * 150 + 60;
+  const tx = Math.cos(angle) * distance;
+  const ty = Math.sin(angle) * distance - 80;
+  const rot = (Math.random() - 0.5) * 60;
+
+  heart.style.setProperty("--tx", \`\${tx}px\`);
+  heart.style.setProperty("--ty", \`\${ty}px\`);
+  heart.style.setProperty("--rot", \`\${rot}deg\`);
+
+  document.body.appendChild(heart);
+  setTimeout(() => heart.remove(), 1500);
+}
+
+function showToast(msg) {
+  const container = document.getElementById("toastContainer");
+  const toast = document.createElement("div");
+  toast.className = "toast-item";
+  toast.innerText = msg;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = "0";
+    toast.style.transform = "translateY(-10px)";
+    setTimeout(() => toast.remove(), 400);
+  }, 3000);
+}
+
+// ── Web Audio API Romantic Melody Synthesizer ─────────────────────────────
+let audioCtx = null;
+let isPlayingMelody = false;
+let melodyInterval = null;
+
+const audioToggleBtn = document.getElementById("audioToggle");
+const audioLabel = document.getElementById("audioLabel");
+
+const romanticNotes = [
+  261.63, // C4
+  329.63, // E4
+  392.00, // G4
+  440.00, // A4
+  523.25, // C5
+  659.25, // E5
+  523.25, // C5
+  440.00, // A4
+];
+
+function playRomanticNote(freq) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+  // Gentle soft fade in/out
+  gain.gain.setValueAtTime(0, audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.12, audioCtx.currentTime + 0.1);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.2);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  osc.start();
+  osc.stop(audioCtx.currentTime + 1.3);
+}
+
+audioToggleBtn.addEventListener("click", () => {
+  if (!isPlayingMelody) {
+    if (!audioCtx) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContextClass();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+
+    isPlayingMelody = true;
+    audioLabel.innerText = "Pause Melody";
+    audioToggleBtn.style.background = "var(--rose-main)";
+
+    let noteIdx = 0;
+    playRomanticNote(romanticNotes[noteIdx]);
+    melodyInterval = setInterval(() => {
+      noteIdx = (noteIdx + 1) % romanticNotes.length;
+      playRomanticNote(romanticNotes[noteIdx]);
+    }, 600);
+
+    showToast("Romantic melody playing... 🎶");
+  } else {
+    isPlayingMelody = false;
+    audioLabel.innerText = "Play Sweet Melody";
+    audioToggleBtn.style.background = "";
+    clearInterval(melodyInterval);
+  }
+});
+`,
+        },
+      ],
+      model: "AutoGenesis Autonomous Romantic Engine",
+    };
   }
 
   const isCricketOrSports = rawPrompt.toLowerCase().includes("cricket") ||

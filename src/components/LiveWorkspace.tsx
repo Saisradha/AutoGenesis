@@ -209,7 +209,77 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
 
     if (!generatedPrd) {
-      generatedPrd = `# Product Requirements Document (PRD) — ${activePrompt}
+      const isRomantic = /girlfriend|boyfriend|miss you|love|romantic|valentine|anniversary|wedding|crush/i.test(activePrompt);
+      if (isRomantic) {
+        generatedPrd = `# Product Requirements Document (PRD) — Romantic "Miss You" Showcase
+
+## 1. Executive Summary & Market Opportunity
+This document defines the requirements for **${activePrompt}**, designed as an enchanting, emotionally evocative, and deeply romantic digital experience created for the user's girlfriend. The core value proposition is to bridge distance with heartfelt emotion, delivering an unforgettable token of affection featuring rich visuals, animated floating hearts, an interactive love letter, and sweet interactive surprises.
+
+## 2. Product Vision, Mission & Brand Positioning
+- **Vision**: Create an unforgettable, deeply touching digital keepsake that makes her feel cherished, appreciated, and loved across any distance.
+- **Mission**: Provide an intimate digital sanctuary expressing sincere feelings without distraction or cold commercial tropes.
+- **Positioning**: Luxurious romantic aesthetic with deep velvet wine tones, glowing rose accents, soft blush pinks, and warm golden candlelit highlights. Absolutely NO corporate SaaS navbars, pricing tiers, or enterprise jargon.
+
+## 3. Problem Statement & Pain Points
+- Standard text messages cannot capture the warmth, effort, and depth of heartfelt romantic emotions.
+- Physical distance or busy schedules can cause emotional longing; a personalized, permanent web experience serves as an interactive reminder of devotion.
+
+## 4. Business, User & Technical Goals with KPIs
+- **Emotional KPI**: Instant "WOW" reaction, warmth, and genuine emotional resonance upon loading (<300ms paint).
+- **User Engagement**: 100% responsive interaction across mobile (touch) and desktop with zero friction.
+- **Technical Goal**: 60fps smooth canvas heart particle animations, zero external asset breakages, WCAG AA readable contrast.
+
+## 5. Target Audience & Detailed User Personas
+- **Primary Persona (The Beloved Girlfriend)**: The sole VIP recipient of this page. Desires to feel adored and delighted through playful, touching micro-interactions.
+- **Secondary Persona (The Caring Partner / Creator)**: Desires to express genuine romantic devotion through impressive visual craftsmanship.
+
+## 6. Feature Breakdown & Priority Matrix
+- **P0 (Must Have)**:
+  - Romantic Hero Section: Personalized greeting ("Every Moment Without You Feels Incomplete"), glowing badge, and romantic typography.
+  - Interactive "Open Love Letter" Modal: Animated wax-sealed envelope that unfolds to reveal a heartfelt romantic letter with smooth transitions.
+  - "Reasons Why I Miss You" Interactive 3D Flip Cards: Sweet personalized cards that flip or expand on click/tap to reveal loving messages.
+  - Floating Hearts Canvas Particle Engine: Ambient floating hearts with gentle physics and cursor/touch magnetism.
+- **P1 (Should Have)**:
+  - Virtual Hug & Love Counter: Interactive button that unleashes a burst of mini-hearts and counts total hugs sent.
+  - Sweet Memory Gallery: Polaroid-style photo cards with sweet nostalgic captions and soft hover tilts.
+  - Romantic Ambient Melody Synthesizer: Soft melodic chime toggle using the browser's Web Audio API.
+- **P2 (Nice to Have)**:
+  - "Days Together" or "Countdown Until We Meet Again" timer widget.
+
+## 7. User Journeys & Functional Requirements
+- Girlfriend opens page → greeted with romantic rose-gold ambient lighting and floating heart particles → opens love letter modal → explores reasons cards → sends virtual hugs.
+
+## 8. Exhaustive User Stories & Acceptance Criteria
+- *As the girlfriend*, I want to open the page on my phone and immediately see an impressive, romantic screen so that I feel loved and valued.
+  - **Acceptance Criteria**: Responsive on viewports <768px with full-bleed atmospheric gradients and zero horizontal overflow.
+- *As the girlfriend*, I want to tap the love letter to read it so that I can feel close to my partner.
+  - **Acceptance Criteria**: Modal opens smoothly with readable romantic typography and an accessible close button.
+- *As the girlfriend*, I want to tap for virtual hugs so that I can send love back interactively.
+  - **Acceptance Criteria**: Clicking triggers vibrant heart bursts and increments counter with visual feedback.
+
+## 9. Complete Project Architecture & Directory Map
+\`\`\`text
+project-root/
+├── PRD.md                       # Product Requirements Document
+├── ImplementationPlan.md        # Technical execution plan
+├── index.html                   # Romantic showcase layout, canvas stage & letter modal
+├── style.css                    # Velvet rose palette, glassmorphism, animations
+├── script.js                    # Canvas hearts, letter modal, flip cards, audio synth
+└── assets/                      # Shared media assets
+\`\`\`
+
+## 10. Non-Functional & Security Requirements
+- **Performance**: Initial paint <300ms, 60fps animation loop, memory footprint <30MB.
+- **Security**: Strict input sanitization, HTTPS enforcement, zero untrusted external scripts.
+
+## 11. Autonomous Technical Assumptions & Decisions
+- Architecture defaults to pure HTML5/CSS3/JavaScript for maximum portability, instant loading, and zero build tool overhead.
+- Canvas-based particle rendering selected over DOM nodes for silky smooth 60fps on mobile devices.
+- Web Audio API synthesizer chosen for romantic melody to prevent broken external audio links.
+`;
+      } else {
+        generatedPrd = `# Product Requirements Document (PRD) — ${activePrompt}
 
 ## 1. Executive Summary & Market Opportunity
 This document defines the comprehensive product requirements for **${activePrompt}**, architected as a high-performance ${project.framework || "React"} application.
@@ -217,7 +287,7 @@ This document defines the comprehensive product requirements for **${activePromp
 ## 2. Product Vision, Mission & Brand Positioning
 - **Vision**: Build a modern digital application combining instant response times, rich UI polish, and production readiness.
 - **Mission**: Empower users to execute complex workflows with zero UI friction.
-- **Positioning**: Modern dark-mode interface inspired by Linear, Stripe, and Vercel.
+- **Positioning**: Modern, responsive interface tailored to ${activePrompt} with rich micro-animations.
 
 ## 3. Problem Statement & Pain Points
 - Existing solutions suffer from clunky navigation, high interaction latency, and inconsistent component design.
@@ -228,11 +298,11 @@ This document defines the comprehensive product requirements for **${activePromp
 - **Technical Goal**: Zero runtime crashes, clean component modularity, WCAG 2.1 AA compliance.
 
 ## 5. Target Audience & Detailed User Personas
-- **Primary Persona (End User)**: Tech-savvy professional seeking fast, accessible task execution.
+- **Primary Persona (End User)**: Tech-savvy enthusiast seeking fast, accessible task execution.
 - **Secondary Persona (Administrator)**: Team lead requiring oversight, analytics, and operational control.
 
 ## 6. Feature Breakdown & Priority Matrix
-- **P0 (Must Have)**: Core dashboard views, responsive navigation drawer, interactive state management, error boundaries.
+- **P0 (Must Have)**: Core application views, responsive navigation drawer, interactive state management, error boundaries.
 - **P1 (Should Have)**: Category filtering, global search, toast notifications, interactive detail views.
 - **P2 (Nice to Have)**: Custom theme options, export tools, advanced telemetry visualization.
 
@@ -240,9 +310,9 @@ This document defines the comprehensive product requirements for **${activePromp
 - Landing page exploration → user initiates action → instant visual confirmation → persistent state update.
 
 ## 8. Exhaustive User Stories & Acceptance Criteria
-- *As an end user*, I want an intuitive dashboard so that I can manage my core workflow with minimal clicks.
-  - **Acceptance Criteria**: Dashboard loads in <300ms; all cards support responsive keyboard and touch navigation.
-- *As an administrator*, I want system health telemetry so that I can observe platform stability.
+- *As an end user*, I want an intuitive layout so that I can manage my core workflow with minimal clicks.
+  - **Acceptance Criteria**: Interface loads in <300ms; all cards support responsive keyboard and touch navigation.
+- *As an administrator*, I want system telemetry so that I can observe platform stability.
   - **Acceptance Criteria**: Telemetry metrics update in real time with zero frame drops.
 
 ## 9. Complete Project Architecture & Directory Map
@@ -265,6 +335,7 @@ project-root/
 - **Authentication**: Modern email/password authentication standard with session persistence.
 - **State Persistence**: Optimistic in-memory state with background storage synchronization.
 `;
+      }
     }
 
     setPrdContent(generatedPrd);
@@ -375,7 +446,50 @@ project-root/
     }
 
     if (!generatedPlan) {
-      generatedPlan = `# Technical Implementation Plan — ${activePrompt}
+      const isRomantic = /girlfriend|boyfriend|miss you|love|romantic|valentine|anniversary|wedding|crush/i.test(activePrompt);
+      if (isRomantic) {
+        generatedPlan = `# Technical Implementation Plan — Romantic "Miss You" Showcase
+
+## 1. System Architecture & Topology
+A lightweight, high-performance static web application engineered with HTML5 Canvas, modern CSS custom properties, and modular vanilla JavaScript. It delivers zero-latency interactive animations and offline resilience.
+
+## 2. Engineering Dependency Graph
+\`\`\`mermaid
+graph TD
+    HTML[DOM Structure & Semantic Stage] --> CSS[Velvet Rose Design System & Tokens]
+    CSS --> Canvas[HTML5 Canvas Heart Particle Engine]
+    Canvas --> Modal[Animated Love Letter Modal Controller]
+    Modal --> Cards[Interactive 3D Reasons Flip Cards]
+    Cards --> Audio[Web Audio API Melody Synthesizer]
+    Audio --> Deploy[Static Hosting Production Deployment]
+\`\`\`
+
+## 3. Directory Structure & File Map
+\`\`\`text
+project-root/
+├── PRD.md                       # Product Requirements Document
+├── ImplementationPlan.md        # Technical execution plan
+├── index.html                   # Romantic showcase layout, canvas stage & letter modal
+├── style.css                    # Velvet rose palette, glassmorphism, animations
+├── script.js                    # Canvas hearts, letter modal, flip cards, audio synth
+└── assets/                      # Media & shared assets
+\`\`\`
+
+## 4. Multi-Phase Execution Strategy
+- **Phase 1**: Semantic Markup & Romantic Canvas Stage
+- **Phase 2**: Design Tokens & Velvet Rose Styling
+- **Phase 3**: Canvas Particle Physics & Heart Engine
+- **Phase 4**: Interactive Love Letter Modal & Wax Seal Unfold
+- **Phase 5**: Interactive Reasons Cards & Virtual Hug Counter
+- **Phase 6**: Web Audio Ambient Melodic Chime
+
+## 5. Autonomous Technical Assumptions & Decisions
+- Canvas particles use requestAnimationFrame with delta-time calculation for frame-rate independence.
+- Pure CSS 3D perspective transforms for card flips and polaroid tilt effects.
+- Self-contained Web Audio API melody generator with zero external asset dependencies.
+`;
+      } else {
+        generatedPlan = `# Technical Implementation Plan — ${activePrompt}
 
 ## 1. System Architecture & Topology
 Modular architecture featuring client-side state management, responsive UI components, and API route proxies.
@@ -413,6 +527,7 @@ project-root/
 - Architectural decisions resolved autonomously by AI Lead Architect without requiring human confirmation.
 - Component breakdown, file structure, dependency hierarchy, and QA verification steps are validated.
 `;
+      }
     }
 
     setImplementationPlanContent(generatedPlan);

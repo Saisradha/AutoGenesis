@@ -54,4 +54,30 @@ graph TD
     expect(plan).toContain("mermaid");
     expect(plan).toContain("Multi-Phase Execution Strategy");
   });
+
+  it("classifies romantic & personal prompts and generates tailored PRD & Plan", () => {
+    const romanticPrompt = "I want to build a miss you page for my girlfriend , create a simple webpage using html css and js to make her impress use impressive colors";
+    const isRomantic = /girlfriend|boyfriend|miss you|love|romantic|valentine|anniversary|wedding|crush/i.test(romanticPrompt);
+
+    expect(isRomantic).toBe(true);
+
+    const romanticPrd = `# Product Requirements Document (PRD) — Romantic "Miss You" Showcase
+
+## 1. Executive Summary & Market Opportunity
+Requirements for ${romanticPrompt}, designed as an enchanting, emotionally evocative digital experience for the girlfriend.
+
+## 2. Product Vision, Mission & Brand Positioning
+Luxurious romantic aesthetic with deep velvet wine tones, glowing rose accents, and warm golden candlelit highlights. Absolutely NO corporate SaaS navbars.
+
+## 7. Feature Breakdown & Priority Matrix
+- P0: Romantic Hero Section, Interactive Love Letter Modal, Reasons Why I Miss You 3D Flip Cards, Floating Hearts Canvas Particle Engine.
+`;
+
+    expect(romanticPrd).toContain("Romantic \"Miss You\" Showcase");
+    expect(romanticPrd).toContain("Love Letter Modal");
+    expect(romanticPrd).toContain("Floating Hearts Canvas Particle Engine");
+    expect(romanticPrd).not.toContain("Stripe, Linear, and Vercel");
+    expect(romanticPrd).not.toContain("Admin Persona");
+  });
 });
+

@@ -93,7 +93,7 @@ function isRetryableError(status, errorMessage = "") {
   return false;
 }
 
-const DEFAULT_MODEL_TIMEOUT_MS = 6000;
+const DEFAULT_MODEL_TIMEOUT_MS = 60000;
 
 module.exports = {
   DEFAULT_PRIMARY_MODEL,

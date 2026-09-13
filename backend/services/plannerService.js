@@ -25,6 +25,17 @@ async function generatePRD(prompt, framework = "react", fileTreeStr = "") {
   const systemPrompt = `You are an elite Chief Product Officer & AI Product Manager (ex-Google, Stripe, Linear, Vercel).
 Your task is to conduct a deep Product Discovery and produce a Product Requirements Document (PRD.md) based strictly on the user's prompt.
 
+CRITICAL DOMAIN INTELLIGENCE:
+Analyze the user prompt's exact domain:
+- If the project is PERSONAL, ROMANTIC, or CELEBRATORY (e.g. girlfriend, boyfriend, miss you, love, anniversary, valentine, birthday):
+  Adapt all sections to this personal/emotional context:
+  * Executive Summary: Romantic intent, heartfelt emotion, unforgettable digital experience.
+  * Vision & Brand: Intimate, warm, breathtaking aesthetic, glowing colors, emotional resonance.
+  * Target Audience: The beloved partner ("The Girlfriend / Beloved") and the sender.
+  * P0 Features: Personalized romantic hero, interactive open love letter modal, reasons-why-I-miss-you cards, floating heart particle canvas, memory photo gallery, virtual hugs, sweet audio/melody synthesizer.
+  * DO NOT output corporate B2B SaaS text, pricing tiers, enterprise admin dashboards, or market SWOT.
+- If the project is a business, SaaS, store, or tool: provide standard commercial product discovery.
+
 DO NOT use generic boilerplate text or reusable 2-line placeholder summaries.
 THINK deeply about the specific product, business domain, user personas, workflows, technical architecture, and edge cases.
 
@@ -60,23 +71,23 @@ The PRD MUST be formatted in clean, rich Markdown and include the following 18 c
 - Dozens of user stories in "As a [role], I want [action], so that [benefit]" format with acceptance criteria.
 
 ## 10. Detailed Functional Requirements
-- Inputs, validations, permissions, interactive states, notification triggers, and edge-case handling per feature.
+- Inputs, validations, system states, edge cases, error states, and responsive viewports.
 
 ## 11. Non-Functional Requirements
-- Performance SLAs (<100ms response), Security (OWASP, RBAC, Encryption), Accessibility (WCAG 2.1 AA), SEO, Observability.
+- Performance SLAs (<500ms paint), Accessibility (WCAG 2.1 AA), Scalability, Browser compatibility.
 
-## 12. Information Architecture, Complete Project Folder Structure & Sitemap
-- MANDATORY: Include an exhaustive ASCII directory tree (\`\`\`text ... \`\`\`) mapping EVERY file and folder in the project architecture.
-- Complete sitemap tree, navigation hierarchy, active route states, and deep linking structure.
+## 12. Complete Project Directory Structure & Information Architecture
+- MANDATORY: Include an exhaustive ASCII directory tree (\`\`\`text ... \`\`\`) showing the complete project folder hierarchy, all component locations, page routes, backend scripts, styling tokens, and static assets.
+- Explicit mapping of every single file to be created, its role, and its export surface.
 ${fileTreeStr ? `\nEXISTING WORKSPACE FILE TREE:\n${fileTreeStr}\n` : ""}
 
 ## 13. UI/UX Design System Guidelines
-- Color Palette (Primary, Secondary, Surface, Text), Typography scale, Grid spacing, Component styling, Micro-animations.
+- Design tokens, typography hierarchy, responsive breakpoints, accessible color palettes, micro-interactions, layout grids.
 
-## 14. Database Design & Entity Relationships
-- Tables/Entities, primary/foreign keys, fields, data types, indexes, and relationship cardinality (1:N, M:N).
+## 14. Data Architecture & Entity Relationship Models
+- Schema definitions, entity relations, data validation constraints, state management patterns.
 
-## 15. API Specification & Endpoints
+## 15. API Specifications & Integration Contracts
 - REST/GraphQL endpoints, HTTP methods, Request payload schemas, Response schemas, Status codes, Error handling.
 
 ## 16. Security, Compliance & Observability
@@ -98,7 +109,7 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
 
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 60000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -163,6 +174,11 @@ async function generateImplementationPlan(prompt, prdContent, fileTreeStr = "") 
   const systemPrompt = `You are the Lead Systems Architect & Engineering Manager for AutoGenesis (ex-Amazon, Vercel, Linear).
 Your task is to analyze the user prompt and PRD document, and produce a technical Implementation Plan (ImplementationPlan.md).
 
+CRITICAL DOMAIN INTELLIGENCE:
+- If the project is PERSONAL, ROMANTIC, or CELEBRATORY (girlfriend, boyfriend, miss you, love, anniversary, valentine):
+  The implementation plan MUST focus on frontend emotional polish: HTML5 canvas heart particle physics, responsive romantic layout, interactive love letter modal, reasons-why-I-miss-you cards, memory galleries, and Web Audio melodic chimes. DO NOT mandate complex backend enterprise databases, JWT auth, or admin gateways.
+- If the project is a business application or SaaS: include full client-server topology, database schemas, and API routes.
+
 DO NOT output generic phase summaries. Generate a concrete engineering execution spec for THIS specific project.
 
 The document MUST be formatted in Markdown and include the following sections:
@@ -218,7 +234,7 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
 
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 60000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -272,19 +288,181 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
 }
 
 /**
+ * Domain Detection Engine for Autonomous Planning
+ */
+function detectPlannerDomain(prompt = "") {
+  const p = prompt.toLowerCase();
+  if (
+    p.includes("girlfriend") ||
+    p.includes("boyfriend") ||
+    p.includes("miss you") ||
+    p.includes("love") ||
+    p.includes("romantic") ||
+    p.includes("valentine") ||
+    p.includes("anniversary") ||
+    p.includes("wedding") ||
+    p.includes("proposal") ||
+    p.includes("crush") ||
+    p.includes("relationship") ||
+    p.includes("heart")
+  ) {
+    return "romantic";
+  }
+  if (
+    p.includes("cricket") ||
+    p.includes("football") ||
+    p.includes("soccer") ||
+    p.includes("basketball") ||
+    p.includes("sports") ||
+    p.includes("game")
+  ) {
+    return "sports";
+  }
+  if (
+    p.includes("chicken") ||
+    p.includes("burger") ||
+    p.includes("pizza") ||
+    p.includes("restaurant") ||
+    p.includes("cafe") ||
+    p.includes("food") ||
+    p.includes("dining") ||
+    p.includes("bakery") ||
+    p.includes("cluck")
+  ) {
+    return "food";
+  }
+  if (
+    p.includes("movie") ||
+    p.includes("cinema") ||
+    p.includes("film") ||
+    p.includes("music") ||
+    p.includes("streaming") ||
+    p.includes("video")
+  ) {
+    return "entertainment";
+  }
+  return "general";
+}
+
+/**
  * Domain-specific PRD Fallback Generator (Guarantees zero empty files and rich domain docs)
  */
-function generateDomainPRDFallback(prompt, framework, fileTreeStr = "") {
+function generateDomainPRDFallback(prompt, framework = "react", fileTreeStr = "") {
   const title = prompt.length > 60 ? prompt.slice(0, 60) + "..." : prompt;
+  const domain = detectPlannerDomain(prompt);
+
+  if (domain === "romantic") {
+    return `# Product Requirements Document (PRD) — Romantic "Miss You" Showcase
+
+## 1. Executive Summary & Market Opportunity
+This document defines the requirements for **${prompt}**, designed as an enchanting, emotionally evocative, and deeply romantic digital experience created for the user's girlfriend. The core value proposition is to bridge distance with heartfelt emotion, delivering an unforgettable token of affection featuring rich visuals, animated floating hearts, an interactive love letter, and sweet interactive surprises.
+
+## 2. Product Vision, Mission & Brand Positioning
+- **Vision**: Create an unforgettable, deeply touching digital keepsake that makes her feel cherished, appreciated, and loved across any distance.
+- **Mission**: Provide an intimate digital sanctuary expressing sincere feelings without distraction or cold commercial tropes.
+- **Positioning**: Luxurious romantic aesthetic with deep velvet wine tones, glowing rose accents, soft blush pinks, and warm golden candlelit highlights. Absolutely NO corporate SaaS navbars, pricing tiers, or enterprise jargon.
+
+## 3. Problem Statement & Pain Points
+- Standard text messages cannot capture the warmth, effort, and depth of heartfelt romantic emotions.
+- Physical distance or busy schedules can cause emotional longing; a personalized, permanent web experience serves as an interactive reminder of devotion.
+
+## 4. Business, User & Technical Goals with KPIs
+- **Emotional KPI**: Instant "WOW" reaction, warmth, and genuine emotional resonance upon loading (<300ms paint).
+- **User Engagement**: 100% responsive interaction across mobile (touch) and desktop with zero friction.
+- **Technical Goal**: 60fps smooth canvas heart particle animations, zero external asset breakages, WCAG AA readable contrast.
+
+## 5. Target Audience & Detailed User Personas
+- **Primary Persona (The Beloved Girlfriend)**: The sole VIP recipient of this page. Desires to feel adored and delighted through playful, touching micro-interactions.
+- **Secondary Persona (The Caring Partner / Creator)**: Desires to express genuine romantic devotion through impressive visual craftsmanship.
+
+## 6. Competitive Analysis & SWOT Matrix
+- **Strengths**: Hand-crafted emotional intimacy, real-time particle effects, zero external dependency breakage.
+- **Opportunities**: Interactive love letter modal, memory polaroid timeline, melodic ambient chime.
+
+## 7. Feature Breakdown & Priority Matrix
+- **P0 (Must Have)**:
+  - Romantic Hero Section: Personalized greeting ("Every Moment Without You Feels Incomplete"), glowing badge, and romantic typography.
+  - Interactive "Open Love Letter" Modal: Animated wax-sealed envelope that unfolds to reveal a heartfelt romantic letter with smooth transitions.
+  - "Reasons Why I Miss You" Interactive 3D Flip Cards: Sweet personalized cards that flip or expand on click/tap to reveal loving messages.
+  - Floating Hearts Canvas Particle Engine: Ambient floating hearts with gentle physics and cursor/touch magnetism.
+- **P1 (Should Have)**:
+  - Virtual Hug & Love Counter: Interactive button that unleashes a burst of mini-hearts and counts total hugs sent.
+  - Sweet Memory Gallery: Polaroid-style photo cards with sweet nostalgic captions and soft hover tilts.
+  - Romantic Ambient Melody Synthesizer: Soft melodic chime toggle using the browser's Web Audio API.
+- **P2 (Nice to Have)**:
+  - "Days Together" or "Countdown Until We Meet Again" timer widget.
+
+## 8. Complete User Journeys & Workflow Diagrams
+1. **Entry & Discovery**: Girlfriend opens page → greeted with romantic rose-gold ambient lighting and floating heart particles.
+2. **Reading the Letter**: Taps "Open My Heart (Letter) 💌" → envelope unfolds with smooth animation displaying heartfelt note.
+3. **Exploring Sentiments**: Taps each "Reasons I Miss You" card to reveal sweet messages.
+4. **Sending Affection**: Taps "Send Virtual Hug 🤗" → screen fills with celebratory heart bursts and increments affection counter.
+
+## 9. Exhaustive User Stories
+- *As the girlfriend*, I want to open the page on my phone and immediately see an impressive, romantic screen so that I feel loved and valued.
+  - **Acceptance Criteria**: Responsive on viewports <768px with full-bleed atmospheric gradients and zero horizontal overflow.
+- *As the girlfriend*, I want to tap the love letter to read it so that I can feel close to my partner.
+  - **Acceptance Criteria**: Modal opens smoothly with readable romantic typography and an accessible close button.
+- *As the girlfriend*, I want to tap for virtual hugs so that I can send love back interactively.
+  - **Acceptance Criteria**: Clicking triggers vibrant heart bursts and increments counter with haptic/visual feedback.
+
+## 10. Detailed Functional Requirements
+- High-performance HTML5 Canvas heart particle renderer with frame-rate throttling.
+- Interactive modal state machine for the love letter with Esc key and backdrop click dismissal.
+- CSS 3D perspective transforms for card flips and polaroid tilt effects.
+
+## 11. Non-Functional Requirements
+- **Performance**: Initial paint <300ms, 60fps animation loop, memory footprint <30MB.
+- **Security**: Content Security Policy compliant, zero untrusted external scripts.
+- **Accessibility**: High-contrast text on dark velvet background (#FFF0F3 on #14070E), ARIA labels for buttons.
+
+## 12. Information Architecture, Complete Project Folder Structure & Sitemap
+\`\`\`text
+project-root/
+├── PRD.md                       # Product Requirements Document
+├── ImplementationPlan.md        # Technical execution plan
+├── index.html                   # Romantic showcase layout, canvas stage & letter modal
+├── style.css                    # Velvet rose palette, glassmorphism, animations
+├── script.js                    # Canvas hearts, letter modal, flip cards, audio synth
+${fileTreeStr ? fileTreeStr : `└── assets/                      # Media & shared assets`}
+\`\`\`
+
+## 13. UI/UX Design System Guidelines
+- **Color Palette**: Velvet Night (\`#14070E\`), Wine Rose (\`#2B091C\`), Glowing Crimson (\`#FF4D6D\`), Soft Blush (\`#FF758F\`), Champagne Gold (\`#FFE5B4\`), Pearl White (\`#FFF0F3\`).
+- **Typography**: Playfair Display / Outfit / Dancing Script via Google Fonts.
+
+## 14. Database Design & Entity Relationships
+- Client-side persistent affection counters and customizable romantic message state in localStorage.
+
+## 15. API Specification & Endpoints
+- Zero external backend dependencies needed for core experience; fully self-contained static web application.
+
+## 16. Security, Compliance & Observability
+- Self-contained vanilla assets, zero third-party telemetry, sanitized inputs.
+
+## 17. Production Deployment & Scaling Strategy
+- Instant static hosting deployment (Vercel, Netlify, GitHub Pages, or Render) with aggressive caching.
+
+## 18. Product Roadmap, Version Planning & Technical Debt
+- **v1.0**: Romantic Hero, Canvas Hearts, Love Letter Modal, Reasons Cards, Virtual Hug Counter.
+- **v1.1**: Customizable photo uploader, custom song soundtrack, anniversary countdown calendar.
+
+## 19. Autonomous Technical Assumptions & Decisions
+- Architecture defaults to pure HTML5/CSS3/JavaScript for maximum portability, instant loading, and zero build tool overhead.
+- Canvas-based particle rendering selected over DOM nodes for silky smooth 60fps on mobile devices.
+- Web Audio API synthesizer chosen for romantic melody to prevent broken external audio links.
+`;
+  }
+
   return `# Product Requirements Document (PRD) — ${title}
 
 ## 1. Executive Summary & Market Opportunity
-This document defines the product requirements for **${prompt}**, designed as a modern, high-performance ${framework} application. The goal is to provide a seamless, highly interactive user experience with enterprise-grade responsiveness, visual polish, and production readiness.
+This document defines the product requirements for **${prompt}**, designed as a modern, high-performance ${framework} application. The goal is to provide a seamless, highly interactive user experience with domain-tailored responsiveness, visual polish, and production readiness.
 
 ## 2. Product Vision, Mission & Brand Positioning
 - **Vision**: Establish an industry-leading digital experience combining speed, intuitive UX, and aesthetic excellence.
 - **Mission**: Empower users to execute workflows efficiently with zero friction.
-- **Positioning**: Modern dark-themed glassmorphism interface inspired by Stripe, Vercel, and Linear.
+- **Positioning**: Polished, modern interface tailored specifically to ${prompt} with rich micro-animations.
 
 ## 3. Problem Statement & Pain Points
 - Current market tools suffer from slow load times, outdated visual design, and clunky user navigation.
@@ -295,11 +473,11 @@ This document defines the product requirements for **${prompt}**, designed as a 
 - **Technical Goal**: Zero runtime crash rate, clean component architecture, WCAG 2.1 AA accessibility compliance.
 
 ## 5. Target Audience & Detailed User Personas
-- **Primary Persona (End User)**: Tech-savvy consumer or professional seeking fast, intuitive task execution.
-- **Secondary Persona (Administrator)**: Team manager requiring oversight, analytics, and settings control.
+- **Primary Persona (End User)**: Enthusiast seeking fast, intuitive interaction and delightful visuals.
+- **Secondary Persona (Power User)**: Regular visitor requiring oversight, customization, and settings control.
 
 ## 6. Competitive Analysis & SWOT Matrix
-- **Strengths**: Lightning-fast interface, modern dark glassmorphism, responsive across mobile/tablet/desktop.
+- **Strengths**: Lightning-fast interface, modern visual styling, responsive across mobile/tablet/desktop.
 - **Opportunities**: Rapid feature iteration, modular component architecture.
 
 ## 7. Feature Breakdown & Priority Matrix
@@ -313,16 +491,16 @@ This document defines the product requirements for **${prompt}**, designed as a 
 3. **Error Recovery**: Invalid form input triggers inline validation badge → user corrects entry → success toast confirmation.
 
 ## 9. Exhaustive User Stories
-- *As a user*, I want a responsive navigation bar so that I can switch between pages effortlessly on mobile or desktop.
-  - **Acceptance Criteria**: Given any viewport (<768px or desktop), navigation remains sticky and links correctly.
+- *As a user*, I want a responsive layout so that I can interact effortlessly on mobile or desktop.
+  - **Acceptance Criteria**: Given any viewport (<768px or desktop), layout remains fluid and renders without layout shift.
 - *As a user*, I want interactive cards with hover scale effects so that I can visually identify selectable items.
   - **Acceptance Criteria**: Hovering over cards scales by 1.03x with smooth CSS transition.
-- *As an admin*, I want a structured overview of system data so that I can monitor platform operations.
-  - **Acceptance Criteria**: Dashboard KPIs render in <200ms with zero console errors.
+- *As a user*, I want instant feedback when triggering actions so that I know the operation succeeded.
+  - **Acceptance Criteria**: Interaction feedback renders in <50ms with zero console errors.
 
 ## 10. Detailed Functional Requirements
 - Navigation drawer toggle for viewports <768px.
-- High-contrast typography (#F8FAFC text on #0F172A slate background).
+- High-contrast typography (#F8FAFC text on dark curated background).
 - Stateful JavaScript handlers for form submits, filter tabs, and modal dialogs.
 
 ## 11. Non-Functional Requirements
@@ -336,17 +514,16 @@ project-root/
 ├── PRD.md                       # Product Requirements Document
 ├── ImplementationPlan.md        # Technical execution plan
 ├── index.html                   # Home page / Hero / Landing layout
-├── style.css                    # Design system, glassmorphism tokens, CSS utilities
+├── style.css                    # Design system, custom tokens, CSS utilities
 ├── script.js                    # Interactive controllers, filter tabs, modal managers
 ${fileTreeStr ? fileTreeStr : `├── pages/                       # Multi-page application views
-│   ├── features.html            # Feature showcase page
 │   ├── details.html             # Item details page
 │   └── contact.html             # Support & contact form`}
 └── assets/                      # Shared media assets & SVGs
 \`\`\`
 
 ## 13. UI/UX Design System Guidelines
-- **Color Palette**: Slate 900 (\`#0F172A\`), Slate 800 (\`#1E293B\`), Indigo Accent (\`#6366F1\`), Pink Secondary (\`#EC4899\`).
+- **Color Palette**: Dark Slate (\`#0F172A\`), Card Surface (\`#1E293B\`), Vibrant Primary (\`#6366F1\`), Rose Accent (\`#EC4899\`).
 - **Typography**: Inter / Outfit via Google Fonts (Headings: 700 bold, Body: 400 regular).
 
 ## 14. Database Design & Entity Relationships
@@ -362,8 +539,12 @@ ${fileTreeStr ? fileTreeStr : `├── pages/                       # Multi-pa
 - Deployable to static hosting platforms (Vercel, Netlify, Render) with asset caching.
 
 ## 18. Product Roadmap, Version Planning & Technical Debt
-- **v1.0**: Core multi-page web application with interactive components.
+- **v1.0**: Core interactive web application with domain-tailored components.
 - **v1.1**: Enhanced analytics and persistent database sync.
+
+## 19. Autonomous Technical Assumptions & Decisions
+- Architectural decisions resolved autonomously by AI Product Manager without requiring human confirmation.
+- Component breakdown, file structure, and accessibility standards validated.
 `;
 }
 
@@ -371,6 +552,91 @@ ${fileTreeStr ? fileTreeStr : `├── pages/                       # Multi-pa
  * Domain-specific Implementation Plan Fallback Generator
  */
 function generateDomainPlanFallback(prompt, prdContent, fileTreeStr = "") {
+  const domain = detectPlannerDomain(prompt);
+
+  if (domain === "romantic") {
+    return `# Technical Implementation Plan — Romantic "Miss You" Showcase
+
+## 1. System Architecture & Topology
+A lightweight, high-performance static web application engineered with HTML5 Canvas, modern CSS custom properties, and modular vanilla JavaScript. It delivers zero-latency interactive animations and offline resilience.
+
+## 2. Technology Stack Breakdown
+- **Frontend Core**: HTML5 semantic markup, CSS3 (Flexbox/Grid, 3D Transforms, Custom Properties), Vanilla JavaScript (ES2024).
+- **Audio Synthesis**: Web Audio API oscillator/gain nodes for gentle melodic chimes.
+- **Visuals & Fonts**: Google Fonts (Playfair Display, Outfit), HTML5 Canvas 2D heart particle physics.
+
+## 3. Engineering Dependency Graph
+\`\`\`mermaid
+graph TD
+    HTML[DOM Structure & Semantic Stage] --> CSS[Velvet Rose Design System & Tokens]
+    CSS --> Canvas[HTML5 Canvas Heart Particle Engine]
+    Canvas --> Modal[Animated Love Letter Modal Controller]
+    Modal --> Cards[Interactive 3D Reasons Flip Cards]
+    Cards --> Audio[Web Audio API Melody Synthesizer]
+    Audio --> Deploy[Static Hosting Production Deployment]
+\`\`\`
+
+## 4. Complete Project Directory Structure & File Map
+\`\`\`text
+project-root/
+├── PRD.md                       # Product Requirements Document
+├── ImplementationPlan.md        # Technical execution plan
+├── index.html                   # Romantic showcase layout, canvas stage & letter modal
+├── style.css                    # Velvet rose palette, glassmorphism, animations
+├── script.js                    # Canvas hearts, letter modal, flip cards, audio synth
+${fileTreeStr ? fileTreeStr : `└── assets/                      # Media & shared assets`}
+\`\`\`
+
+## 5. Multi-Phase Execution Plan
+
+### Phase 1: Semantic Markup & Romantic Canvas Stage
+- **Objective**: Construct responsive hero banner, floating particle canvas element, and romantic typography.
+- **Deliverables**: \`index.html\` skeleton with romantic greeting and action buttons.
+
+### Phase 2: Design Tokens & Velvet Rose Styling
+- **Objective**: Implement deep wine and rose gold palette, glowing glassmorphic cards, and fluid typography.
+- **Deliverables**: \`style.css\` custom properties, glow shadows, and keyframe animations.
+
+### Phase 3: Canvas Particle Physics & Heart Engine
+- **Objective**: Develop 60fps particle loop creating floating, swaying hearts that react to mouse/touch.
+- **Deliverables**: Canvas animation loop in \`script.js\`.
+
+### Phase 4: Interactive Love Letter Modal & Wax Seal Unfold
+- **Objective**: Build accessible modal dialogue that reveals a touching, personal letter on click.
+- **Deliverables**: Modal opening/closing logic and backdrop blur.
+
+### Phase 5: Interactive Reasons Cards & Virtual Hug Counter
+- **Objective**: Implement 3D flip card interactions and heart burst explosion counter.
+- **Deliverables**: Interactive event listeners and localStorage persistence.
+
+### Phase 6: Web Audio Ambient Melodic Chime
+- **Objective**: Synthesize a soft romantic pentatonic melody when the user clicks the music toggle.
+- **Deliverables**: Self-contained Web Audio API synthesizer.
+
+## 6. Feature Engineering Breakdown
+- **Romantic Hero**: Personalized title, glowing badge, subtitle expressing love, and dual CTA buttons.
+- **Love Letter Modal**: Centered modal with wax seal SVG, romantic letter body, and smooth fade-in.
+- **Reasons Why I Miss You Grid**: 4-6 cards with icons, titles, and hidden sweet messages revealed on flip.
+- **Virtual Hug Generator**: Heart burst animation scattering across the screen on button click.
+
+## 7. Component Hierarchy & Props Specifications
+- \`StageRoot\` → \`BackgroundCanvas\` → \`HeroSection\` → \`ReasonsGrid\` → \`MemoriesGallery\` → \`LetterModal\` → \`FloatingHugCounter\`
+
+## 8. Database Migration & Schema Mapping
+- In-memory reactive state with optional localStorage sync for hug counter.
+
+## 9. API Contract Specifications
+- Fully client-side architecture; zero network latency or backend API dependencies.
+
+## 10. Quality Assurance, Git Strategy & Rollback Plan
+- Validate cross-browser viewport scaling (<375px to >1920px), test 60fps canvas performance, ensure zero console errors.
+
+## 11. Autonomous Technical Assumptions & Decisions
+- Canvas particles use requestAnimationFrame with delta-time calculation for frame-rate independence.
+- No external heavy animation libraries (GSAP/Three.js) required to keep loading instantaneous.
+`;
+  }
+
   return `# Technical Implementation Plan — ${prompt}
 
 ## 1. System Architecture & Topology
@@ -401,7 +667,6 @@ project-root/
 ├── style.css                    # Design system, glassmorphism tokens, CSS utilities
 ├── script.js                    # Interactive controllers, filter tabs, modal managers
 ${fileTreeStr ? fileTreeStr : `├── pages/                       # Multi-page application views
-│   ├── features.html            # Feature showcase page
 │   ├── details.html             # Item details page
 │   └── contact.html             # Support & contact form`}
 └── assets/                      # Shared media assets & SVGs
@@ -414,12 +679,12 @@ ${fileTreeStr ? fileTreeStr : `├── pages/                       # Multi-pa
 - **Deliverables**: \`index.html\`, \`style.css\` with color variables.
 
 ### Phase 2: Responsive Header, Hero & Footer
-- **Objective**: Build full-width hero section with dark overlay background and sticky navigation.
+- **Objective**: Build full-width hero section with atmospheric overlay background and sticky navigation.
 - **Deliverables**: Sticky navbar, mobile menu drawer, hero CTA.
 
 ### Phase 3: Component Library & Interactive Grid Cards
 - **Objective**: Synthesize 3-4 feature grid cards with hover scale effects and image cards.
-- **Deliverables**: Card grid components with picsum.photos seed images.
+- **Deliverables**: Card grid components with responsive layouts.
 
 ### Phase 4: Stateful JavaScript & Navigation Controller
 - **Objective**: Connect interactive tabs, modal overlays, search filters, and form handlers.
@@ -431,7 +696,7 @@ ${fileTreeStr ? fileTreeStr : `├── pages/                       # Multi-pa
 
 ## 6. Feature Engineering Breakdown
 - **Navigation**: Desktop links + mobile hamburger drawer toggle.
-- **Hero Banner**: High-resolution image background, dark gradient, styled search inputs.
+- **Hero Banner**: Atmospheric gradient background, high-contrast typography, action buttons.
 - **Feature Cards**: Flexbox grid, backdrop-filter blur, border radius 16px.
 
 ## 7. Component Hierarchy & Props Specifications
@@ -554,7 +819,7 @@ Respond ONLY with a valid JSON object matching this exact schema:
   const modelsToTry = aiModels.getModelCandidates();
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 60000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -652,7 +917,7 @@ Output ONLY the revised Markdown without preamble or code wrapper fences.`;
   const modelsToTry = aiModels.getModelCandidates();
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), (aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000) * 1.5);
+    const timeoutId = setTimeout(() => controller.abort(), (aiModels.DEFAULT_MODEL_TIMEOUT_MS || 60000) * 1.5);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -791,7 +1056,7 @@ Respond ONLY with a valid JSON object matching this schema:
   const modelsToTry = aiModels.getModelCandidates();
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 60000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -884,7 +1149,7 @@ Output ONLY the revised Markdown without preamble or code block fences.`;
   const modelsToTry = aiModels.getModelCandidates();
   for (const model of modelsToTry) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), (aiModels.DEFAULT_MODEL_TIMEOUT_MS || 6000) * 1.5);
+    const timeoutId = setTimeout(() => controller.abort(), (aiModels.DEFAULT_MODEL_TIMEOUT_MS || 60000) * 1.5);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
