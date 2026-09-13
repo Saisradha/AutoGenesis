@@ -311,6 +311,11 @@ function LoginContent() {
     setLoading(true);
     setError(null);
     setSupabaseOffline(false);
+    if (!supabase) {
+      setLoading(false);
+      setError("Authentication service is not initialized. Please ensure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set in your environment.");
+      return;
+    }
     try {
       clearGuestSession();
       const { data, error } = await supabase.auth.signInWithOAuth({
@@ -358,6 +363,11 @@ function LoginContent() {
     }
     setActionLoading(true);
     setError(null);
+    if (!supabase) {
+      setActionLoading(false);
+      setError("Authentication service is not initialized. Please ensure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set in your environment.");
+      return;
+    }
     try {
       const redirectUrl =
         typeof window !== "undefined"
@@ -398,6 +408,11 @@ function LoginContent() {
     }
     setActionLoading(true);
     setError(null);
+    if (!supabase) {
+      setActionLoading(false);
+      setError("Authentication service is not initialized. Please ensure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set in your environment.");
+      return;
+    }
     try {
       const { error: resendErr } = await supabase.auth.resend({
         type: "signup",
@@ -438,6 +453,11 @@ function LoginContent() {
     setSuccess(null);
     setShowRecoveryActions(false);
     setSupabaseOffline(false);
+    if (!supabase) {
+      setLoading(false);
+      setError("Authentication service is not initialized. Please ensure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set in your environment.");
+      return;
+    }
     try {
       clearGuestSession();
       const { data, error } = await supabase.auth.signInWithPassword({

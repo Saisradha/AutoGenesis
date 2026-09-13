@@ -262,6 +262,11 @@ function SignUpContent() {
     }
 
     setLoading(true);
+    if (!supabase) {
+      setLoading(false);
+      setError("Authentication service is not initialized. Please ensure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set in your environment.");
+      return;
+    }
     try {
       clearGuestSession();
       const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
