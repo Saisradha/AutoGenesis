@@ -25,7 +25,9 @@ interface SettingsModalProps {
 }
 
 export default function SettingsModal({ isOpen, onClose, userEmail }: SettingsModalProps) {
-  const supabase = useMemo(() => createClient(), []);
+  const supabase = useMemo(() => {
+    return typeof window !== "undefined" ? createClient() : (null as unknown as ReturnType<typeof createClient>);
+  }, []);
 
   const [activeTab, setActiveTab] = useState<"profile" | "integrations" | "preferences" | "shortcuts">("profile");
   
@@ -50,7 +52,7 @@ export default function SettingsModal({ isOpen, onClose, userEmail }: SettingsMo
   const [autoDeploy, setAutoDeploy] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !supabase) return;
 
     // Load credentials & profile from Supabase
     async function loadUserData() {
