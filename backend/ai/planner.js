@@ -81,7 +81,19 @@ async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", ag
                            lowerPrompt.includes("plain") ||
                            lowerPrompt.includes("look") ||
                            lowerPrompt.includes("css") ||
-                           lowerPrompt.includes("impress");
+                           lowerPrompt.includes("impress") ||
+                           lowerPrompt.includes("beautiful") ||
+                           lowerPrompt.includes("pretty") ||
+                           lowerPrompt.includes("theme");
+
+    const isCreateRequest = mode === "create" ||
+                            lowerPrompt.includes("build") ||
+                            lowerPrompt.includes("create") ||
+                            lowerPrompt.includes("make") ||
+                            lowerPrompt.includes("page") ||
+                            lowerPrompt.includes("website") ||
+                            lowerPrompt.includes("app") ||
+                            lowerPrompt.includes("site");
 
     if (isStyleRequest) {
       return {
@@ -103,6 +115,32 @@ async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", ag
       };
     }
 
+    if (isCreateRequest) {
+      return {
+        goal: `Create: ${prompt}`,
+        tasks: [
+          {
+            title: "Build complete HTML structure",
+            description: `Create the full HTML page with proper semantic structure for: ${prompt}`,
+            filesToEdit: ["index.html"],
+            action: "create",
+          },
+          {
+            title: "Create comprehensive CSS styles",
+            description: `Build modern, responsive styles with animations for: ${prompt}`,
+            filesToEdit: ["style.css"],
+            action: "create",
+          },
+          {
+            title: "Add JavaScript interactivity",
+            description: `Implement interactive features and dynamic behavior for: ${prompt}`,
+            filesToEdit: ["script.js"],
+            action: "create",
+          },
+        ],
+      };
+    }
+
     // Return a default single-task plan fallback
     return {
       goal: "Implement user requirement",
@@ -110,8 +148,8 @@ async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", ag
         {
           title: "Implement requirements",
           description: `Direct implementation of: ${prompt}`,
-          filesToEdit: [],
-          action: mode === "create" ? "create" : "edit",
+          filesToEdit: ["index.html", "style.css", "script.js"],
+          action: "edit",
         },
       ],
     };
