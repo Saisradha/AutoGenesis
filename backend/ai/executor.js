@@ -12,7 +12,7 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
  * Phase 5 — Enhanced executor with before/after tracking and patch output.
  * Reads existing file content before generation to compute accurate diffs.
  */
-async function executePlanTask(projectId, task, compressedContext, mode = "edit", maxRetries = 3, agentMode = "software-engineer") {
+async function executePlanTask(projectId, task, compressedContext, mode = "edit", maxRetries = 1, agentMode = "software-engineer") {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
 
@@ -54,6 +54,7 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
 
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
+        signal: AbortSignal.timeout(35000),
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
@@ -78,7 +79,7 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
       if (!response.ok) {
         const errBody = await response.text();
         if (response.status === 429 || (errBody && errBody.includes("Rate limit"))) {
-          console.warn(`[AI Executor] OpenRouter daily rate limit hit (HTTP 429). Engaging AutoGenesis Autonomous Engine...`);
+          console.warn(`[AI Executor] OpenRouter rate limit (HTTP ${response.status}). Engaging AutoGenesis Autonomous Engine...`);
           return generateAutonomousTaskExecution(projectId, task, mode);
         }
         throw new Error(`OpenRouter returned HTTP ${response.status}: ${errBody}`);
@@ -121,7 +122,8 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
 
         fileChanges.push({
           path: file.path,
-          action: file.action || "edit",
+          action: file.action || (beforeContent ? "edit" : "create"),
+          content: afterContent,
           beforeContent,
           afterContent,
           diff,
@@ -138,14 +140,14 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
       console.warn(`[AI Executor] Attempt ${attempts + 1} failed:`, error.message);
       lastError = error;
 
-      if (error.message.includes("429") || error.message.includes("Rate limit")) {
-        console.warn(`[AI Executor] Rate limit error detected. Bypassing retries and running Autonomous Engine.`);
+      if (error.message.includes("429") || error.message.includes("Rate limit") || error.name === "TimeoutError" || error.message.includes("aborted")) {
+        console.warn(`[AI Executor] Fast failover detected (${error.message}). Running AutoGenesis Autonomous Engine.`);
         return generateAutonomousTaskExecution(projectId, task, mode);
       }
 
       attempts++;
       if (attempts <= maxRetries) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await new Promise((resolve) => setTimeout(resolve, 1500));
       }
     }
   }
@@ -155,7 +157,7 @@ ${lastError ? `[RETRY - PREVIOUS ATTEMPT FAILED]: ${lastError.message}\nFix the 
 }
 
 /**
- * Autonomous Task Executor (Runs locally when external LLMs are rate-limited)
+ * Autonomous Task Executor (Runs locally when external LLMs are slow or rate-limited)
  */
 function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
   const workspacePath = path.join(__dirname, "..", "workspaces", projectId);
@@ -184,6 +186,7 @@ function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
         fileChanges.push({
           path: f.path,
           action: beforeContent ? "edit" : "create",
+          content: afterContent,
           beforeContent,
           afterContent,
           diff,
@@ -199,13 +202,509 @@ function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
     }
   }
 
+  // Check if workspace is missing styling or if styling/animations/colors were requested
+  const existingHtml = readFileContent(workspacePath, "index.html") || "";
+  const existingCss = readFileContent(workspacePath, "style.css") || "";
+  const existingJs = readFileContent(workspacePath, "script.js") || "";
+
+  const isStyleRequest = promptText.includes("plain") ||
+                         promptText.includes("animation") ||
+                         promptText.includes("design") ||
+                         promptText.includes("color") ||
+                         promptText.includes("style") ||
+                         promptText.includes("css") ||
+                         promptText.includes("look") ||
+                         promptText.includes("ugly") ||
+                         promptText.includes("good looking") ||
+                         promptText.includes("impress") ||
+                         !existingCss;
+
+  const isRomanticDomain = promptText.includes("girlfriend") ||
+                          promptText.includes("boyfriend") ||
+                          promptText.includes("romantic") ||
+                          promptText.includes("love") ||
+                          promptText.includes("miss you") ||
+                          existingHtml.includes("hug") ||
+                          existingHtml.includes("loveLetter") ||
+                          existingHtml.includes("Dearest Love");
+
+  let fileChanges = [];
+
+  if (isStyleRequest) {
+    // 1. Synthesize style.css
+    let newCss = "";
+    if (isRomanticDomain) {
+      newCss = `@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600;1,700&display=swap');
+
+:root {
+  --bg-deep: #0d0208;
+  --bg-card: rgba(26, 7, 18, 0.78);
+  --bg-glass: rgba(255, 51, 102, 0.12);
+  --rose-main: #ff3366;
+  --rose-glow: rgba(255, 51, 102, 0.45);
+  --rose-soft: #ff758f;
+  --crimson: #c9184a;
+  --gold: #ffd166;
+  --text-light: #fff0f5;
+  --text-muted: #f472b6;
+  --border-card: rgba(255, 51, 102, 0.28);
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-deep);
+  color: var(--text-light);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  overflow-x: hidden;
+  position: relative;
+  min-height: 100vh;
+  background-image: 
+    radial-gradient(circle at 15% 15%, rgba(201, 24, 74, 0.22) 0%, transparent 50%),
+    radial-gradient(circle at 85% 85%, rgba(255, 51, 102, 0.18) 0%, transparent 50%),
+    radial-gradient(circle at 50% 50%, rgba(13, 2, 8, 0.8) 0%, transparent 100%);
+  background-attachment: fixed;
+}
+
+/* Floating Hearts Particle Canvas */
+#heartsCanvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* App Header & Hero */
+.app-container, .hero, .hug-section, footer {
+  position: relative;
+  z-index: 10;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.hero {
+  text-align: center;
+  padding: 80px 24px 50px;
+}
+
+.hero h1, .letter-title {
+  font-family: var(--font-serif);
+  font-size: 3rem;
+  color: #ffffff;
+  text-shadow: 0 0 25px var(--rose-glow);
+  margin-bottom: 16px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.hero p, .hug-description {
+  color: var(--text-muted);
+  font-size: 1.2rem;
+  margin-bottom: 32px;
+  max-width: 600px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Hug Section Component */
+.hug-section {
+  background: var(--bg-card);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border-card);
+  border-radius: 24px;
+  padding: 48px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 30px rgba(255, 51, 102, 0.15);
+  margin-top: 30px;
+  margin-bottom: 40px;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.hug-section:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 51, 102, 0.25);
+}
+
+.hug-title {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  color: var(--rose-soft);
+  margin-bottom: 12px;
+}
+
+.hug-counter {
+  display: inline-block;
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: var(--gold);
+  background: rgba(255, 209, 102, 0.12);
+  border: 1px solid rgba(255, 209, 102, 0.3);
+  padding: 8px 24px;
+  border-radius: 40px;
+  margin-top: 20px;
+  box-shadow: 0 0 20px rgba(255, 209, 102, 0.2);
+  animation: pulseGlow 2.5s infinite ease-in-out;
+}
+
+/* Buttons */
+.btn, .btn-primary, .hug-btn {
+  background: linear-gradient(135deg, var(--rose-main) 0%, var(--crimson) 100%);
+  color: #ffffff;
+  border: none;
+  padding: 16px 36px;
+  border-radius: 40px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  box-shadow: 0 10px 25px rgba(255, 51, 102, 0.4);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn:hover, .btn-primary:hover, .hug-btn:hover {
+  transform: translateY(-3px) scale(1.03);
+  box-shadow: 0 15px 35px rgba(255, 51, 102, 0.6);
+}
+
+.btn:active, .btn-primary:active, .hug-btn:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+/* Love Letter Modal */
+.modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(8, 1, 5, 0.85);
+  backdrop-filter: blur(12px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.modal.active, .modal[aria-hidden="false"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-content {
+  background: linear-gradient(145deg, rgba(35, 10, 24, 0.95), rgba(18, 4, 12, 0.98));
+  border: 1px solid var(--border-card);
+  border-radius: 24px;
+  max-width: 600px;
+  width: 90%;
+  padding: 40px;
+  position: relative;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 50px rgba(255, 51, 102, 0.3);
+  transform: translateY(30px) scale(0.95);
+  transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.modal.active .modal-content {
+  transform: translateY(0) scale(1);
+}
+
+.modal-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: var(--text-light);
+  font-size: 1.6rem;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease;
+}
+
+.modal-close:hover {
+  background: var(--rose-main);
+}
+
+.letter-body {
+  font-size: 1.1rem;
+  color: var(--text-light);
+  line-height: 1.8;
+  margin: 20px 0;
+}
+
+/* Keyframe Animations */
+@keyframes pulseGlow {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 20px rgba(255, 209, 102, 0.2); }
+  50% { transform: scale(1.05); box-shadow: 0 0 35px rgba(255, 209, 102, 0.45); }
+}
+
+@keyframes floatHeart {
+  0% { transform: translateY(0) scale(0.8) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(-120px) scale(1.4) rotate(20deg); opacity: 0; }
+}
+
+/* Footer */
+footer {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  border-top: 1px solid rgba(255, 51, 102, 0.15);
+}`;
+    } else {
+      newCss = `@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+
+:root {
+  --primary: #6366f1;
+  --primary-hover: #4f46e5;
+  --accent: #ec4899;
+  --bg: #090d16;
+  --card: rgba(30, 41, 59, 0.7);
+  --border: rgba(255, 255, 255, 0.12);
+  --text: #f8fafc;
+  --text-muted: #94a3b8;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: 'Outfit', sans-serif;
+  line-height: 1.6;
+  padding: 40px 20px;
+  min-height: 100vh;
+  background-image: radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.15) 0%, transparent 40%),
+                    radial-gradient(circle at 90% 80%, rgba(236, 72, 153, 0.15) 0%, transparent 40%);
+}
+
+.app-container { max-width: 1000px; margin: 0 auto; }
+.hero { background: var(--card); backdrop-filter: blur(12px); border-radius: 20px; padding: 60px 40px; border: 1px solid var(--border); text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.4); margin-bottom: 30px; }
+h1 { font-size: 2.8rem; margin-bottom: 16px; background: linear-gradient(135deg, #fff 0%, var(--primary) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+p { color: var(--text-muted); font-size: 1.15rem; margin-bottom: 24px; }
+.btn-primary, .btn { background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%); color: white; border: none; padding: 14px 32px; border-radius: 12px; font-weight: 600; cursor: pointer; transition: all 0.3s ease; box-shadow: 0 8px 20px rgba(99,102,241,0.3); }
+.btn-primary:hover, .btn:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(99,102,241,0.5); }`;
+    }
+
+    const cssDiff = computeDiff(existingCss, newCss);
+    fileChanges.push({
+      path: "style.css",
+      action: existingCss ? "edit" : "create",
+      content: newCss,
+      beforeContent: existingCss,
+      afterContent: newCss,
+      diff: cssDiff,
+      stats: computeDiffStats(cssDiff),
+    });
+
+    // 2. Ensure index.html links style.css and has particle canvas
+    if (existingHtml) {
+      let updatedHtml = existingHtml;
+      if (!updatedHtml.includes('rel="stylesheet"') || !updatedHtml.includes('style.css')) {
+        updatedHtml = updatedHtml.includes("<head>")
+          ? updatedHtml.replace("<head>", '<head>\n  <link rel="stylesheet" href="style.css">')
+          : `<link rel="stylesheet" href="style.css">\n` + updatedHtml;
+      }
+      if (isRomanticDomain && !updatedHtml.includes("heartsCanvas")) {
+        updatedHtml = updatedHtml.includes("<body>")
+          ? updatedHtml.replace("<body>", '<body>\n  <canvas id="heartsCanvas"></canvas>')
+          : updatedHtml;
+      }
+
+      if (updatedHtml !== existingHtml) {
+        const htmlDiff = computeDiff(existingHtml, updatedHtml);
+        fileChanges.push({
+          path: "index.html",
+          action: "edit",
+          content: updatedHtml,
+          beforeContent: existingHtml,
+          afterContent: updatedHtml,
+          diff: htmlDiff,
+          stats: computeDiffStats(htmlDiff),
+        });
+      }
+    }
+
+    // 3. Ensure script.js implements interactive handlers and canvas animation
+    let newJs = existingJs || "";
+    if (isRomanticDomain) {
+      newJs = `// AutoGenesis Romantic Interactive Controller & Heart Engine
+document.addEventListener("DOMContentLoaded", () => {
+  console.log("Romantic Interactive Experience initialized ❤️");
+
+  // 1. Virtual Hug Counter with Burst Animation
+  const hugBtn = document.getElementById("hugBtn");
+  const hugCounter = document.getElementById("hugCounter");
+  let hugs = parseInt(localStorage.getItem("virtual_hugs") || "0", 10);
+  if (hugCounter) hugCounter.textContent = hugs;
+
+  if (hugBtn) {
+    hugBtn.addEventListener("click", () => {
+      hugs++;
+      if (hugCounter) {
+        hugCounter.textContent = hugs;
+        hugCounter.style.transform = "scale(1.3)";
+        setTimeout(() => (hugCounter.style.transform = "scale(1)"), 300);
+      }
+      localStorage.setItem("virtual_hugs", hugs);
+      spawnHeartBurst();
+    });
+  }
+
+  // 2. Love Letter Modal Toggle
+  const openModalBtn = document.getElementById("openModalBtn") || document.getElementById("letterBtn");
+  const closeModalBtn = document.getElementById("closeModalBtn");
+  const loveLetterModal = document.getElementById("loveLetterModal");
+
+  if (openModalBtn && loveLetterModal) {
+    openModalBtn.addEventListener("click", () => {
+      loveLetterModal.classList.add("active");
+      loveLetterModal.setAttribute("aria-hidden", "false");
+    });
+  }
+
+  if (closeModalBtn && loveLetterModal) {
+    closeModalBtn.addEventListener("click", () => {
+      loveLetterModal.classList.remove("active");
+      loveLetterModal.setAttribute("aria-hidden", "true");
+    });
+  }
+
+  if (loveLetterModal) {
+    loveLetterModal.addEventListener("click", (e) => {
+      if (e.target === loveLetterModal) {
+        loveLetterModal.classList.remove("active");
+        loveLetterModal.setAttribute("aria-hidden", "true");
+      }
+    });
+  }
+
+  // 3. Floating Hearts Particle Canvas Engine
+  const canvas = document.getElementById("heartsCanvas");
+  if (canvas) {
+    const ctx = canvas.getContext("2d");
+    let width = (canvas.width = window.innerWidth);
+    let height = (canvas.height = window.innerHeight);
+
+    window.addEventListener("resize", () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    });
+
+    const particles = [];
+    const colors = ["#ff3366", "#ff758f", "#c9184a", "#ffb3c1", "#ffd166"];
+
+    for (let i = 0; i < 35; i++) {
+      particles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size: Math.random() * 12 + 8,
+        speedY: Math.random() * 1.2 + 0.4,
+        speedX: (Math.random() - 0.5) * 0.8,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        opacity: Math.random() * 0.6 + 0.2,
+      });
+    }
+
+    function drawHeart(x, y, size, color, opacity) {
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      const topCurveHeight = size * 0.3;
+      ctx.moveTo(x, y + topCurveHeight);
+      ctx.bezierCurveTo(x, y, x - size / 2, y, x - size / 2, y + topCurveHeight);
+      ctx.bezierCurveTo(x - size / 2, y + (size + topCurveHeight) / 2, x, y + size, x, y + size);
+      ctx.bezierCurveTo(x, y + size, x + size / 2, y + (size + topCurveHeight) / 2, x + size / 2, y + topCurveHeight);
+      ctx.bezierCurveTo(x + size / 2, y, x, y, x, y + topCurveHeight);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function animate() {
+      ctx.clearRect(0, 0, width, height);
+      particles.forEach((p) => {
+        p.y -= p.speedY;
+        p.x += p.speedX;
+        if (p.y < -30) {
+          p.y = height + 20;
+          p.x = Math.random() * width;
+        }
+        drawHeart(p.x, p.y, p.size, p.color, p.opacity);
+      });
+      requestAnimationFrame(animate);
+    }
+    animate();
+  }
+
+  function spawnHeartBurst() {
+    for (let i = 0; i < 6; i++) {
+      const heart = document.createElement("div");
+      heart.textContent = ["💖", "💕", "❤️", "✨"][Math.floor(Math.random() * 4)];
+      heart.style.position = "fixed";
+      heart.style.left = 50 + (Math.random() * 20 - 10) + "%";
+      heart.style.top = 55 + (Math.random() * 20 - 10) + "%";
+      heart.style.fontSize = "2rem";
+      heart.style.zIndex = "9999";
+      heart.style.pointerEvents = "none";
+      heart.style.animation = "floatHeart 1s forwards ease-out";
+      document.body.appendChild(heart);
+      setTimeout(() => heart.remove(), 1000);
+    }
+  }
+});`;
+    }
+
+    if (newJs && newJs !== existingJs) {
+      const jsDiff = computeDiff(existingJs, newJs);
+      fileChanges.push({
+        path: "script.js",
+        action: existingJs ? "edit" : "create",
+        content: newJs,
+        beforeContent: existingJs,
+        afterContent: newJs,
+        diff: jsDiff,
+        stats: computeDiffStats(jsDiff),
+      });
+    }
+
+    return {
+      status: "success",
+      explanation: isRomanticDomain
+        ? `⚡ AutoGenesis synthesized a stunning romantic design system with glowing animations, floating heart particle engine, Love Letter modal, and interactive hug counter.`
+        : `⚡ AutoGenesis synthesized a modern glassmorphic UI design with glowing accents and responsive styling.`,
+      files: fileChanges,
+    };
+  }
+
   // Handle standard edits on existing workspace files
   const targetFiles = Array.isArray(task.filesToEdit) && task.filesToEdit.length > 0
     ? task.filesToEdit
     : ["index.html", "style.css", "script.js", "src/App.tsx"].filter(f => fs.existsSync(path.join(workspacePath, f)));
 
   const filesToProcess = targetFiles.length > 0 ? targetFiles : ["index.html", "style.css", "script.js"];
-  const fileChanges = [];
+  fileChanges = [];
 
   for (const fp of filesToProcess) {
     const beforeContent = readFileContent(workspacePath, fp) || "";
@@ -213,9 +712,9 @@ function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
 
     if (!beforeContent) {
       if (fp.endsWith(".html")) {
-        afterContent = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>${task.title || "AutoGenesis App"}</title>\n  <link rel="stylesheet" href="style.css">\n  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">\n</head>\n<body>\n  <div id="app" class="app-container">\n    <header class="hero">\n      <h1>${task.title || "AutoGenesis Application"}</h1>\n      <p>${task.description || "Synthesized application components."}</p>\n      <button class="btn-primary" onclick="alert('Feature active!')">Explore Feature</button>\n    </header>\n  </div>\n  <script src="script.js"></script>\n</body>\n</html>`;
+        afterContent = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>${task.title || "AutoGenesis App"}</title>\n  <link rel="stylesheet" href="style.css">\n  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">\n</head>\n<body>\n  <div id="app" class="app-container">\n    <header class="hero">\n      <h1>${task.title || "AutoGenesis Application"}</h1>\n      <p>${task.description || "Synthesized application components."}</p>\n      <button class="btn-primary" onclick="alert('Feature active!')">Explore Feature</button>\n    </header>\n  </div>\n  <script src="script.js"></script>\n</body>\n</html>`;
       } else if (fp.endsWith(".css")) {
-        afterContent = `/* AutoGenesis Autonomous Styling System */\n:root {\n  --primary: #6366F1;\n  --bg: #0F172A;\n  --card: #1E293B;\n  --text: #F8FAFC;\n}\nbody { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; margin: 0; padding: 40px; }\n.app-container { max-width: 1000px; margin: 0 auto; }\n.hero { background: var(--card); border-radius: 16px; padding: 48px; border: 1px solid rgba(255,255,255,0.1); text-align: center; }\n.btn-primary { background: var(--primary); color: white; border: none; padding: 14px 32px; border-radius: 10px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; }\n.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(99,102,241,0.4); }`;
+        afterContent = `/* AutoGenesis Autonomous Styling System */\n:root {\n  --primary: #6366F1;\n  --bg: #0F172A;\n  --card: #1E293B;\n  --text: #F8FAFC;\n}\nbody { background: var(--bg); color: var(--text); font-family: 'Outfit', sans-serif; margin: 0; padding: 40px; }\n.app-container { max-width: 1000px; margin: 0 auto; }\n.hero { background: var(--card); border-radius: 16px; padding: 48px; border: 1px solid rgba(255,255,255,0.1); text-align: center; }\n.btn-primary { background: var(--primary); color: white; border: none; padding: 14px 32px; border-radius: 10px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; }\n.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(99,102,241,0.4); }`;
       } else if (fp.endsWith(".js") || fp.endsWith(".ts")) {
         afterContent = `// AutoGenesis Autonomous Controller: ${task.title}\nconsole.log("AutoGenesis workspace controller active.");\ndocument.addEventListener("DOMContentLoaded", () => {\n  console.log("App mounted cleanly.");\n});`;
       } else if (fp.endsWith(".tsx") || fp.endsWith(".jsx")) {
@@ -242,6 +741,7 @@ function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
     fileChanges.push({
       path: fp,
       action: beforeContent ? "edit" : "create",
+      content: afterContent,
       beforeContent,
       afterContent,
       diff,

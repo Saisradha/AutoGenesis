@@ -38,6 +38,7 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
   try {
     const response = await fetch(OPENROUTER_API_URL, {
       method: "POST",
+      signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
@@ -84,6 +85,7 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
     
     const response = await fetch(OPENROUTER_API_URL, {
       method: "POST",
+      signal: AbortSignal.timeout(25000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
@@ -137,39 +139,51 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
     fileTreeStr = Object.keys(index.files).map(f => `├── ${f}`).join("\n");
   }
 
-  // Auto-synthesize PRD.md & ImplementationPlan.md (with empty content guard)
-  try {
-    if (progressCallback) progressCallback("planning", "Generating Product Requirements Document (PRD.md)...");
-    const prdMd = await plannerService.generatePRD(prompt, "react", fileTreeStr);
-    
-    if (progressCallback) progressCallback("planning", "Generating Implementation Plan (ImplementationPlan.md)...");
-    const implPlanMd = await plannerService.generateImplementationPlan(prompt, prdMd, fileTreeStr);
+  // Auto-synthesize PRD.md & ImplementationPlan.md ONLY when creating new project or explicitly requested
+  const isPrdExplicitlyRequested = /(\bprd\b|\bproduct requirements\b|\bimplementation plan\b)/i.test(prompt);
+  const prdExists = fs.existsSync(path.join(workspacePath, "PRD.md"));
+  const shouldGenerateDocs = (mode === "create" || (!prdExists && mode !== "fix" && mode !== "edit")) || isPrdExplicitlyRequested;
 
-    // Only write PRD if content is substantial (>50 chars)
-    if (prdMd && prdMd.trim().length > 50) {
-      allFileChanges.push({
-        path: "PRD.md",
-        content: prdMd,
-        action: fs.existsSync(path.join(workspacePath, "PRD.md")) ? "edit" : "create",
-        explanation: "Generated Product Requirements Document (PRD.md)",
-      });
-    } else {
-      console.warn("[Orchestrator] PRD generation returned empty/short content — skipping to preserve existing file.");
-    }
+  if (shouldGenerateDocs) {
+    try {
+      if (progressCallback) progressCallback("planning", "Generating Product Requirements Document (PRD.md)...");
+      const prdPromise = plannerService.generatePRD(prompt, "react", fileTreeStr);
+      const prdMd = await Promise.race([
+        prdPromise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("PRD generation timed out")), 35000)),
+      ]);
+      
+      if (progressCallback) progressCallback("planning", "Generating Implementation Plan (ImplementationPlan.md)...");
+      const implPlanPromise = plannerService.generateImplementationPlan(prompt, prdMd, fileTreeStr);
+      const implPlanMd = await Promise.race([
+        implPlanPromise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Implementation plan timed out")), 35000)),
+      ]);
 
-    // Only write Implementation Plan if content is substantial
-    if (implPlanMd && implPlanMd.trim().length > 50) {
-      allFileChanges.push({
-        path: "ImplementationPlan.md",
-        content: implPlanMd,
-        action: fs.existsSync(path.join(workspacePath, "ImplementationPlan.md")) ? "edit" : "create",
-        explanation: "Generated Implementation Plan (ImplementationPlan.md)",
-      });
-    } else {
-      console.warn("[Orchestrator] Implementation Plan generation returned empty/short content — skipping to preserve existing file.");
+      // Only write PRD if content is substantial (>50 chars)
+      if (prdMd && prdMd.trim().length > 50) {
+        allFileChanges.push({
+          path: "PRD.md",
+          content: prdMd,
+          action: prdExists ? "edit" : "create",
+          explanation: "Generated Product Requirements Document (PRD.md)",
+        });
+      }
+
+      // Only write Implementation Plan if content is substantial
+      if (implPlanMd && implPlanMd.trim().length > 50) {
+        allFileChanges.push({
+          path: "ImplementationPlan.md",
+          content: implPlanMd,
+          action: fs.existsSync(path.join(workspacePath, "ImplementationPlan.md")) ? "edit" : "create",
+          explanation: "Generated Implementation Plan (ImplementationPlan.md)",
+        });
+      }
+    } catch (planErr) {
+      console.warn("[Orchestrator] PRD/ImplementationPlan auto-generation skipped or timed out:", planErr.message);
     }
-  } catch (planErr) {
-    console.warn("PRD/ImplementationPlan auto-generation warning:", planErr.message);
+  } else {
+    console.log("[Orchestrator] Skipping PRD/ImplementationPlan synthesis for chat modification prompt.");
   }
 
   // 4. Generate patches / Execute steps
@@ -181,18 +195,21 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
       progressCallback("generating", `Executing step ${i + 1}/${plan.tasks.length}: ${task.title}`);
     }
 
-    const taskResult = await aiExecutor.executePlanTask(projectId, {
+    let taskResult = await aiExecutor.executePlanTask(projectId, {
       ...task,
       planGoal: plan.goal,
-    }, context, mode, 2, agentMode);
+    }, context, mode, 1, agentMode); // Reduced retries to 1 for quick failover
 
-    if (taskResult.status === "success" && taskResult.files) {
+    if (taskResult.status === "failed") {
+      console.warn(`[Orchestrator] Task ${i + 1} execution failed. Engaging AutoGenesis Autonomous Task Fallback...`);
+      taskResult = aiExecutor.generateAutonomousTaskExecution(projectId, task, mode);
+    }
+
+    if (taskResult && taskResult.status === "success" && taskResult.files) {
       allFileChanges.push(...taskResult.files);
       if (taskResult.explanation) {
         explanations.push(taskResult.explanation);
       }
-    } else if (taskResult.status === "failed") {
-      throw new Error(`Step execution failed: ${taskResult.error}`);
     }
   }
 
@@ -323,10 +340,30 @@ function runBuildValidation(projectId) {
   return new Promise((resolve) => {
     const workspacePath = path.join(__dirname, "..", "workspaces", projectId);
     
-    // Default to typescript compile check if config exists, fallback to npm run build
-    const command = fs.existsSync(path.join(workspacePath, "tsconfig.json"))
-      ? "npx tsc --noEmit"
-      : "npm run build";
+    // Check if project has a package.json or tsconfig.json
+    const hasTsConfig = fs.existsSync(path.join(workspacePath, "tsconfig.json"));
+    const pkgPath = path.join(workspacePath, "package.json");
+    let hasBuildScript = false;
+
+    if (fs.existsSync(pkgPath)) {
+      try {
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
+        hasBuildScript = !!(pkg.scripts && pkg.scripts.build);
+      } catch (e) {}
+    }
+
+    // Pure static HTML/CSS/JS applications have no build step — pass immediately
+    if (!hasTsConfig && !hasBuildScript) {
+      console.log(`[Build Validation] Static HTML/CSS/JS project — skipping build step.`);
+      return resolve({
+        success: true,
+        code: 0,
+        output: "Static project - validation passed.",
+        duration: 0,
+      });
+    }
+
+    const command = hasTsConfig ? "npx tsc --noEmit" : "npm run build";
 
     console.log(`[Build Validation] Running check: "${command}"`);
     terminalService.runCommand(

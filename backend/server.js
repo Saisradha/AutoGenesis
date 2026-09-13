@@ -1235,9 +1235,20 @@ app.post("/api/terminal/kill", (req, res) => {
 const activeOrchestrations = new Map();
 
 function getActiveOrchestrationForProject(projectId) {
+  const now = Date.now();
   for (const [id, record] of activeOrchestrations.entries()) {
-    if (record.projectId === projectId && record.status === "running") {
-      return record;
+    if (record.projectId === projectId) {
+      // Auto-prune tasks older than 3 minutes (180s) to prevent zombie states
+      if (now - record.startTime > 180 * 1000) {
+        console.log(`[Orchestrator Registry] Pruning expired task ${id} for project ${projectId} (ran >180s)`);
+        record.status = "error";
+        record.error = "Orchestration timed out after 180 seconds";
+        activeOrchestrations.delete(id);
+        continue;
+      }
+      if (record.status === "running") {
+        return record;
+      }
     }
   }
   return null;
@@ -1297,9 +1308,10 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       "X-Accel-Buffering": "no",
     });
 
-    // Check if re-attaching to existing active or recent orchestration
+    // Check if re-attaching to existing active orchestration:
+    // Only re-attach if explicitly requested via executionId OR if no new prompt was sent (e.g. passive reconnection polling)
     let record = requestedExecutionId ? activeOrchestrations.get(requestedExecutionId) : null;
-    if (!record && projectId) {
+    if (!record && projectId && !prompt) {
       record = getActiveOrchestrationForProject(projectId);
     }
 
@@ -1332,6 +1344,25 @@ app.post("/api/ai/orchestrate", async (req, res) => {
         res.end();
       }
       return;
+    }
+
+    // If a new prompt is submitted while an earlier task is running, cancel/supersede the old task
+    if (projectId && prompt) {
+      const priorRunning = getActiveOrchestrationForProject(projectId);
+      if (priorRunning) {
+        console.log(`[Orchestrator] Superseding prior task ${priorRunning.executionId} with new user instruction: "${prompt.slice(0, 60)}"`);
+        priorRunning.status = "error";
+        priorRunning.error = "Superseded by new user instruction";
+        for (const c of priorRunning.clients) {
+          try {
+            c.write(`data: ${JSON.stringify({ type: "error", message: "Superseded by new user instruction" })}\n\n`);
+            c.write("data: [DONE]\n\n");
+            c.end();
+          } catch (e) {}
+        }
+        priorRunning.clients.clear();
+        activeOrchestrations.delete(priorRunning.executionId);
+      }
     }
 
     // No existing orchestration running: start new task

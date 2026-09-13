@@ -146,6 +146,20 @@ export async function streamOrchestrate(
   }
 
   if (!finalResult) {
+    if (serverError) {
+      throw new Error(serverError);
+    }
+    // Graceful recovery query in case stream connection dropped right near completion
+    try {
+      const activeRes = await fetch(`/api/ai/orchestrate?projectId=${encodeURIComponent(projectId)}`);
+      if (activeRes.ok) {
+        const activeData = await activeRes.json();
+        if (activeData?.result) {
+          return { ...activeData.result, taskId: activeData.taskId || taskId, executionId: activeData.executionId || currentExecutionId };
+        }
+      }
+    } catch {}
+
     throw new Error("Orchestration stream completed without result payload. Click Retry to run again.");
   }
 

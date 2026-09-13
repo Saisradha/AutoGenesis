@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
+export const maxDuration = 300;
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);

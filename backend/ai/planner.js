@@ -8,16 +8,17 @@ const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
  * Creates a detailed, ordered task plan based on user prompt and workspace context.
  */
 async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", agentMode = "software-engineer") {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
-
   const modeHint = `\n\nOPERATING MODE: ${mode.toUpperCase()}\nGenerate tasks appropriate for "${mode}" mode.`;
   const agentPrompt = getPromptForAgent(agentMode);
   const systemPrompt = agentPrompt ? `${SYSTEM_PLANNER}\n\n${agentPrompt}` : SYSTEM_PLANNER;
 
   try {
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
+
     const response = await fetch(OPENROUTER_API_URL, {
       method: "POST",
+      signal: AbortSignal.timeout(25000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
@@ -58,6 +59,36 @@ async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", ag
     return parsed;
   } catch (error) {
     console.error("AI Planner error:", error.message);
+    const lowerPrompt = prompt.toLowerCase();
+    const isStyleRequest = lowerPrompt.includes("style") ||
+                           lowerPrompt.includes("animation") ||
+                           lowerPrompt.includes("color") ||
+                           lowerPrompt.includes("design") ||
+                           lowerPrompt.includes("plain") ||
+                           lowerPrompt.includes("look") ||
+                           lowerPrompt.includes("css") ||
+                           lowerPrompt.includes("impress");
+
+    if (isStyleRequest) {
+      return {
+        goal: "Enhance visual design, modern color palette, and fluid animations",
+        tasks: [
+          {
+            title: "Synthesize comprehensive modern stylesheet with animations (style.css)",
+            description: `Design rich modern styles, glowing colors, keyframes, floating particles, and responsive cards for: ${prompt}`,
+            filesToEdit: ["style.css", "index.html"],
+            action: "create",
+          },
+          {
+            title: "Connect interactive animations & modal controllers (script.js)",
+            description: `Add dynamic interactivity and smooth transitions for: ${prompt}`,
+            filesToEdit: ["script.js"],
+            action: "edit",
+          },
+        ],
+      };
+    }
+
     // Return a default single-task plan fallback
     return {
       goal: "Implement user requirement",
