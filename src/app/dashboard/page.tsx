@@ -85,7 +85,9 @@ export default function Dashboard() {
 }
 
 function DashboardContent() {
-  const supabase = createClient();
+  const supabase = useMemo(() => {
+    return typeof window !== "undefined" ? createClient() : (null as unknown as ReturnType<typeof createClient>);
+  }, []);
   const router = useRouter();
 
   // User state
@@ -133,6 +135,7 @@ function DashboardContent() {
 
   // Primary loader function
   const loadWorkspaces = useCallback(async () => {
+    if (!supabase) return;
     setLoading(true);
     setLoadError(null);
     try {
@@ -232,6 +235,7 @@ function DashboardContent() {
   // Init authentication & initial load
   useEffect(() => {
     async function init() {
+      if (!supabase) return;
       let user = null;
       try {
         const { data } = await supabase.auth.getUser();
