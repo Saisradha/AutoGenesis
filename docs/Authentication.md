@@ -39,18 +39,40 @@ sequenceDiagram
 
 ---
 
-## 1. Client-Side Authentication Client (`src/lib/supabaseClient.ts`)
-Initializes standard browser-side Supabase client using public environment credentials:
+## 1. Client-Side Authentication Client (`src/utils/supabase/client.ts`)
+Initializes standard browser-side Supabase client using public environment credentials with singleton caching and SSR-safe instantiation:
 ```typescript
 import { createBrowserClient } from '@supabase/ssr'
 
+let cachedClient: ReturnType<typeof createBrowserClient> | null = null
+
 export function createClient() {
-  return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  if (typeof window !== 'undefined' && cachedClient) {
+    return cachedClient
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error(
+      '@supabase/ssr: Your project\'s URL and API key are required to create a Supabase client!\n\n' +
+      'Ensure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are properly configured.\n' +
+      'https://supabase.com/dashboard/project/_/settings/api'
+    )
+  }
+
+  const client = createBrowserClient(supabaseUrl, supabaseAnonKey)
+
+  if (typeof window !== 'undefined') {
+    cachedClient = client
+  }
+
+  return client
 }
 ```
+
+> **SSR/Static Prerendering Resilience**: In Next.js App Router, Client Components are rendered during static prerendering (SSG). Client components must only initialize or invoke the browser Supabase client within browser-only lifecycles (`useEffect`, event handlers, or guarded by `typeof window !== 'undefined'`) to prevent build-time prerender failures when environment variables are not present.
 
 ---
 
