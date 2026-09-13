@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:5000";
+export function getBackendUrl(): string {
+  const raw =
+    process.env.BACKEND_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    "http://127.0.0.1:5000";
+  return raw.replace(/\/+$/, "");
+}
 
 interface BackendFetchOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
@@ -21,15 +26,19 @@ export async function backendFetch(
     ...headers,
   };
 
-  const primaryUrl = `${BACKEND_URL}${path}`;
+  const baseUrl = getBackendUrl();
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const primaryUrl = `${baseUrl}${normalizedPath}`;
   
   // Alternative fallback hostname in case IPv4 / IPv6 alias fails in Windows / Node fetch
-  const fallbackHost = BACKEND_URL.includes("127.0.0.1")
-    ? BACKEND_URL.replace("127.0.0.1", "localhost")
-    : BACKEND_URL.replace("localhost", "127.0.0.1");
-  const fallbackUrl = `${fallbackHost}${path}`;
+  const fallbackHost = baseUrl.includes("127.0.0.1")
+    ? baseUrl.replace("127.0.0.1", "localhost")
+    : baseUrl.includes("localhost")
+    ? baseUrl.replace("localhost", "127.0.0.1")
+    : null;
+  const fallbackUrl = fallbackHost ? `${fallbackHost}${normalizedPath}` : null;
 
-  const urlsToTry = [primaryUrl, fallbackUrl];
+  const urlsToTry = fallbackUrl ? [primaryUrl, fallbackUrl] : [primaryUrl];
   let lastError: unknown = null;
 
   for (const url of urlsToTry) {
@@ -80,7 +89,7 @@ export async function backendFetch(
   console.error(`Backend fetch failed after retries for URL: ${primaryUrl}. Error:`, errToReport);
 
   throw new Error(
-    `Backend connection failed (${msg}). Please verify that the backend server is running and accessible at ${BACKEND_URL}`
+    `Backend connection failed (${msg}). Please verify that the backend server is running and accessible at ${baseUrl}`
   );
 }
 
