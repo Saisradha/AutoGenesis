@@ -4,14 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { LogoIcon } from "@/components/Logo";
 import { classifyAuthError } from "@/lib/authErrorMapper";
 
 function ResetPasswordForm() {
   const router = useRouter();
-  const [supabase, setSupabase] = useState<ReturnType<typeof createClient> | null>(null);
+  const supabase = useMemo(() => {
+    return typeof window !== "undefined" ? createClient() : (null as unknown as ReturnType<typeof createClient>);
+  }, []);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -22,64 +24,56 @@ function ResetPasswordForm() {
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    // 1. Inspect URL parameters and hash for errors (e.g., expired token or invalid link)
-    if (typeof window !== "undefined") {
-      const searchParams = new URLSearchParams(window.location.search);
-      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-      const err = searchParams.get("error") || hashParams.get("error");
-      const errDesc = searchParams.get("error_description") || hashParams.get("error_description");
-      const errCode = searchParams.get("error_code") || hashParams.get("error_code");
+    if (!supabase) return;
 
-      if (err || errDesc || errCode) {
-        const classified = classifyAuthError({
-          message: errDesc || err,
-          code: errCode || err || undefined,
-        });
-        setError(classified.userMessage || "This password reset link is invalid or has expired. Please request a new one.");
-        setInvalidLink(true);
-        return;
+    // Listen for auth state updates when user lands from email magic link
+    const { data: authListener } = supabase.auth.onAuthStateChange((event: string) => {
+      if (event === "PASSWORD_RECOVERY") {
+        console.log("[ResetPassword] Password recovery session active");
+        setError(null);
+        setInvalidLink(false);
       }
-    }
+    });
 
-    // 2. Initialize browser Supabase client only in client environment
-    try {
-      const client = createClient();
-      setSupabase(client);
+    // Verify active recovery session & inspect URL parameters for errors
+    supabase.auth.getSession().then(({ data, error: sessionErr }: { data: { session: any }; error: any }) => {
+      if (typeof window !== "undefined") {
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+        const err = searchParams.get("error") || hashParams.get("error");
+        const errDesc = searchParams.get("error_description") || hashParams.get("error_description");
+        const errCode = searchParams.get("error_code") || hashParams.get("error_code");
 
-      // Listen for auth state updates when user lands from email magic link
-      const { data: authListener } = client.auth.onAuthStateChange((event: string) => {
-        if (event === "PASSWORD_RECOVERY") {
-          console.log("[ResetPassword] Password recovery session active");
-          setError(null);
-          setInvalidLink(false);
-        }
-      });
-
-      // Verify active recovery session
-      client.auth.getSession().then(({ data, error: sessionErr }: { data: { session: any }; error: any }) => {
-        const session = data?.session;
-        if (sessionErr) {
-          const classified = classifyAuthError(sessionErr);
-          setError(classified.userMessage);
+        if (err || errDesc || errCode) {
+          const classified = classifyAuthError({
+            message: errDesc || err,
+            code: errCode || err || undefined,
+          });
+          setError(classified.userMessage || "This password reset link is invalid or has expired. Please request a new one.");
           setInvalidLink(true);
-        } else if (!session && typeof window !== "undefined") {
-          const hasCode = new URLSearchParams(window.location.search).has("code") ||
-            window.location.hash.includes("access_token");
-          if (!hasCode) {
-            setError("No active password recovery session. Please request a password reset link first.");
-            setInvalidLink(true);
-          }
+          return;
         }
-      });
+      }
 
-      return () => {
-        authListener?.subscription?.unsubscribe();
-      };
-    } catch (clientErr: unknown) {
-      console.error("[ResetPassword] Supabase client initialization error:", clientErr);
-      setError("Unable to initialize authentication service. Please verify your environment configuration.");
-    }
-  }, []);
+      const session = data?.session;
+      if (sessionErr) {
+        const classified = classifyAuthError(sessionErr);
+        setError(classified.userMessage);
+        setInvalidLink(true);
+      } else if (!session && typeof window !== "undefined") {
+        const hasCode = new URLSearchParams(window.location.search).has("code") ||
+          window.location.hash.includes("access_token");
+        if (!hasCode) {
+          setError("No active password recovery session. Please request a password reset link first.");
+          setInvalidLink(true);
+        }
+      }
+    });
+
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
+  }, [supabase]);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
