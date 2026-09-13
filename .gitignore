@@ -46,3 +46,7 @@ next-env.d.ts
 # workspaces
 /backend/workspaces/
 
+
+# Runtime logs
+backend/logs/
+*.log
