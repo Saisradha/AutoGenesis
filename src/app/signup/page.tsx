@@ -115,7 +115,9 @@ export default function SignUpPage() {
 }
 
 function SignUpContent() {
-  const supabase = useMemo(() => createClient(), []);
+  const supabase = useMemo(() => {
+    return typeof window !== "undefined" ? createClient() : (null as unknown as ReturnType<typeof createClient>);
+  }, []);
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -224,9 +226,10 @@ function SignUpContent() {
   };
 
   useEffect(() => {
+    if (!supabase) return;
     supabase.auth
       .getUser()
-      .then(({ data }) => {
+      .then(({ data }: { data: { user: any } }) => {
         if (data?.user) router.push(dashboardDestination);
       })
       .catch(() => {
