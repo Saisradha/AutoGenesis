@@ -14,7 +14,9 @@ export interface AuthState {
 }
 
 export function useAuth() {
-  const supabase = useMemo(() => createClient(), []);
+  const supabase = useMemo(() => {
+    return typeof window !== "undefined" ? createClient() : (null as unknown as ReturnType<typeof createClient>);
+  }, []);
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -36,6 +38,7 @@ export function useAuth() {
   }, []);
 
   useEffect(() => {
+    if (!supabase) return;
     let mounted = true;
 
     async function loadInitialSession() {
@@ -61,7 +64,7 @@ export function useAuth() {
     loadInitialSession();
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      (_event, currentSession) => {
+      (_event: any, currentSession: any) => {
         if (!mounted) return;
         setSession(currentSession);
         setUser(currentSession?.user ?? null);
