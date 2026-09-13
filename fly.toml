@@ -2,7 +2,7 @@ app = "autogenesis-backend"
 primary_region = "iad"
 
 [build]
-  dockerfile = "backend/Dockerfile"
+  dockerfile = "Dockerfile"
 
 [env]
   PORT = "5000"
