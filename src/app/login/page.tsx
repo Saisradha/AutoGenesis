@@ -178,7 +178,9 @@ function PasswordInput({
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const supabase = useMemo(() => createClient(), []);
+  const supabase = useMemo(() => {
+    return typeof window !== "undefined" ? createClient() : (null as unknown as ReturnType<typeof createClient>);
+  }, []);
 
   const [view, setView] = useState<AuthView>("main");
   const [email, setEmail] = useState(() => searchParams.get("email") || "");
@@ -294,9 +296,10 @@ function LoginContent() {
   );
 
   useEffect(() => {
+    if (!supabase) return;
     supabase.auth
       .getUser()
-      .then(({ data }) => {
+      .then(({ data }: { data: { user: any } }) => {
         if (data?.user) router.push(dashboardDestination);
       })
       .catch(() => {
