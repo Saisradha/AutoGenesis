@@ -47,7 +47,7 @@ function ResetPasswordForm() {
       setSupabase(client);
 
       // Listen for auth state updates when user lands from email magic link
-      const { data: authListener } = client.auth.onAuthStateChange((event) => {
+      const { data: authListener } = client.auth.onAuthStateChange((event: string) => {
         if (event === "PASSWORD_RECOVERY") {
           console.log("[ResetPassword] Password recovery session active");
           setError(null);
@@ -56,7 +56,8 @@ function ResetPasswordForm() {
       });
 
       // Verify active recovery session
-      client.auth.getSession().then(({ data: { session }, error: sessionErr }) => {
+      client.auth.getSession().then(({ data, error: sessionErr }: { data: { session: any }; error: any }) => {
+        const session = data?.session;
         if (sessionErr) {
           const classified = classifyAuthError(sessionErr);
           setError(classified.userMessage);
