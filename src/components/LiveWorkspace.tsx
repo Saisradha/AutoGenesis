@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 
 import { createClient } from "@/utils/supabase/client";
 import { listFiles, batchUpsertFiles, upsertFile, deleteFile, renameFile, duplicateFile } from "@/lib/files";
@@ -67,7 +67,9 @@ interface TerminalLog {
 type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot" | "company" | "deploy" | "qa" | "graph" | "memory" | "github_hub" | "vercel_hub";
 
 export default function LiveWorkspace({ project: initialProject }: { project: Project }) {
-  const supabase = createClient();
+  const supabase = useMemo(() => {
+    return typeof window !== "undefined" ? createClient() : (null as unknown as ReturnType<typeof createClient>);
+  }, []);
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
