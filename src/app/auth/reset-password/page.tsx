@@ -1,35 +1,84 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock, Eye, EyeOff, Loader2, CheckCircle2 } from "lucide-react";
+import { Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { LogoIcon } from "@/components/Logo";
+import { classifyAuthError } from "@/lib/authErrorMapper";
 
-export default function ResetPasswordPage() {
+function ResetPasswordForm() {
   const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
+  const [supabase, setSupabase] = useState<ReturnType<typeof createClient> | null>(null);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [invalidLink, setInvalidLink] = useState(false);
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    // Listen for auth state updates when user lands from email magic link
-    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") {
-        console.log("Password recovery token active");
-      }
-    });
+    // 1. Inspect URL parameters and hash for errors (e.g., expired token or invalid link)
+    if (typeof window !== "undefined") {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const err = searchParams.get("error") || hashParams.get("error");
+      const errDesc = searchParams.get("error_description") || hashParams.get("error_description");
+      const errCode = searchParams.get("error_code") || hashParams.get("error_code");
 
-    return () => {
-      authListener.subscription.unsubscribe();
-    };
-  }, [supabase]);
+      if (err || errDesc || errCode) {
+        const classified = classifyAuthError({
+          message: errDesc || err,
+          code: errCode || err || undefined,
+        });
+        setError(classified.userMessage || "This password reset link is invalid or has expired. Please request a new one.");
+        setInvalidLink(true);
+        return;
+      }
+    }
+
+    // 2. Initialize browser Supabase client only in client environment
+    try {
+      const client = createClient();
+      setSupabase(client);
+
+      // Listen for auth state updates when user lands from email magic link
+      const { data: authListener } = client.auth.onAuthStateChange((event) => {
+        if (event === "PASSWORD_RECOVERY") {
+          console.log("[ResetPassword] Password recovery session active");
+          setError(null);
+          setInvalidLink(false);
+        }
+      });
+
+      // Verify active recovery session
+      client.auth.getSession().then(({ data: { session }, error: sessionErr }) => {
+        if (sessionErr) {
+          const classified = classifyAuthError(sessionErr);
+          setError(classified.userMessage);
+          setInvalidLink(true);
+        } else if (!session && typeof window !== "undefined") {
+          const hasCode = new URLSearchParams(window.location.search).has("code") ||
+            window.location.hash.includes("access_token");
+          if (!hasCode) {
+            setError("No active password recovery session. Please request a password reset link first.");
+            setInvalidLink(true);
+          }
+        }
+      });
+
+      return () => {
+        authListener?.subscription?.unsubscribe();
+      };
+    } catch (clientErr: unknown) {
+      console.error("[ResetPassword] Supabase client initialization error:", clientErr);
+      setError("Unable to initialize authentication service. Please verify your environment configuration.");
+    }
+  }, []);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,18 +94,29 @@ export default function ResetPasswordPage() {
     setLoading(true);
     setError(null);
 
-    const { error } = await supabase.auth.updateUser({ password });
+    try {
+      const client = supabase || createClient();
+      const { error: updateErr } = await client.auth.updateUser({ password });
 
-    setLoading(false);
-    if (error) {
-      setError(error.message);
-      return;
+      setLoading(false);
+      if (updateErr) {
+        const classified = classifyAuthError(updateErr);
+        setError(classified.userMessage);
+        if (classified.type === "session_failure") {
+          setInvalidLink(true);
+        }
+        return;
+      }
+
+      setSuccess(true);
+      setTimeout(() => {
+        router.push("/login?reset=success");
+      }, 2500);
+    } catch (err: unknown) {
+      setLoading(false);
+      const classified = classifyAuthError(err);
+      setError(classified.userMessage);
     }
-
-    setSuccess(true);
-    setTimeout(() => {
-      router.push("/login");
-    }, 2500);
   };
 
   return (
@@ -140,16 +200,41 @@ export default function ResetPasswordPage() {
 
                 <button
                   type="submit"
-                  disabled={loading || !password}
+                  disabled={loading || !password || invalidLink}
                   className="w-full py-3.5 px-6 rounded-full font-bold text-sm text-white bg-gradient-to-r from-[#00d4aa] via-[#0099ff] to-[#7C4DFF] hover:shadow-[0_8px_30px_rgba(0,200,150,0.4)] disabled:opacity-50 transition-all cursor-pointer flex items-center justify-center gap-2 border-none"
                 >
                   {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Update Password"}
                 </button>
+
+                {invalidLink && (
+                  <div className="pt-2 text-center">
+                    <Link
+                      href="/forgot-password"
+                      className="inline-flex items-center justify-center w-full py-3 px-4 rounded-xl text-xs font-semibold text-[#00C896] bg-[#00C896]/10 hover:bg-[#00C896]/20 border border-[#00C896]/30 transition-all text-center no-underline"
+                    >
+                      Request a new password reset link
+                    </Link>
+                  </div>
+                )}
               </form>
             )}
           </AnimatePresence>
         </div>
       </motion.div>
     </main>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#020a0e] flex items-center justify-center">
+          <Loader2 className="w-8 h-8 animate-spin text-[#00C896]" />
+        </div>
+      }
+    >
+      <ResetPasswordForm />
+    </Suspense>
   );
 }
