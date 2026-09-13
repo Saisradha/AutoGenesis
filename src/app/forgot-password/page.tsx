@@ -11,7 +11,9 @@ import { LogoIcon } from "@/components/Logo";
 function ForgotPasswordContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const supabase = useMemo(() => createClient(), []);
+  const supabase = useMemo(() => {
+    return typeof window !== "undefined" ? createClient() : (null as unknown as ReturnType<typeof createClient>);
+  }, []);
 
   const [email, setEmail] = useState(() => searchParams.get("email") || "");
   const [loading, setLoading] = useState(false);
@@ -25,7 +27,8 @@ function ForgotPasswordContent() {
     setError(null);
 
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      const client = supabase || createClient();
+      const { error } = await client.auth.resetPasswordForEmail(email, {
         redirectTo: `${window.location.origin}/auth/reset-password`,
       });
 
