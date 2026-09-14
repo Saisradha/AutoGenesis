@@ -17,6 +17,7 @@ import {
   Check,
   Terminal,
   RotateCcw,
+  MoreVertical,
 } from "lucide-react";
 import type { Project } from "@/types/project";
 
@@ -66,6 +67,7 @@ export default function TopBar({
   onOpenAdmin,
 }: TopBarProps) {
   const router = useRouter();
+  const [showPromptModal, setShowPromptModal] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [notifications] = useState(0);
 
@@ -77,30 +79,29 @@ export default function TopBar({
       }}
     >
       {/* Left: Navigation & Project Info */}
-      <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex items-center gap-1.5 min-w-0 shrink-0">
         <button
           onClick={() => router.push("/dashboard")}
           aria-label="Back to dashboard"
-          className="p-1.5 rounded hover:bg-white/10 transition-colors text-white/50 hover:text-white shrink-0 cursor-pointer"
+          className="p-1.5 rounded hover:bg-white/10 transition-colors text-white/50 hover:text-white shrink-0 cursor-pointer min-h-[32px] min-w-[32px] flex items-center justify-center"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft className="w-4 h-4" />
         </button>
 
         {/* Project name */}
-        <span className="text-xs font-semibold text-white/80 truncate max-w-[140px]">
+        <span className="text-xs font-semibold text-white/80 truncate max-w-[85px] xs:max-w-[120px] sm:max-w-[150px]">
           {project.name}
         </span>
 
-        <span className="text-white/20 text-xs">—</span>
-
-        {/* Git branch */}
-        <div className="flex items-center gap-1 text-xs text-white/40">
+        {/* Git branch (hidden on small mobile) */}
+        <div className="hidden sm:flex items-center gap-1 text-xs text-white/40">
+          <span className="text-white/20 text-xs">—</span>
           <GitBranch className="w-3 h-3" />
           <span>main</span>
         </div>
 
         {/* Save status */}
-        <div className="flex items-center gap-1 text-xs ml-1">
+        <div className="hidden md:flex items-center gap-1 text-xs ml-1">
           {saveStatus === "saving" && (
             <span className="text-yellow-400/70 flex items-center gap-1">
               <Loader2 className="w-2.5 h-2.5 animate-spin" />
@@ -122,15 +123,26 @@ export default function TopBar({
         </div>
       </div>
 
-      {/* Center: AI Generation & Multiline Prompt Bar */}
-      <div className="flex-1 max-w-xl mx-3 relative">
+      {/* Mobile Prompt Trigger (< 768px) */}
+      <div className="flex md:hidden items-center mx-1">
+        <button
+          onClick={() => setShowPromptModal(true)}
+          className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#142019] border border-white/15 text-xs text-white/80 hover:text-white shrink-0 min-h-[32px] touch-manipulation cursor-pointer"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-[#22C55E]" />
+          <span className="text-[11px] font-mono font-medium">Prompt</span>
+        </button>
+      </div>
+
+      {/* Center: AI Generation & Multiline Prompt Bar (>= 768px) */}
+      <div className="hidden md:block flex-1 max-w-xl mx-2 lg:mx-3 relative">
         <div className="flex items-center gap-2 bg-[#142019] border border-white/15 rounded-md py-1 px-2.5 shadow-inner">
           <Sparkles
             className="w-3.5 h-3.5 shrink-0"
             style={{ color: isGenerating ? "#f59e0b" : "#22C55E" }}
           />
           <button
-            onClick={() => setShowSettings(!showSettings)}
+            onClick={() => setShowPromptModal(!showPromptModal)}
             className="flex-1 text-left text-xs font-mono text-white/90 truncate hover:text-white transition cursor-pointer"
             title={prompt || "Click to view/edit multiline prompt"}
           >
@@ -142,10 +154,10 @@ export default function TopBar({
           </button>
 
           <button
-            onClick={() => setShowSettings(!showSettings)}
+            onClick={() => setShowPromptModal(!showPromptModal)}
             className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-white/60 hover:text-white transition cursor-pointer shrink-0"
           >
-            {showSettings ? "Close" : "Expand (4-5 lines)"}
+            {showPromptModal ? "Close" : "Expand (4-5 lines)"}
           </button>
 
           <button
@@ -176,14 +188,14 @@ export default function TopBar({
         </div>
 
         {/* Floating Multiline Prompt Viewer Popover */}
-        {showSettings && (
+        {showPromptModal && (
           <div className="absolute top-10 left-0 right-0 z-50 bg-[#0B130E] border border-[#00C896]/40 rounded-xl p-3 shadow-[0_10px_30px_rgba(0,0,0,0.8)] backdrop-blur-xl animate-in fade-in slide-in-from-top-2">
             <div className="flex items-center justify-between text-xs text-white/70 mb-2 font-mono">
               <span className="text-[#00C896] font-bold flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" /> Multiline Prompt Specification (4–5 Lines Visible)
               </span>
               <button
-                onClick={() => setShowSettings(false)}
+                onClick={() => setShowPromptModal(false)}
                 className="text-white/40 hover:text-white text-xs px-1.5 py-0.5 rounded bg-white/5 cursor-pointer"
               >
                 Done ✕
@@ -201,7 +213,7 @@ export default function TopBar({
               <span>{prompt.trim().length} characters | Line breaks preserved</span>
               <button
                 onClick={() => {
-                  setShowSettings(false);
+                  setShowPromptModal(false);
                   onGenerate();
                 }}
                 disabled={isGenerating || !prompt.trim()}
@@ -214,12 +226,50 @@ export default function TopBar({
         )}
       </div>
 
+      {/* Floating Multiline Prompt Viewer Popover for Mobile */}
+      {showPromptModal && (
+        <div className="fixed inset-x-2 top-12 z-50 md:hidden bg-[#0B130E] border border-[#00C896]/40 rounded-xl p-3 shadow-[0_10px_30px_rgba(0,0,0,0.9)] backdrop-blur-xl animate-in fade-in slide-in-from-top-2">
+          <div className="flex items-center justify-between text-xs text-white/70 mb-2 font-mono">
+            <span className="text-[#00C896] font-bold flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" /> Prompt Specification
+            </span>
+            <button
+              onClick={() => setShowPromptModal(false)}
+              className="text-white/40 hover:text-white text-xs px-2 py-1 rounded bg-white/5 cursor-pointer"
+            >
+              Done ✕
+            </button>
+          </div>
+
+          <textarea
+            value={prompt}
+            onChange={(e) => onPromptChange(e.target.value)}
+            placeholder="Type or paste your project specification here..."
+            className="w-full h-[110px] bg-black/50 border border-white/10 rounded-lg p-2.5 text-xs font-mono text-white/90 placeholder:text-white/30 focus:outline-none focus:border-[#00C896]/50 resize-none leading-relaxed custom-scrollbar whitespace-pre-wrap break-words overflow-y-auto"
+          />
+
+          <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-white/10 text-[10px] text-white/40 font-mono">
+            <span>{prompt.trim().length} chars</span>
+            <button
+              onClick={() => {
+                setShowPromptModal(false);
+                onGenerate();
+              }}
+              disabled={isGenerating || !prompt.trim()}
+              className="px-3 py-1.5 bg-[#00C896] hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs transition cursor-pointer shadow-[0_0_12px_rgba(0,200,150,0.3)] disabled:opacity-40"
+            >
+              Generate ➔
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Right: Actions */}
-      <div className="flex items-center gap-0.5">
-        {/* AI Status */}
-        <div className="flex items-center gap-1 px-2 py-1 rounded text-[10px] text-white/40 mr-1">
+      <div className="flex items-center gap-1 shrink-0">
+        {/* AI Status (Desktop only) */}
+        <div className="hidden lg:flex items-center gap-1 px-2 py-1 rounded text-[10px] text-white/40 mr-1">
           <Bot className="w-3 h-3 text-[#00c896]" />
-          <span className="hidden lg:inline">
+          <span>
             {isGenerating || isChatSending ? "Working..." : "AI Ready"}
           </span>
           <div
@@ -234,43 +284,43 @@ export default function TopBar({
         {/* Terminal Toggle Button */}
         <button
           onClick={onToggleTerminal}
-          title={isTerminalOpen ? "Hide Terminal Console" : "Open Terminal Console (Ctrl+`)"}
-          className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer mr-1 ${
+          title={isTerminalOpen ? "Hide Terminal Console" : "Open Terminal Console"}
+          className={`px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer min-h-[32px] ${
             isTerminalOpen
               ? "bg-[#0F5132] text-[#22C55E] border border-[#22C55E]/40 shadow-[0_0_12px_rgba(34,197,94,0.2)]"
               : "bg-[#142019] text-[#CBD5E1] hover:text-white border border-white/10 hover:border-[#22C55E]/50 shadow-sm"
           }`}
         >
           <Terminal className="w-3.5 h-3.5 text-[#22C55E]" />
-          <span>Terminal</span>
+          <span className="hidden sm:inline">Terminal</span>
         </button>
 
-        {/* Run */}
+        {/* Run / Preview button */}
         <button
           onClick={onRun}
-          title="Run Project"
-          className="p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-green-400 transition-colors cursor-pointer"
+          title="Run Project Preview"
+          className="p-1.5 sm:p-2 rounded-lg bg-emerald-950/60 border border-emerald-500/30 hover:bg-emerald-900/60 text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer min-h-[32px] min-w-[32px] flex items-center justify-center shadow-sm"
         >
-          <Play className="w-3.5 h-3.5" />
+          <Play className="w-3.5 h-3.5 fill-emerald-400/20 text-emerald-400" />
         </button>
 
-        {/* Deploy */}
+        {/* Deploy (hidden on mobile, in dropdown) */}
         {hasFiles && (
           <button
             onClick={onDeploy}
             title="Deploy"
-            className="p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer"
+            className="hidden sm:flex p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer"
           >
             <Rocket className="w-3.5 h-3.5" />
           </button>
         )}
 
-        {/* Download */}
+        {/* Download (hidden on mobile, in dropdown) */}
         {hasFiles && (
           <button
             onClick={onDownloadZip}
             title="Download ZIP"
-            className="p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer"
+            className="hidden sm:flex p-1.5 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
           </button>

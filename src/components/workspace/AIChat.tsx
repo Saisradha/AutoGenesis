@@ -688,7 +688,7 @@ export default function AIChat({
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`p-2.5 border-t transition-colors shrink-0 relative ${
+          className={`p-2.5 sm:p-3 border-t transition-colors shrink-0 relative pb-[max(0.625rem,env(safe-area-inset-bottom))] ${
             isDragging
               ? "border-[#00c896] bg-[#0a291a]"
               : "border-teal-950/20 bg-[#06180f]"
@@ -702,13 +702,13 @@ export default function AIChat({
           )}
 
           {/* Agent Selector Dropdown */}
-          <div className="flex items-center gap-1.5 mb-2 px-1 text-[11px] text-white/40">
-            <Cpu className="w-3.5 h-3.5 text-[#22C55E]" />
-            <span>Active Agent:</span>
+          <div className="flex items-center flex-wrap gap-2 mb-2 px-1 text-[11px] text-white/40">
+            <Cpu className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+            <span className="shrink-0">Active Agent:</span>
             <select
               value={selectedAgent}
               onChange={(e) => setSelectedAgent(e.target.value)}
-              className="bg-[#0B1712] text-[10px] text-[#22C55E] border border-white/10 rounded px-1.5 py-0.5 focus:outline-none cursor-pointer"
+              className="bg-[#0B1712] text-[11px] text-[#22C55E] border border-white/10 rounded-md px-2 py-1 focus:outline-none cursor-pointer"
             >
               <option value="software-engineer">Software Engineer</option>
               <option value="architect">Architect</option>
@@ -720,7 +720,7 @@ export default function AIChat({
             </select>
           </div>
 
-          <div className="flex gap-1.5 items-center">
+          <div className="flex gap-1.5 sm:gap-2 items-center w-full">
             <input
               type="file"
               multiple
@@ -734,8 +734,9 @@ export default function AIChat({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="p-1.5 rounded text-white/40 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-2 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center shrink-0"
               title="Upload file or image from computer (or paste Ctrl+V)"
+              aria-label="Upload file"
             >
               <Paperclip className="w-4 h-4" />
             </button>
@@ -744,12 +745,13 @@ export default function AIChat({
             <button
               type="button"
               onClick={() => setShowFilePicker(!showFilePicker)}
-              className={`p-1.5 rounded transition-colors cursor-pointer ${
+              className={`p-2 rounded-lg transition-colors cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center shrink-0 ${
                 showFilePicker
                   ? "text-[#22C55E] bg-[#0F5132]/30"
                   : "text-white/40 hover:text-white hover:bg-white/10"
               }`}
               title="Attach file from workspace"
+              aria-label="Attach file from workspace"
             >
               <Folder className="w-4 h-4" />
             </button>
@@ -760,16 +762,18 @@ export default function AIChat({
               onChange={(e) => setInput(e.target.value)}
               onPaste={handlePaste}
               disabled={isSending}
-              placeholder="Ask AI to modify your code... (Paste images/files with Ctrl+V)"
-              className="flex-1 rounded-md px-3 py-[6px] text-xs bg-[#142019] border border-white/10 focus:outline-none focus:border-[#0F5132] disabled:opacity-50 text-white placeholder:text-white/30"
+              placeholder="Ask AI to modify code..."
+              className="flex-1 min-w-0 rounded-lg px-3 py-2 text-xs sm:text-sm bg-[#142019] border border-white/10 focus:outline-none focus:border-[#00C896]/50 disabled:opacity-50 text-white placeholder:text-white/30 touch-manipulation"
             />
+
             <button
               type="submit"
               disabled={(!input.trim() && attachments.length === 0) || isSending}
-              className="p-1.5 rounded bg-[#0F5132] hover:bg-[#14663F] text-white transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_12px_rgba(34,197,94,0.25)]"
+              className="p-2 rounded-lg bg-[#0F5132] hover:bg-[#14663F] text-white transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_12px_rgba(34,197,94,0.25)] min-h-[38px] min-w-[38px] flex items-center justify-center shrink-0"
               title="Send message"
+              aria-label="Send message"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-4 h-4" />
             </button>
 
             {onRetry && (
@@ -778,9 +782,10 @@ export default function AIChat({
                 onClick={onRetry}
                 disabled={isSending}
                 title="Retry last AI prompt or generation"
-                className="p-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-1"
+                aria-label="Retry last AI prompt"
+                className="p-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center shrink-0"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-4 h-4" />
               </button>
             )}
           </div>
