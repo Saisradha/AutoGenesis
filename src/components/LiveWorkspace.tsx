@@ -1289,11 +1289,24 @@ project-root/
       addLog("No prompt available to retry.", "error");
       return;
     }
-    addLog(`Retrying AI operation for: "${targetPrompt.slice(0, 40)}..."`, "info");
+
+    const nonDocFiles = files.filter(
+      (f) => !f.path.endsWith(".md") && f.path !== "Prompt.md" && f.path !== "PRD.md" && f.path !== "ImplementationPlan.md"
+    );
+
+    // If project is failed or has no real code files, regenerate the whole project cleanly
+    const isInitialPrompt = !lastPromptSent.trim() || lastPromptSent.trim() === prompt.trim();
+    if (project?.status === "failed" || (isInitialPrompt && nonDocFiles.length <= 1)) {
+      addLog(`Retrying full project synthesis for: "${targetPrompt.slice(0, 40)}..."`, "info");
+      handleGenerateProject(targetPrompt);
+      return;
+    }
+
+    addLog(`Retrying AI copilot operation for: "${targetPrompt.slice(0, 40)}..."`, "info");
     setActiveActivity("copilot");
     setIsSidebarOpen(true);
     handleSendChatMessage(targetPrompt, [], "software-engineer");
-  }, [lastPromptSent, prompt]);
+  }, [lastPromptSent, prompt, files, project?.status]);
 
   // Helper to generate descriptive commit messages for single files
   function generateSingleFileCommitMessage(change: any, goal: string): string {

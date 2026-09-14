@@ -20,6 +20,1384 @@ export interface AutonomousProject {
 export function generateAutonomousFallback(rawPrompt: string, framework = "auto"): AutonomousProject {
   const prompt = (rawPrompt || "").toLowerCase();
 
+  const isKidsOrCasualGame =
+    prompt.includes("daughter") ||
+    prompt.includes("son") ||
+    prompt.includes("kid") ||
+    prompt.includes("child") ||
+    prompt.includes("children") ||
+    prompt.includes("bored") ||
+    prompt.includes("simple game") ||
+    prompt.includes("fun game") ||
+    prompt.includes("cartoon") ||
+    prompt.includes("colorful") ||
+    prompt.includes("balloon") ||
+    prompt.includes("bubble") ||
+    prompt.includes("play") ||
+    prompt.includes("mini game") ||
+    (prompt.includes("game") && !prompt.includes("cricket") && !prompt.includes("football") && !prompt.includes("sport"));
+
+  if (isKidsOrCasualGame) {
+    return {
+      projectName: "WonderPlay-Game-Land",
+      description: "Delightful, vibrant interactive playground designed for kids featuring Balloon Pop, Star Catcher, Cute Animal Memory Match, and Rainbow Sparkle Doodle Pad with Web Audio sound effects.",
+      steps: [
+        "Synthesize vibrant candy rainbow design tokens, bouncy typography & responsive canvas",
+        "Build interactive 60fps Balloon Popper with physics wobble and pop animations",
+        "Implement Magic Star Catcher game with touch/mouse controls and score multipliers",
+        "Construct Animal Friends 3D flip card memory game with match fanfare",
+        "Integrate Rainbow Sparkle Doodle drawing pad with cute stamps & Web Audio synthesizer",
+      ],
+      files: [
+        {
+          path: "index.html",
+          language: "html",
+          content: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>🌈 WonderPlay — Magical Game Land for Kids ✨</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Celebratory Confetti Canvas -->
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- Cheerful Kid-Friendly Top Bar -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand-title">
+        <span class="brand-icon bounce">🌈</span>
+        <span class="brand-text">WonderPlay</span>
+      </div>
+      <div class="stats-pills">
+        <div class="pill star-pill">
+          <span class="pill-icon">⭐</span>
+          <span class="pill-label">Stars:</span>
+          <span id="starScore" class="pill-val">0</span>
+        </div>
+        <button id="soundToggle" class="sound-btn" aria-label="Toggle Sound">
+          <span id="soundIcon">🔊</span>
+          <span id="soundText">Sound ON</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Game Container -->
+  <main class="main-wrapper">
+    <!-- Game Selector Tabs -->
+    <nav class="game-tabs" aria-label="Game Modes">
+      <button class="tab-btn active" data-tab="balloons">
+        <span class="tab-emoji">🎈</span>
+        <span class="tab-title">Balloon Pop</span>
+      </button>
+      <button class="tab-btn" data-tab="stars">
+        <span class="tab-emoji">⭐</span>
+        <span class="tab-title">Star Catcher</span>
+      </button>
+      <button class="tab-btn" data-tab="memory">
+        <span class="tab-emoji">🐱</span>
+        <span class="tab-title">Animal Match</span>
+      </button>
+      <button class="tab-btn" data-tab="doodle">
+        <span class="tab-emoji">🎨</span>
+        <span class="tab-title">Rainbow Doodle</span>
+      </button>
+    </nav>
+
+    <!-- SECTION 1: Balloon Popper -->
+    <section id="game-balloons" class="game-section active">
+      <div class="game-card">
+        <div class="game-card-header">
+          <h2>🎈 Pop the Floating Balloons!</h2>
+          <p>Tap or click the balloons before they float away to the sky! Collect stars! ✨</p>
+        </div>
+        <div class="balloon-arena" id="balloonArena">
+          <div class="arena-clouds">
+            <span class="cloud cloud-1">☁️</span>
+            <span class="cloud cloud-2">☁️</span>
+            <span class="cloud cloud-3">☁️</span>
+          </div>
+          <div class="arena-instructions" id="balloonPrompt">
+            <span>👉 Tap anywhere to pop balloons!</span>
+          </div>
+        </div>
+        <div class="game-card-footer">
+          <button class="fun-btn" id="spawnMoreBalloonsBtn">🎈 Spawn More Balloons</button>
+          <div class="score-badge">Popped: <span id="poppedCount">0</span> 🎈</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: Star Catcher -->
+    <section id="game-stars" class="game-section">
+      <div class="game-card">
+        <div class="game-card-header">
+          <h2>⭐ Catch the Falling Stars!</h2>
+          <p>Move your basket with your finger or mouse to catch rainbow stars & candy! 🍬</p>
+        </div>
+        <div class="catcher-arena" id="catcherArena">
+          <canvas id="catcherCanvas"></canvas>
+          <div class="catcher-overlay" id="catcherStartOverlay">
+            <button class="play-big-btn" id="startCatcherBtn">▶️ Start Catching!</button>
+          </div>
+        </div>
+        <div class="game-card-footer">
+          <button class="fun-btn" id="restartCatcherBtn">🔄 Restart Game</button>
+          <div class="score-badge">Caught: <span id="caughtCount">0</span> ⭐</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: Animal Friends Memory -->
+    <section id="game-memory" class="game-section">
+      <div class="game-card">
+        <div class="game-card-header">
+          <h2>🐱 Animal Friends Memory Match</h2>
+          <p>Flip the cards to match the cute animals! Find all 6 pairs! 🦄🐼🐶</p>
+        </div>
+        <div class="memory-grid" id="memoryGrid"></div>
+        <div class="game-card-footer">
+          <button class="fun-btn" id="resetMemoryBtn">🔀 Shuffle & Play Again</button>
+          <div class="score-badge">Matches: <span id="matchCount">0</span> / 6 🎉</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: Rainbow Magic Doodle -->
+    <section id="game-doodle" class="game-section">
+      <div class="game-card">
+        <div class="game-card-header">
+          <h2>🎨 Rainbow Magic Doodle Pad</h2>
+          <p>Draw magical glowing artwork, pick rainbow colors, or place cute stamp stickers!</p>
+        </div>
+        <div class="doodle-toolbar">
+          <div class="color-palette">
+            <button class="color-btn rainbow-btn active" data-color="rainbow" title="Rainbow Brush">🌈</button>
+            <button class="color-btn" data-color="#ff5398" style="background:#ff5398;" title="Pink"></button>
+            <button class="color-btn" data-color="#fecb2e" style="background:#fecb2e;" title="Yellow"></button>
+            <button class="color-btn" data-color="#06d6a0" style="background:#06d6a0;" title="Mint"></button>
+            <button class="color-btn" data-color="#118ab2" style="background:#118ab2;" title="Cyan"></button>
+            <button class="color-btn" data-color="#8338ec" style="background:#8338ec;" title="Purple"></button>
+            <button class="color-btn" data-color="#ff70a6" style="background:#ff70a6;" title="Coral"></button>
+          </div>
+          <div class="stamp-tools">
+            <span class="stamp-label">Stamps:</span>
+            <button class="stamp-btn" data-stamp="⭐">⭐</button>
+            <button class="stamp-btn" data-stamp="🦄">🦄</button>
+            <button class="stamp-btn" data-stamp="💖">💖</button>
+            <button class="stamp-btn" data-stamp="🍭">🍭</button>
+            <button class="stamp-btn" data-stamp="🌈">🌈</button>
+          </div>
+        </div>
+        <div class="doodle-canvas-wrapper">
+          <canvas id="doodleCanvas"></canvas>
+        </div>
+        <div class="game-card-footer">
+          <button class="fun-btn secondary-btn" id="clearDoodleBtn">🧹 Clear Canvas</button>
+          <button class="fun-btn" id="cheerDoodleBtn">🎉 Show Off Artwork!</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Celebration Toast -->
+  <div id="cheerToast" class="cheer-toast">🌟 Awesome Job! You're a Superstar! 🌟</div>
+
+  <footer class="app-footer">
+    <p>💖 Made with Love for Play & Fun • Powered by AutoGenesis WonderPlay Engine</p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>`,
+        },
+        {
+          path: "style.css",
+          language: "css",
+          content: `/* WonderPlay Kids Magical Playground Styles */
+:root {
+  --sky-top: #cbeafe;
+  --sky-bot: #fef08a;
+  --candy-pink: #ff5398;
+  --candy-yellow: #fecb2e;
+  --candy-cyan: #06d6a0;
+  --candy-purple: #8338ec;
+  --candy-coral: #ff70a6;
+  --candy-blue: #118ab2;
+  --text-dark: #1e1b4b;
+  --text-muted: #64748b;
+  --card-bg: #ffffff;
+  --radius-xl: 24px;
+  --radius-lg: 16px;
+  --shadow-candy: 0 12px 30px rgba(131, 56, 236, 0.15);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+body {
+  font-family: 'Fredoka', 'Outfit', -apple-system, sans-serif;
+  background: linear-gradient(135deg, #e0f2fe 0%, #fef3c7 50%, #fce7f3 100%);
+  min-height: 100vh;
+  color: var(--text-dark);
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+
+#confettiCanvas {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 999;
+}
+
+/* Header */
+.app-header {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  border-bottom: 2px solid rgba(255, 83, 152, 0.2);
+  padding: 12px 20px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.header-container {
+  max-width: 1000px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.brand-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.6rem;
+  font-weight: 700;
+  background: linear-gradient(45deg, #ff5398, #8338ec, #06d6a0);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.brand-icon.bounce {
+  display: inline-block;
+  animation: bounce 2s infinite ease-in-out;
+  -webkit-text-fill-color: initial;
+}
+
+.stats-pills {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #fef3c7;
+  border: 2px solid #facc15;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 1rem;
+  color: #854d0e;
+  box-shadow: 0 4px 8px rgba(250, 204, 21, 0.2);
+}
+
+.pill-val {
+  font-size: 1.2rem;
+  color: #b45309;
+}
+
+.sound-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #ede9fe;
+  border: 2px solid #c4b5fd;
+  color: #5b21b6;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.sound-btn:active { transform: scale(0.95); }
+
+/* Main layout */
+.main-wrapper {
+  max-width: 1000px;
+  margin: 16px auto;
+  padding: 0 16px;
+  flex: 1;
+  width: 100%;
+}
+
+/* Tabs */
+.game-tabs {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  scrollbar-width: none;
+}
+.game-tabs::-webkit-scrollbar { display: none; }
+
+.tab-btn {
+  flex: 1;
+  min-width: 130px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 2px solid transparent;
+  border-radius: var(--radius-lg);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text-dark);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  white-space: nowrap;
+}
+
+.tab-btn:hover {
+  transform: translateY(-2px);
+  background: #ffffff;
+}
+
+.tab-btn.active {
+  background: linear-gradient(135deg, #ff5398, #8338ec);
+  color: #ffffff;
+  border-color: #ffffff;
+  box-shadow: 0 8px 20px rgba(255, 83, 152, 0.35);
+  transform: scale(1.03);
+}
+
+.tab-emoji { font-size: 1.3rem; }
+
+/* Game Sections */
+.game-section {
+  display: none;
+  animation: fadeIn 0.3s ease forwards;
+}
+.game-section.active { display: block; }
+
+.game-card {
+  background: var(--card-bg);
+  border-radius: var(--radius-xl);
+  padding: 24px;
+  box-shadow: var(--shadow-candy);
+  border: 3px solid #ffffff;
+}
+
+.game-card-header {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.game-card-header h2 {
+  font-size: 1.5rem;
+  color: #4338ca;
+  margin-bottom: 6px;
+}
+
+.game-card-header p {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.game-card-footer {
+  margin-top: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.fun-btn {
+  background: linear-gradient(135deg, #06d6a0, #118ab2);
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 12px 24px;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(6, 214, 160, 0.35);
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fun-btn:hover { transform: translateY(-2px) scale(1.02); }
+.fun-btn:active { transform: scale(0.96); }
+
+.fun-btn.secondary-btn {
+  background: #f1f5f9;
+  color: #475569;
+  box-shadow: none;
+  border: 2px solid #cbd5e1;
+}
+
+.score-badge {
+  background: #fdf2f8;
+  border: 2px solid #fbcfe8;
+  color: #be185d;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+/* 1. Balloon Arena */
+.balloon-arena {
+  height: 380px;
+  background: linear-gradient(to bottom, #7dd3fc, #bae6fd 60%, #e0f2fe);
+  border-radius: var(--radius-lg);
+  position: relative;
+  overflow: hidden;
+  border: 3px dashed rgba(255, 255, 255, 0.8);
+  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.08);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.arena-clouds {
+  position: absolute;
+  top: 10px;
+  width: 100%;
+  display: flex;
+  justify-content: space-around;
+  pointer-events: none;
+  opacity: 0.8;
+  font-size: 2.2rem;
+}
+
+.cloud-1 { animation: floatCloud 8s infinite alternate ease-in-out; }
+.cloud-2 { animation: floatCloud 12s infinite alternate ease-in-out; }
+.cloud-3 { animation: floatCloud 10s infinite alternate ease-in-out; }
+
+.arena-instructions {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.85);
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0369a1;
+  pointer-events: none;
+}
+
+.balloon {
+  position: absolute;
+  width: 60px;
+  height: 75px;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  cursor: pointer;
+  transition: transform 0.1s;
+  animation: sway 2.5s infinite alternate ease-in-out;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset -6px -6px 12px rgba(0, 0, 0, 0.15), 0 8px 16px rgba(0, 0, 0, 0.12);
+}
+
+.balloon::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 8px solid inherit;
+}
+
+.balloon .balloon-knot {
+  position: absolute;
+  bottom: -18px;
+  width: 2px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.balloon:active { transform: scale(1.15); }
+
+.pop-sparkle {
+  position: absolute;
+  pointer-events: none;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #f59e0b;
+  animation: floatPop 0.6s ease-out forwards;
+}
+
+/* 2. Star Catcher Arena */
+.catcher-arena {
+  height: 380px;
+  background: radial-gradient(circle at center, #1e1b4b 0%, #0f172a 100%);
+  border-radius: var(--radius-lg);
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+#catcherCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.catcher-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.catcher-overlay.hidden { display: none; }
+
+.play-big-btn {
+  background: linear-gradient(135deg, #fecb2e, #ff5398);
+  color: #ffffff;
+  font-size: 1.3rem;
+  font-weight: 800;
+  padding: 16px 36px;
+  border-radius: 999px;
+  border: 3px solid #ffffff;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(254, 203, 46, 0.4);
+  animation: pulseBtn 1.5s infinite;
+}
+
+/* 3. Memory Match Grid */
+.memory-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  max-width: 550px;
+  margin: 0 auto;
+  perspective: 1000px;
+}
+
+.memory-card {
+  aspect-ratio: 1 / 1;
+  background: none;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.memory-card.flipped { transform: rotateY(180deg); }
+.memory-card.matched {
+  transform: rotateY(180deg) scale(0.96);
+  pointer-events: none;
+}
+
+.card-face {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: hidden;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.08);
+}
+
+.card-front {
+  background: linear-gradient(135deg, #a78bfa, #818cf8);
+  border: 3px solid #ffffff;
+  color: #ffffff;
+  font-size: 1.8rem;
+}
+
+.card-back {
+  background: #ffffff;
+  border: 3px solid #ec4899;
+  transform: rotateY(180deg);
+  font-size: 2.4rem;
+}
+
+/* 4. Doodle Canvas */
+.doodle-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+  background: #f8fafc;
+  padding: 10px 16px;
+  border-radius: var(--radius-lg);
+}
+
+.color-palette {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.color-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  transition: transform 0.2s;
+}
+
+.color-btn.rainbow-btn {
+  background: linear-gradient(135deg, red, orange, yellow, green, blue, indigo, violet);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+}
+
+.color-btn.active {
+  transform: scale(1.25);
+  border-color: #1e1b4b;
+}
+
+.stamp-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stamp-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.stamp-btn {
+  background: #ffffff;
+  border: 2px solid #e2e8f0;
+  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.stamp-btn.active {
+  background: #fdf2f8;
+  border-color: #f43f5e;
+  transform: scale(1.15);
+}
+
+.doodle-canvas-wrapper {
+  height: 320px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 3px solid #e2e8f0;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.05);
+  background: #ffffff;
+  touch-action: none;
+}
+
+#doodleCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+
+/* Toast */
+.cheer-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(100px);
+  background: linear-gradient(135deg, #ff5398, #fecb2e);
+  color: #ffffff;
+  padding: 12px 28px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 1.1rem;
+  box-shadow: 0 10px 25px rgba(255, 83, 152, 0.4);
+  z-index: 1000;
+  opacity: 0;
+  transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.cheer-toast.show {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+}
+
+/* Footer */
+.app-footer {
+  text-align: center;
+  padding: 24px 16px;
+  color: #64748b;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+/* Keyframes */
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes sway {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(4deg); }
+}
+
+@keyframes floatCloud {
+  from { transform: translateX(-15px); }
+  to { transform: translateX(15px); }
+}
+
+@keyframes floatPop {
+  0% { transform: scale(0.6) translateY(0); opacity: 1; }
+  100% { transform: scale(1.4) translateY(-35px); opacity: 0; }
+}
+
+@keyframes pulseBtn {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Mobile Responsive */
+@media (max-width: 640px) {
+  .header-container {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .brand-title { font-size: 1.3rem; }
+  .pill { font-size: 0.85rem; padding: 4px 10px; }
+  .sound-btn { font-size: 0.8rem; padding: 4px 10px; }
+  .balloon-arena, .catcher-arena { height: 320px; }
+  .memory-grid { gap: 8px; }
+  .card-front { font-size: 1.4rem; }
+  .card-back { font-size: 1.8rem; }
+  .game-card { padding: 16px; }
+}
+`,
+        },
+        {
+          path: "script.js",
+          language: "javascript",
+          content: `// WonderPlay Magical Playground Script
+(function() {
+  let stars = 0;
+  let soundEnabled = true;
+  let audioCtx = null;
+
+  // Sound Engine (Web Audio API Synthesizer)
+  function initAudio() {
+    if (!audioCtx) {
+      const AudioClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioClass) audioCtx = new AudioClass();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  function playPopTone() {
+    if (!soundEnabled) return;
+    initAudio();
+    if (!audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(350, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(750, audioCtx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.13);
+    } catch(e) {}
+  }
+
+  function playChimeTone() {
+    if (!soundEnabled) return;
+    initAudio();
+    if (!audioCtx) return;
+    try {
+      const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + (idx * 0.06));
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime + (idx * 0.06));
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (idx * 0.06) + 0.25);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + (idx * 0.06));
+        osc.stop(audioCtx.currentTime + (idx * 0.06) + 0.3);
+      });
+    } catch(e) {}
+  }
+
+  function playFanfareTone() {
+    if (!soundEnabled) return;
+    initAudio();
+    if (!audioCtx) return;
+    try {
+      const notes = [523.25, 659.25, 783.99, 1046.50]; // C - E - G - C6
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + (idx * 0.1));
+        gain.gain.setValueAtTime(0.25, audioCtx.currentTime + (idx * 0.1));
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (idx * 0.1) + 0.4);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + (idx * 0.1));
+        osc.stop(audioCtx.currentTime + (idx * 0.1) + 0.45);
+      });
+    } catch(e) {}
+  }
+
+  // Star Score System
+  function addStars(num) {
+    stars += num;
+    const scoreEl = document.getElementById("starScore");
+    if (scoreEl) {
+      scoreEl.innerText = stars;
+      scoreEl.style.transform = "scale(1.3)";
+      setTimeout(() => scoreEl.style.transform = "scale(1)", 200);
+    }
+    if (stars % 50 === 0) {
+      triggerCheer("🌟 Superstar! You hit " + stars + " Stars! 🌟");
+      launchConfetti();
+      playFanfareTone();
+    }
+  }
+
+  function triggerCheer(text) {
+    const toast = document.getElementById("cheerToast");
+    if (!toast) return;
+    toast.innerText = text;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 2500);
+  }
+
+  // Confetti Engine
+  function launchConfetti() {
+    const canvas = document.getElementById("confettiCanvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const colors = ["#ff5398", "#fecb2e", "#06d6a0", "#8338ec", "#118ab2", "#ff70a6"];
+    const particles = [];
+    for (let i = 0; i < 60; i++) {
+      particles.push({
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        vx: (Math.random() - 0.5) * 16,
+        vy: (Math.random() - 0.7) * 16,
+        size: Math.random() * 8 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        life: 1,
+      });
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      let alive = false;
+      particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.4;
+        p.life -= 0.02;
+        if (p.life > 0) {
+          alive = true;
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = p.life;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      ctx.globalAlpha = 1;
+      if (alive) requestAnimationFrame(render);
+    }
+    render();
+  }
+
+  // Tab Navigation
+  const tabBtns = document.querySelectorAll(".tab-btn");
+  const gameSections = document.querySelectorAll(".game-section");
+  tabBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      initAudio();
+      tabBtns.forEach(b => b.classList.remove("active"));
+      gameSections.forEach(s => s.classList.remove("active"));
+      btn.classList.add("active");
+      const target = document.getElementById("game-" + btn.dataset.tab);
+      if (target) target.classList.add("active");
+      if (btn.dataset.tab === "doodle") initDoodle();
+      if (btn.dataset.tab === "stars") initCatcher();
+    });
+  });
+
+  // Sound Toggle
+  const soundBtn = document.getElementById("soundToggle");
+  const soundText = document.getElementById("soundText");
+  const soundIcon = document.getElementById("soundIcon");
+  if (soundBtn) {
+    soundBtn.addEventListener("click", () => {
+      initAudio();
+      soundEnabled = !soundEnabled;
+      if (soundText) soundText.innerText = soundEnabled ? "Sound ON" : "Sound OFF";
+      if (soundIcon) soundIcon.innerText = soundEnabled ? "🔊" : "🔇";
+      soundBtn.style.opacity = soundEnabled ? "1" : "0.7";
+    });
+  }
+
+  // 1. BALLOON POPPER
+  const balloonColors = ["#ff5398", "#fecb2e", "#06d6a0", "#8338ec", "#118ab2", "#ff70a6"];
+  const balloonArena = document.getElementById("balloonArena");
+  const poppedCountEl = document.getElementById("poppedCount");
+  let poppedCount = 0;
+  let balloonTimer = null;
+
+  function createBalloon() {
+    if (!balloonArena) return;
+    const balloon = document.createElement("div");
+    balloon.className = "balloon";
+    const col = balloonColors[Math.floor(Math.random() * balloonColors.length)];
+    balloon.style.backgroundColor = col;
+    balloon.style.setProperty("--knot-color", col);
+
+    const knot = document.createElement("div");
+    knot.className = "balloon-knot";
+    balloon.appendChild(knot);
+
+    const arenaWidth = balloonArena.clientWidth - 80;
+    const startX = Math.random() * arenaWidth + 10;
+    balloon.style.left = startX + "px";
+    balloon.style.bottom = "-80px";
+
+    let currentY = -80;
+    const speed = Math.random() * 1.5 + 1.2;
+
+    const interval = setInterval(() => {
+      currentY += speed;
+      balloon.style.bottom = currentY + "px";
+      if (currentY > balloonArena.clientHeight + 80) {
+        clearInterval(interval);
+        if (balloon.parentNode) balloon.parentNode.removeChild(balloon);
+      }
+    }, 20);
+
+    function popBalloon(e) {
+      e.stopPropagation();
+      clearInterval(interval);
+      playPopTone();
+      addStars(5);
+      poppedCount++;
+      if (poppedCountEl) poppedCountEl.innerText = poppedCount;
+
+      const sparkle = document.createElement("div");
+      sparkle.className = "pop-sparkle";
+      sparkle.innerText = "+5 ⭐";
+      sparkle.style.left = balloon.style.left;
+      sparkle.style.bottom = balloon.style.bottom;
+      balloonArena.appendChild(sparkle);
+      setTimeout(() => sparkle.remove(), 600);
+
+      if (balloon.parentNode) balloon.parentNode.removeChild(balloon);
+      if (poppedCount % 10 === 0) {
+        triggerCheer("🎈 Popped " + poppedCount + " Balloons! Incredible! 🎉");
+        launchConfetti();
+      }
+    }
+
+    balloon.addEventListener("mousedown", popBalloon);
+    balloon.addEventListener("touchstart", (e) => { e.preventDefault(); popBalloon(e); });
+    balloonArena.appendChild(balloon);
+  }
+
+  function startBalloonSpawner() {
+    if (balloonTimer) clearInterval(balloonTimer);
+    for (let i = 0; i < 4; i++) setTimeout(createBalloon, i * 400);
+    balloonTimer = setInterval(() => {
+      if (document.getElementById("game-balloons")?.classList.contains("active")) {
+        createBalloon();
+      }
+    }, 1200);
+  }
+
+  const spawnMoreBtn = document.getElementById("spawnMoreBalloonsBtn");
+  if (spawnMoreBtn) {
+    spawnMoreBtn.addEventListener("click", () => {
+      for (let i = 0; i < 5; i++) setTimeout(createBalloon, i * 200);
+    });
+  }
+
+  // 2. STAR CATCHER
+  let catcherCanvas, catcherCtx;
+  let basketX = 150;
+  let fallingItems = [];
+  let catcherRunning = false;
+  let caughtCount = 0;
+  const caughtEl = document.getElementById("caughtCount");
+
+  function initCatcher() {
+    catcherCanvas = document.getElementById("catcherCanvas");
+    if (!catcherCanvas) return;
+    catcherCtx = catcherCanvas.getContext("2d");
+    catcherCanvas.width = catcherCanvas.parentElement.clientWidth;
+    catcherCanvas.height = catcherCanvas.parentElement.clientHeight;
+    basketX = catcherCanvas.width / 2;
+
+    function moveBasket(clientX) {
+      const rect = catcherCanvas.getBoundingClientRect();
+      basketX = Math.max(40, Math.min(catcherCanvas.width - 40, clientX - rect.left));
+    }
+
+    catcherCanvas.addEventListener("mousemove", (e) => moveBasket(e.clientX));
+    catcherCanvas.addEventListener("touchmove", (e) => {
+      if (e.touches.length > 0) moveBasket(e.touches[0].clientX);
+    });
+  }
+
+  function startCatcher() {
+    initAudio();
+    initCatcher();
+    const overlay = document.getElementById("catcherStartOverlay");
+    if (overlay) overlay.classList.add("hidden");
+    catcherRunning = true;
+    fallingItems = [];
+
+    function spawnItem() {
+      if (!catcherRunning) return;
+      const emojis = ["⭐", "🍬", "🍭", "💖", "💎"];
+      fallingItems.push({
+        x: Math.random() * (catcherCanvas.width - 60) + 30,
+        y: -30,
+        vy: Math.random() * 2 + 2,
+        char: emojis[Math.floor(Math.random() * emojis.length)],
+        size: 26,
+      });
+      setTimeout(spawnItem, 800 + Math.random() * 400);
+    }
+    spawnItem();
+
+    function loop() {
+      if (!catcherRunning) return;
+      catcherCtx.clearRect(0, 0, catcherCanvas.width, catcherCanvas.height);
+
+      // Draw starry night background sparkles
+      catcherCtx.fillStyle = "rgba(255, 255, 255, 0.6)";
+      for (let i = 0; i < 15; i++) {
+        catcherCtx.fillRect((i * 67) % catcherCanvas.width, (i * 43) % catcherCanvas.height, 2, 2);
+      }
+
+      // Draw Basket (Cute Bunny Cart)
+      const basketY = catcherCanvas.height - 45;
+      catcherCtx.font = "38px sans-serif";
+      catcherCtx.textAlign = "center";
+      catcherCtx.fillText("🧺", basketX, basketY + 30);
+      catcherCtx.font = "20px sans-serif";
+      catcherCtx.fillText("🐰", basketX, basketY - 10);
+
+      // Update falling items
+      for (let i = fallingItems.length - 1; i >= 0; i--) {
+        const item = fallingItems[i];
+        item.y += item.vy;
+
+        catcherCtx.font = item.size + "px sans-serif";
+        catcherCtx.fillText(item.char, item.x, item.y);
+
+        // Catch check
+        if (item.y >= basketY - 15 && item.y <= basketY + 35 && Math.abs(item.x - basketX) < 40) {
+          playChimeTone();
+          addStars(10);
+          caughtCount++;
+          if (caughtEl) caughtEl.innerText = caughtCount;
+          fallingItems.splice(i, 1);
+          continue;
+        }
+
+        // Off screen
+        if (item.y > catcherCanvas.height + 40) {
+          fallingItems.splice(i, 1);
+        }
+      }
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  }
+
+  const startCatcherBtn = document.getElementById("startCatcherBtn");
+  if (startCatcherBtn) startCatcherBtn.addEventListener("click", startCatcher);
+  const restartCatcherBtn = document.getElementById("restartCatcherBtn");
+  if (restartCatcherBtn) restartCatcherBtn.addEventListener("click", startCatcher);
+
+  // 3. ANIMAL MEMORY MATCH
+  const animals = ["🦄", "🐼", "🐶", "🐱", "🦁", "🐰"];
+  let memoryDeck = [...animals, ...animals];
+  let flippedCards = [];
+  let matchedPairs = 0;
+  let lockBoard = false;
+  const matchCountEl = document.getElementById("matchCount");
+
+  function initMemoryGame() {
+    const grid = document.getElementById("memoryGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    flippedCards = [];
+    matchedPairs = 0;
+    lockBoard = false;
+    if (matchCountEl) matchCountEl.innerText = "0";
+
+    // Shuffle
+    memoryDeck.sort(() => Math.random() - 0.5);
+
+    memoryDeck.forEach((emoji, idx) => {
+      const card = document.createElement("div");
+      card.className = "memory-card";
+      card.dataset.emoji = emoji;
+
+      const front = document.createElement("div");
+      front.className = "card-face card-front";
+      front.innerText = "❓";
+
+      const back = document.createElement("div");
+      back.className = "card-face card-back";
+      back.innerText = emoji;
+
+      card.appendChild(front);
+      card.appendChild(back);
+
+      card.addEventListener("click", () => {
+        if (lockBoard || card.classList.contains("flipped") || card.classList.contains("matched")) return;
+        initAudio();
+        playPopTone();
+        card.classList.add("flipped");
+        flippedCards.push(card);
+
+        if (flippedCards.length === 2) {
+          lockBoard = true;
+          const [c1, c2] = flippedCards;
+          if (c1.dataset.emoji === c2.dataset.emoji) {
+            setTimeout(() => {
+              playChimeTone();
+              addStars(20);
+              c1.classList.add("matched");
+              c2.classList.add("matched");
+              matchedPairs++;
+              if (matchCountEl) matchCountEl.innerText = matchedPairs;
+              flippedCards = [];
+              lockBoard = false;
+              if (matchedPairs === animals.length) {
+                triggerCheer("🎉 YAY! You matched all the cute animals! 🎉");
+                launchConfetti();
+                playFanfareTone();
+              }
+            }, 400);
+          } else {
+            setTimeout(() => {
+              c1.classList.remove("flipped");
+              c2.classList.remove("flipped");
+              flippedCards = [];
+              lockBoard = false;
+            }, 900);
+          }
+        }
+      });
+
+      grid.appendChild(card);
+    });
+  }
+
+  const resetMemoryBtn = document.getElementById("resetMemoryBtn");
+  if (resetMemoryBtn) resetMemoryBtn.addEventListener("click", initMemoryGame);
+
+  // 4. RAINBOW MAGIC DOODLE
+  let doodleCanvas, doodleCtx;
+  let isDrawing = false;
+  let currentColor = "rainbow";
+  let activeStamp = null;
+  let hue = 0;
+
+  function initDoodle() {
+    doodleCanvas = document.getElementById("doodleCanvas");
+    if (!doodleCanvas) return;
+    doodleCtx = doodleCanvas.getContext("2d");
+    doodleCanvas.width = doodleCanvas.parentElement.clientWidth;
+    doodleCanvas.height = doodleCanvas.parentElement.clientHeight;
+    doodleCtx.lineCap = "round";
+    doodleCtx.lineJoin = "round";
+    doodleCtx.lineWidth = 12;
+
+    function getPos(e) {
+      const rect = doodleCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function startDraw(e) {
+      initAudio();
+      const pos = getPos(e);
+      if (activeStamp) {
+        doodleCtx.font = "38px sans-serif";
+        doodleCtx.textAlign = "center";
+        doodleCtx.fillText(activeStamp, pos.x, pos.y);
+        playPopTone();
+        addStars(2);
+        return;
+      }
+      isDrawing = true;
+      doodleCtx.beginPath();
+      doodleCtx.moveTo(pos.x, pos.y);
+    }
+
+    function draw(e) {
+      if (!isDrawing || activeStamp) return;
+      const pos = getPos(e);
+      if (currentColor === "rainbow") {
+        hue = (hue + 4) % 360;
+        doodleCtx.strokeStyle = "hsl(" + hue + ", 100%, 60%)";
+      } else {
+        doodleCtx.strokeStyle = currentColor;
+      }
+      doodleCtx.lineTo(pos.x, pos.y);
+      doodleCtx.stroke();
+    }
+
+    function stopDraw() {
+      if (isDrawing) addStars(1);
+      isDrawing = false;
+    }
+
+    doodleCanvas.addEventListener("mousedown", startDraw);
+    doodleCanvas.addEventListener("mousemove", draw);
+    window.addEventListener("mouseup", stopDraw);
+
+    doodleCanvas.addEventListener("touchstart", (e) => { e.preventDefault(); startDraw(e); });
+    doodleCanvas.addEventListener("touchmove", (e) => { e.preventDefault(); draw(e); });
+    window.addEventListener("touchend", stopDraw);
+  }
+
+  // Color picker buttons
+  const colorBtns = document.querySelectorAll(".color-btn");
+  colorBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeStamp = null;
+      document.querySelectorAll(".stamp-btn").forEach(s => s.classList.remove("active"));
+      colorBtns.forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentColor = btn.dataset.color;
+    });
+  });
+
+  // Stamp picker buttons
+  const stampBtns = document.querySelectorAll(".stamp-btn");
+  stampBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      colorBtns.forEach(b => b.classList.remove("active"));
+      if (activeStamp === btn.dataset.stamp) {
+        activeStamp = null;
+        btn.classList.remove("active");
+        document.querySelector('.color-btn[data-color="rainbow"]')?.classList.add("active");
+        currentColor = "rainbow";
+      } else {
+        stampBtns.forEach(s => s.classList.remove("active"));
+        btn.classList.add("active");
+        activeStamp = btn.dataset.stamp;
+      }
+    });
+  });
+
+  const clearDoodleBtn = document.getElementById("clearDoodleBtn");
+  if (clearDoodleBtn) {
+    clearDoodleBtn.addEventListener("click", () => {
+      if (doodleCtx && doodleCanvas) {
+        doodleCtx.clearRect(0, 0, doodleCanvas.width, doodleCanvas.height);
+        playPopTone();
+      }
+    });
+  }
+
+  const cheerDoodleBtn = document.getElementById("cheerDoodleBtn");
+  if (cheerDoodleBtn) {
+    cheerDoodleBtn.addEventListener("click", () => {
+      triggerCheer("🎨 Masterpiece! You're a true Little Artist! 💖");
+      launchConfetti();
+      playFanfareTone();
+    });
+  }
+
+  // Initialize on load
+  window.addEventListener("DOMContentLoaded", () => {
+    startBalloonSpawner();
+    initMemoryGame();
+    setTimeout(initDoodle, 300);
+  });
+})();`,
+        },
+      ],
+    };
+  }
+
   const isRomantic =
     prompt.includes("girlfriend") ||
     prompt.includes("boyfriend") ||
@@ -1036,7 +2414,7 @@ if (audioToggleBtn) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${rawPrompt.slice(0, 40) || "AutoGenesis Web Application"}</title>
+  <title>${rawPrompt && rawPrompt.length < 35 ? rawPrompt : "AutoGenesis Web Application"}</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1058,7 +2436,7 @@ if (audioToggleBtn) {
   <main class="main-content">
     <section class="hero-section" id="overview">
       <div class="hero-badge">AI Autonomous Build</div>
-      <h1 class="hero-heading">${rawPrompt.slice(0, 60) || "Welcome to Your Application"}</h1>
+      <h1 class="hero-heading">${rawPrompt && rawPrompt.length < 45 ? rawPrompt : "Modern High-Performance Web Experience"}</h1>
       <p class="hero-text">Generated autonomously to match your exact prompt specifications with interactive components and modern aesthetics.</p>
       <div class="hero-cta-group">
         <button class="primary-btn" id="actionBtn">Explore System</button>
@@ -1190,6 +2568,13 @@ body {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   color: #64748b;
   font-size: 0.88rem;
+}
+@media (max-width: 640px) {
+  .header-container { flex-direction: column; gap: 12px; align-items: center; text-align: center; }
+  .nav-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .nav-links a { margin-right: 0; }
+  .cta-button { width: 100%; }
+  .hero-section { margin: 40px auto; }
 }`,
       },
       {
@@ -1209,6 +2594,50 @@ if (actionBtn) {
 
 export function generateAutonomousPRD(rawPrompt: string, framework = "html"): string {
   const p = (rawPrompt || "").toLowerCase();
+
+  const isKids =
+    p.includes("daughter") ||
+    p.includes("son") ||
+    p.includes("kid") ||
+    p.includes("child") ||
+    p.includes("children") ||
+    p.includes("bored") ||
+    p.includes("simple game") ||
+    p.includes("fun game") ||
+    p.includes("cartoon") ||
+    p.includes("balloon") ||
+    p.includes("game");
+
+  if (isKids) {
+    return `# Product Requirements Document (PRD)
+
+## 1. Executive Summary & Fun Purpose
+- **Project Purpose**: A delightful, highly interactive, and colorful digital playground crafted for kids to play and explore when bored.
+- **Core Value Proposition**: Transform boredom into joy with cheerful animations, intuitive touch-friendly games, and instant positive reinforcement.
+- **Primary Recipient**: Children & Families.
+
+## 2. Visual Aesthetic & Mood
+- **Aesthetic Direction**: Vibrant candy rainbow palette (bubblegum pink, sunshine yellow, ocean cyan, playful purple, and mint).
+- **Typography**: Fredoka & Outfit rounded fonts for playful readability.
+- **Tone**: Warm, encouraging, energetic, and 100% kid-safe.
+
+## 3. Core Functional Requirements (P0 Features)
+- **F1: Balloon Popper Game**: Interactive floating balloons with physics wobble, popping sounds, and score multipliers.
+- **F2: Magic Star Catcher**: Touch/mouse-controlled basket catching falling golden stars and rainbow candies.
+- **F3: Cute Animal Memory Match**: 12 flip cards featuring adorable animals (🦄, 🐼, 🐶, 🐱, 🦁, 🐰) with victory celebration.
+- **F4: Rainbow Magic Doodle Pad**: Drawing canvas with rainbow color cycling, glitter brushes, and emoji stamp tools.
+- **F5: Web Audio Synthesizer**: Native sound effects for pops, chimes, and victory fanfares without external audio assets.
+
+## 4. Architecture & Technical Structure
+\`\`\`text
+WonderPlay-Game-Land/
+├── index.html       # Kid-friendly header, game selector tabs, arenas & confetti canvas
+├── style.css        # Candy color tokens, responsive mobile queries, bouncy keyframes
+└── script.js        # Web Audio API sound engine, mini-game controllers, score tracker
+\`\`\`
+`;
+  }
+
   const isRomantic =
     p.includes("girlfriend") ||
     p.includes("boyfriend") ||
@@ -1271,6 +2700,38 @@ AutoGenesis-App/
 }
 
 export function generateAutonomousImplementationPlan(rawPrompt: string, prd: string, framework = "html"): string {
+  const p = (rawPrompt || "").toLowerCase();
+  const isKids =
+    p.includes("daughter") ||
+    p.includes("son") ||
+    p.includes("kid") ||
+    p.includes("child") ||
+    p.includes("children") ||
+    p.includes("bored") ||
+    p.includes("simple game") ||
+    p.includes("fun game") ||
+    p.includes("game");
+
+  if (isKids) {
+    return `# Technical Implementation Plan: WonderPlay Kids Playground
+
+## 1. Architectural Foundation & Candy Tokens
+- Setup bright candy CSS design variables (pink, yellow, cyan, purple).
+- Google Fonts integration (Fredoka & Outfit).
+- Responsive mobile viewport configuration.
+
+## 2. Mini-Games Implementation & Styling
+- 🎈 Balloon Popper: 60fps floating balloon physics, wobble keyframes, pop sparkles.
+- ⭐ Star Catcher: Touch/mouse drag movement, falling item physics loop.
+- 🐱 Animal Friends Memory: 3D flip transform card grid with shuffle and pair match detection.
+- 🎨 Rainbow Magic Doodle Pad: Interactive drawing canvas with hue cycling and emoji stamp tool.
+
+## 3. Web Audio Synthesizer & Client Logic
+- Zero external assets: Web Audio API sine and triangle oscillator tone synthesizers for pops, chimes, and fanfare.
+- Confetti celebration engine and star collection score tracker.
+`;
+  }
+
   return `# Technical Implementation Plan
 
 ## 1. Architectural Foundation & Tokens

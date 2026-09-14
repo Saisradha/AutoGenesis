@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { backendFetch, handleBackendError } from "@/utils/backendFetch";
+import { runAutonomousOrchestration } from "@/lib/autonomousOrchestrator";
 
 export async function POST(request: Request) {
   try {
@@ -19,22 +20,47 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Call Express backend chat completions
-    const response = await backendFetch("/api/chat", {
-      method: "POST",
-      body: { messages, currentFiles },
-    });
-
-    if (!response.ok) {
-      const errorMsg = await response.text();
-      return NextResponse.json(
-        { error: errorMsg || "Chat edit failed at backend" },
-        { status: response.status }
-      );
+    // 3. Try Express backend chat completions
+    let response: Response | null = null;
+    try {
+      response = await backendFetch("/api/chat", {
+        method: "POST",
+        body: { messages, currentFiles },
+      });
+    } catch (fetchErr) {
+      console.warn("Backend chat unavailable, engaging autonomous cloud editor:", fetchErr);
     }
 
-    const data = await response.json();
-    return NextResponse.json(data);
+    if (response && response.ok) {
+      const data = await response.json();
+      return NextResponse.json(data);
+    }
+
+    // 4. Standalone Cloud Fallback (OpenRouter API or Autonomous Synthesizer)
+    const lastUserMsg = [...messages].reverse().find((m) => m.role === "user")?.content || "modify code";
+    const promptText = typeof lastUserMsg === "string" ? lastUserMsg : JSON.stringify(lastUserMsg);
+
+    const result = await runAutonomousOrchestration(
+      promptText,
+      currentFiles || [],
+      "software-engineer"
+    );
+
+    const updatedFiles = (currentFiles || []).map((cf: any) => {
+      const mod = result.files.find((rf) => rf.path === cf.path);
+      return mod ? { ...cf, content: mod.content } : cf;
+    });
+
+    result.files.forEach((rf) => {
+      if (!updatedFiles.some((uf: any) => uf.path === rf.path)) {
+        updatedFiles.push({ path: rf.path, content: rf.content });
+      }
+    });
+
+    return NextResponse.json({
+      message: result.explanation || "Code updated successfully.",
+      files: updatedFiles,
+    });
   } catch (error: unknown) {
     console.error("API proxy /api/chat error:", error);
     return handleBackendError(error);
