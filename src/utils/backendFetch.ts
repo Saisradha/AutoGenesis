@@ -4,13 +4,23 @@ export function getBackendUrl(): string {
   if (process.env.BACKEND_URL) {
     return process.env.BACKEND_URL.replace(/\/+$/, "");
   }
-  if (process.env.NODE_ENV !== "production") {
+  const raw = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+  if (process.env.NODE_ENV !== "production" || raw.includes("autogenesis-backend-production.up.railway.app")) {
     return "http://127.0.0.1:5000";
   }
-  const raw =
-    process.env.NEXT_PUBLIC_BACKEND_URL ||
-    "http://127.0.0.1:5000";
   return raw.replace(/\/+$/, "");
+}
+
+export function getClientBackendUrl(): string {
+  if (typeof window !== "undefined") {
+    const isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+    const raw = process.env.NEXT_PUBLIC_BACKEND_URL || "";
+    if (isLocal || !raw || raw.includes("autogenesis-backend-production.up.railway.app")) {
+      return `http://${window.location.hostname}:5000`;
+    }
+    return raw.replace(/\/+$/, "");
+  }
+  return getBackendUrl();
 }
 
 interface BackendFetchOptions extends Omit<RequestInit, "body"> {

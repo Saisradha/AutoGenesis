@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { X, GitCommit, GitBranch, RotateCcw, Search, FileDiff, Check, Copy } from "lucide-react";
 import { DiffEditor } from "@monaco-editor/react";
+import { getClientBackendUrl } from "@/utils/backendFetch";
 
 interface GitDiffModalProps {
   isOpen: boolean;
@@ -18,7 +19,7 @@ export function GitDiffModal({ isOpen, onClose, projectId }: GitDiffModalProps) 
   const [diffModified, setDiffModified] = useState("// Modified file content");
   const [branches, setBranches] = useState<string[]>(["main", "feature/ai-v2", "fix/deploy-adapter"]);
   const [activeBranch, setActiveBranch] = useState("main");
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+  const BACKEND_URL = getClientBackendUrl();
 
   const fetchCommits = useCallback(async () => {
     try {

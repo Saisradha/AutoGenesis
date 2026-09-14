@@ -1,12 +1,11 @@
 import { io, type Socket } from "socket.io-client";
+import { getClientBackendUrl } from "@/utils/backendFetch";
 
 /**
- * Backend URL is read from an environment variable so the app doesn't
- * break the moment it's deployed anywhere other than localhost. Falls
- * back to localhost:5000 for local development only.
+ * Backend URL is read from centralized resolver so the app doesn't
+ * break when connecting to local or production backends.
  */
-export const BACKEND_URL =
-  (process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:5000").replace(/\/+$/, "");
+export const BACKEND_URL = getClientBackendUrl();
 
 let socket: Socket | null = null;
 

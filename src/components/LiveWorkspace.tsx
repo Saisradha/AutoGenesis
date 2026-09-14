@@ -10,6 +10,7 @@ import { updateProjectStatus, setDeployedUrl } from "@/lib/projects";
 import { loadWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
 import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
 import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, checkActiveOrchestration, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
+import { getClientBackendUrl } from "@/utils/backendFetch";
 
 import type { Project } from "@/types/project";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
@@ -1676,12 +1677,7 @@ project-root/
         }
       }
       
-      const isLocalHost = typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-      const configuredBackend = process.env.NEXT_PUBLIC_BACKEND_URL;
-      const backendUrl = isLocalHost && configuredBackend && !configuredBackend.includes("localhost") && !configuredBackend.includes("127.0.0.1")
-        ? `http://${window.location.hostname}:5000`
-        : (configuredBackend || "http://127.0.0.1:5000").replace(/\/+$/, "");
-
+      const backendUrl = getClientBackendUrl();
       const htmlFile = files.find((f) => f.path.endsWith(".html"));
       const entryFile = htmlFile ? htmlFile.path : "index.html";
       const runUrl = `${backendUrl}/workspaces/${project.id}/${entryFile}?t=${Date.now()}`;
