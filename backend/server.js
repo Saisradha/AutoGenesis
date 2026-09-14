@@ -111,12 +111,45 @@ const metricsService = require("./services/metricsService");
 
 const { httpLoggerMiddleware } = require("./middleware/structuredLogger");
 
+const corsOptions = {
+  origin: function (origin, callback) {
+    if (!origin) return callback(null, true);
+    if (
+      ALLOWED_ORIGINS.includes(origin) ||
+      origin.includes("localhost") ||
+      origin.includes("127.0.0.1") ||
+      origin.endsWith(".vercel.app") ||
+      origin.includes("192.168.") ||
+      origin.includes("10.") ||
+      origin.includes("172.")
+    ) {
+      return callback(null, true);
+    }
+    return callback(null, true);
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+};
+
 const app = express();
 
-app.use(cors({ origin: ALLOWED_ORIGINS }));
+app.use(cors(corsOptions));
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(httpLoggerMiddleware);
+
+// Health check endpoints for internal diagnostics & Next.js proxy
+const healthHandler = (req, res) => {
+  res.json({
+    status: "ok",
+    mode: "express-service",
+    uptime: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+};
+app.get("/health", healthHandler);
+app.get("/api/health", healthHandler);
 
 // Metrics middleware
 app.use((req, res, next) => {
