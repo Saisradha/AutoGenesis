@@ -1,14 +1,34 @@
 import { NextResponse } from "next/server";
 
 export function getBackendUrl(): string {
+  // Explicit server-side backend URL takes top precedence
   if (process.env.BACKEND_URL) {
-    return process.env.BACKEND_URL.replace(/\/+$/, "");
+    const trimmed = process.env.BACKEND_URL.replace(/\/+$/, "");
+    if (trimmed && (process.env.NODE_ENV !== "production" || (!trimmed.includes("127.0.0.1") && !trimmed.includes("localhost")))) {
+      return trimmed;
+    }
   }
-  const raw = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
-  if (process.env.NODE_ENV !== "production" || raw.includes("autogenesis-backend-production.up.railway.app")) {
+
+  // Public backend URL configured for external microservice
+  const raw = process.env.NEXT_PUBLIC_BACKEND_URL;
+  if (raw) {
+    const trimmed = raw.replace(/\/+$/, "");
+    if (
+      trimmed &&
+      !trimmed.includes("autogenesis-backend-production.up.railway.app") &&
+      (process.env.NODE_ENV !== "production" || (!trimmed.includes("127.0.0.1") && !trimmed.includes("localhost")))
+    ) {
+      return trimmed;
+    }
+  }
+
+  // Local development fallback
+  if (process.env.NODE_ENV !== "production") {
     return "http://127.0.0.1:5000";
   }
-  return raw.replace(/\/+$/, "");
+
+  // Production: Do NOT silently point to localhost/127.0.0.1
+  return "";
 }
 
 export function getClientBackendUrl(): string {
@@ -22,18 +42,26 @@ export function getClientBackendUrl(): string {
       hostname.startsWith("172.") ||
       hostname.endsWith(".local");
 
-    const raw = process.env.NEXT_PUBLIC_BACKEND_URL || "";
-    if (
-      isLocalOrLan ||
-      !raw ||
-      raw.includes("autogenesis-backend-production.up.railway.app") ||
-      raw.includes("127.0.0.1") ||
-      raw.includes("localhost")
-    ) {
+    // On local machine or local Wi-Fi LAN, target Express backend port 5000
+    if (isLocalOrLan) {
       return `http://${hostname}:5000`;
     }
-    return raw.replace(/\/+$/, "");
+
+    // In production, check if an explicit public HTTPS backend is configured
+    const raw = process.env.NEXT_PUBLIC_BACKEND_URL;
+    if (
+      raw &&
+      !raw.includes("autogenesis-backend-production.up.railway.app") &&
+      !raw.includes("127.0.0.1") &&
+      !raw.includes("localhost")
+    ) {
+      return raw.replace(/\/+$/, "");
+    }
+
+    // In production without separate backend, use same-origin relative URLs
+    return window.location.origin;
   }
+
   return getBackendUrl();
 }
 
@@ -56,6 +84,13 @@ export async function backendFetch(
   };
 
   const baseUrl = getBackendUrl();
+  if (!baseUrl) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("AI backend microservice is not configured for this cloud deployment.");
+    }
+    throw new Error("Backend connection failed (Empty URL). Please verify that the backend server is running.");
+  }
+
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const primaryUrl = `${baseUrl}${normalizedPath}`;
   
@@ -124,13 +159,35 @@ export async function backendFetch(
 
 /**
  * Standard error response helper for API routes calling the backend.
+ * Provides user-friendly categorized messages rather than raw stack traces.
  */
 export function handleBackendError(error: unknown) {
-  const message = error instanceof Error ? error.message : "Internal Server Error";
-  const isConnectionFailure = message.includes("Backend connection failed");
+  const rawMsg = error instanceof Error ? error.message : typeof error === "string" ? error : "Internal Server Error";
   
+  const lower = rawMsg.toLowerCase();
+  if (lower.includes("not configured")) {
+    return NextResponse.json(
+      { error: "AI backend is not configured for this deployment." },
+      { status: 503 }
+    );
+  }
+
+  if (lower.includes("aborted") || lower.includes("timeout") || lower.includes("timed out")) {
+    return NextResponse.json(
+      { error: "The AI generation request timed out. Please retry." },
+      { status: 504 }
+    );
+  }
+
+  if (rawMsg.includes("Backend connection failed") || rawMsg.includes("ECONNREFUSED") || rawMsg.includes("fetch failed")) {
+    return NextResponse.json(
+      { error: "AI backend is currently unreachable. Please try again." },
+      { status: 502 }
+    );
+  }
+
   return NextResponse.json(
-    { error: message },
-    { status: isConnectionFailure ? 502 : 500 }
+    { error: error instanceof Error ? error.message : "Internal Server Error" },
+    { status: 500 }
   );
 }

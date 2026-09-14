@@ -74,29 +74,66 @@ describe("backendFetch utility", () => {
   });
 
   describe("handleBackendError", () => {
-    it("returns 502 Bad Gateway for connection failures", async () => {
+    it("returns 502 Bad Gateway for connection failures with friendly message", async () => {
       const err = new Error("Backend connection failed (ECONNREFUSED). Please verify server is running");
       const res = handleBackendError(err);
 
       expect(res.status).toBe(502);
       const json = await res.json();
-      expect(json.error).toContain("Backend connection failed");
+      expect(json.error).toBe("AI backend is currently unreachable. Please try again.");
+    });
+
+    it("returns 503 Service Unavailable when backend is not configured", async () => {
+      const err = new Error("AI backend microservice is not configured for this cloud deployment.");
+      const res = handleBackendError(err);
+
+      expect(res.status).toBe(503);
+      const json = await res.json();
+      expect(json.error).toBe("AI backend is not configured for this deployment.");
+    });
+
+    it("returns 504 Gateway Timeout for timeouts or aborted requests", async () => {
+      const err = new Error("The request timed out while waiting for response");
+      const res = handleBackendError(err);
+
+      expect(res.status).toBe(504);
+      const json = await res.json();
+      expect(json.error).toBe("The AI generation request timed out. Please retry.");
     });
 
     it("returns 500 Internal Server Error for generic errors", async () => {
-      const err = new Error("Database query timeout");
+      const err = new Error("Unexpected database syntax failure");
       const res = handleBackendError(err);
 
       expect(res.status).toBe(500);
       const json = await res.json();
-      expect(json.error).toBe("Database query timeout");
+      expect(json.error).toBe("Unexpected database syntax failure");
     });
 
     it("handles non-Error objects safely", async () => {
-      const res = handleBackendError("Unknown string failure");
+      const res = handleBackendError(12345);
       expect(res.status).toBe(500);
       const json = await res.json();
       expect(json.error).toBe("Internal Server Error");
+    });
+  });
+
+  describe("getBackendUrl & getClientBackendUrl in production", () => {
+    it("never returns localhost or 127.0.0.1 in production mode", async () => {
+      const originalEnv = process.env.NODE_ENV;
+      try {
+        process.env.NODE_ENV = "production";
+        delete process.env.BACKEND_URL;
+        delete process.env.NEXT_PUBLIC_BACKEND_URL;
+
+        const { getBackendUrl } = await import("./backendFetch");
+        const url = getBackendUrl();
+        expect(url).not.toContain("127.0.0.1");
+        expect(url).not.toContain("localhost");
+        expect(url).toBe("");
+      } finally {
+        process.env.NODE_ENV = originalEnv;
+      }
     });
   });
 });
