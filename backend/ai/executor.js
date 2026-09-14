@@ -531,18 +531,118 @@ p { color: var(--text-muted); font-size: 1.15rem; margin-bottom: 24px; }
       stats: computeDiffStats(cssDiff),
     });
 
-    // 2. Ensure index.html links style.css and has particle canvas
+    // 2. Ensure index.html links style.css and has particle canvas and romantic interactive components
     if (existingHtml) {
       let updatedHtml = existingHtml;
-      if (!updatedHtml.includes('rel="stylesheet"') || !updatedHtml.includes('style.css')) {
-        updatedHtml = updatedHtml.includes("<head>")
-          ? updatedHtml.replace("<head>", '<head>\n  <link rel="stylesheet" href="style.css">')
-          : `<link rel="stylesheet" href="style.css">\n` + updatedHtml;
-      }
-      if (isRomanticDomain && !updatedHtml.includes("heartsCanvas")) {
-        updatedHtml = updatedHtml.includes("<body>")
-          ? updatedHtml.replace("<body>", '<body>\n  <canvas id="heartsCanvas"></canvas>')
-          : updatedHtml;
+      if (isRomanticDomain && (!updatedHtml.includes("loveLetterModal") || !updatedHtml.includes("hugBtn"))) {
+        // Upgrade existing html to full romantic experience
+        updatedHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Forever & Always — Thinking of You ❤️</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600;1,700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <canvas id="heartsCanvas"></canvas>
+
+  <div class="app-container">
+    <header class="hero">
+      <div style="display:inline-block; margin-bottom:16px; padding:6px 18px; border-radius:30px; background:rgba(255,51,102,0.15); border:1px solid rgba(255,51,102,0.35); font-size:0.9rem; color:#ff758f; font-weight:600;">
+        ✨ Made with love for my favorite person
+      </div>
+      <h1>Every Moment Without You Feels Incomplete</h1>
+      <p>
+        No distance can ever change what you mean to me. I made this little corner of the world just to bring a smile to your face and remind you how deeply you are missed.
+      </p>
+      <button class="btn btn-primary" id="openModalBtn">
+        <span>💌</span> Open My Love Letter
+      </button>
+    </header>
+
+    <section class="hug-section">
+      <h2 class="hug-title">Need a Hug Right Now? 🤗</h2>
+      <p class="hug-description">
+        Whenever you miss me, tap the button below. Each press sends an instant burst of affection straight from my heart to yours.
+      </p>
+      <button class="btn hug-btn" id="hugBtn">
+        Send A Virtual Hug 💕
+      </button>
+      <div>
+        <div class="hug-counter" id="hugCounter">0</div>
+        <div style="color:var(--text-muted); font-size:0.85rem; margin-top:8px;">Hugs Shared & Stored With Love</div>
+      </div>
+    </section>
+
+    <!-- Reasons Why I Miss You -->
+    <section style="margin:40px 0;">
+      <h2 style="font-family:var(--font-serif); font-size:2rem; text-align:center; color:#fff; margin-bottom:28px;">
+        A Few Reasons Why I Miss You ✨
+      </h2>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:20px;">
+        <div style="background:var(--bg-card); border:1px solid var(--border-card); border-radius:20px; padding:24px; text-align:center; backdrop-filter:blur(12px);">
+          <div style="font-size:2rem; margin-bottom:10px;">🌟</div>
+          <h3 style="color:#ff758f; margin-bottom:8px; font-size:1.15rem;">Your Beautiful Smile</h3>
+          <p style="color:var(--text-light); font-size:0.95rem; line-height:1.5;">The way your eyes light up whenever you laugh makes every tough day completely disappear.</p>
+        </div>
+        <div style="background:var(--bg-card); border:1px solid var(--border-card); border-radius:20px; padding:24px; text-align:center; backdrop-filter:blur(12px);">
+          <div style="font-size:2rem; margin-bottom:10px;">💬</div>
+          <h3 style="color:#ff758f; margin-bottom:8px; font-size:1.15rem;">Our Late Night Talks</h3>
+          <p style="color:var(--text-light); font-size:0.95rem; line-height:1.5;">Talking to you about everything and nothing at all is easily my favorite part of the 24 hours.</p>
+        </div>
+        <div style="background:var(--bg-card); border:1px solid var(--border-card); border-radius:20px; padding:24px; text-align:center; backdrop-filter:blur(12px);">
+          <div style="font-size:2rem; margin-bottom:10px;">🌹</div>
+          <h3 style="color:#ff758f; margin-bottom:8px; font-size:1.15rem;">The Warmth You Bring</h3>
+          <p style="color:var(--text-light); font-size:0.95rem; line-height:1.5;">Just knowing you are in my life gives me peace, motivation, and reasons to be happy every day.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Love Letter Modal -->
+    <div class="modal" id="loveLetterModal" aria-hidden="true" role="dialog">
+      <div class="modal-content">
+        <button class="modal-close" id="closeModalBtn" aria-label="Close Love Letter">&times;</button>
+        <h2 class="letter-title">Dearest Love,</h2>
+        <div class="letter-body">
+          <p style="margin-bottom:14px;">
+            If you're reading this, it means I'm somewhere thinking about you, missing your presence, and wishing I could wrap my arms around you right now.
+          </p>
+          <p style="margin-bottom:14px;">
+            Distance may test our patience, but it will never shake how much you mean to me. You are my safe place, my sweetest thought, and my favorite adventure.
+          </p>
+          <p style="font-style:italic; color:#ffd166;">
+            Until we meet again, remember that you are loved beyond words.
+          </p>
+        </div>
+        <p style="text-align:right; font-family:var(--font-serif); font-size:1.1rem; color:#ff758f; margin-top:20px;">
+          Forever yours, with all my love ❤️
+        </p>
+      </div>
+    </div>
+
+    <footer>
+      <p>Created with all my heart • You will always be my favorite person in every universe.</p>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>`;
+      } else {
+        if (!updatedHtml.includes('rel="stylesheet"') || !updatedHtml.includes('style.css')) {
+          updatedHtml = updatedHtml.includes("<head>")
+            ? updatedHtml.replace("<head>", '<head>\n  <link rel="stylesheet" href="style.css">')
+            : `<link rel="stylesheet" href="style.css">\n` + updatedHtml;
+        }
+        if (isRomanticDomain && !updatedHtml.includes("heartsCanvas")) {
+          updatedHtml = updatedHtml.includes("<body>")
+            ? updatedHtml.replace("<body>", '<body>\n  <canvas id="heartsCanvas"></canvas>')
+            : updatedHtml;
+        }
       }
 
       if (updatedHtml !== existingHtml) {
@@ -557,6 +657,113 @@ p { color: var(--text-muted); font-size: 1.15rem; margin-bottom: 24px; }
           stats: computeDiffStats(htmlDiff),
         });
       }
+    } else if (isRomanticDomain) {
+      const romanticHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Forever & Always — Thinking of You ❤️</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600;1,700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <canvas id="heartsCanvas"></canvas>
+
+  <div class="app-container">
+    <header class="hero">
+      <div style="display:inline-block; margin-bottom:16px; padding:6px 18px; border-radius:30px; background:rgba(255,51,102,0.15); border:1px solid rgba(255,51,102,0.35); font-size:0.9rem; color:#ff758f; font-weight:600;">
+        ✨ Made with love for my favorite person
+      </div>
+      <h1>Every Moment Without You Feels Incomplete</h1>
+      <p>
+        No distance can ever change what you mean to me. I made this little corner of the world just to bring a smile to your face and remind you how deeply you are missed.
+      </p>
+      <button class="btn btn-primary" id="openModalBtn">
+        <span>💌</span> Open My Love Letter
+      </button>
+    </header>
+
+    <section class="hug-section">
+      <h2 class="hug-title">Need a Hug Right Now? 🤗</h2>
+      <p class="hug-description">
+        Whenever you miss me, tap the button below. Each press sends an instant burst of affection straight from my heart to yours.
+      </p>
+      <button class="btn hug-btn" id="hugBtn">
+        Send A Virtual Hug 💕
+      </button>
+      <div>
+        <div class="hug-counter" id="hugCounter">0</div>
+        <div style="color:var(--text-muted); font-size:0.85rem; margin-top:8px;">Hugs Shared & Stored With Love</div>
+      </div>
+    </section>
+
+    <!-- Reasons Why I Miss You -->
+    <section style="margin:40px 0;">
+      <h2 style="font-family:var(--font-serif); font-size:2rem; text-align:center; color:#fff; margin-bottom:28px;">
+        A Few Reasons Why I Miss You ✨
+      </h2>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:20px;">
+        <div style="background:var(--bg-card); border:1px solid var(--border-card); border-radius:20px; padding:24px; text-align:center; backdrop-filter:blur(12px);">
+          <div style="font-size:2rem; margin-bottom:10px;">🌟</div>
+          <h3 style="color:#ff758f; margin-bottom:8px; font-size:1.15rem;">Your Beautiful Smile</h3>
+          <p style="color:var(--text-light); font-size:0.95rem; line-height:1.5;">The way your eyes light up whenever you laugh makes every tough day completely disappear.</p>
+        </div>
+        <div style="background:var(--bg-card); border:1px solid var(--border-card); border-radius:20px; padding:24px; text-align:center; backdrop-filter:blur(12px);">
+          <div style="font-size:2rem; margin-bottom:10px;">💬</div>
+          <h3 style="color:#ff758f; margin-bottom:8px; font-size:1.15rem;">Our Late Night Talks</h3>
+          <p style="color:var(--text-light); font-size:0.95rem; line-height:1.5;">Talking to you about everything and nothing at all is easily my favorite part of the 24 hours.</p>
+        </div>
+        <div style="background:var(--bg-card); border:1px solid var(--border-card); border-radius:20px; padding:24px; text-align:center; backdrop-filter:blur(12px);">
+          <div style="font-size:2rem; margin-bottom:10px;">🌹</div>
+          <h3 style="color:#ff758f; margin-bottom:8px; font-size:1.15rem;">The Warmth You Bring</h3>
+          <p style="color:var(--text-light); font-size:0.95rem; line-height:1.5;">Just knowing you are in my life gives me peace, motivation, and reasons to be happy every day.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Love Letter Modal -->
+    <div class="modal" id="loveLetterModal" aria-hidden="true" role="dialog">
+      <div class="modal-content">
+        <button class="modal-close" id="closeModalBtn" aria-label="Close Love Letter">&times;</button>
+        <h2 class="letter-title">Dearest Love,</h2>
+        <div class="letter-body">
+          <p style="margin-bottom:14px;">
+            If you're reading this, it means I'm somewhere thinking about you, missing your presence, and wishing I could wrap my arms around you right now.
+          </p>
+          <p style="margin-bottom:14px;">
+            Distance may test our patience, but it will never shake how much you mean to me. You are my safe place, my sweetest thought, and my favorite adventure.
+          </p>
+          <p style="font-style:italic; color:#ffd166;">
+            Until we meet again, remember that you are loved beyond words.
+          </p>
+        </div>
+        <p style="text-align:right; font-family:var(--font-serif); font-size:1.1rem; color:#ff758f; margin-top:20px;">
+          Forever yours, with all my love ❤️
+        </p>
+      </div>
+    </div>
+
+    <footer>
+      <p>Created with all my heart • You will always be my favorite person in every universe.</p>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>`;
+      const htmlDiff = computeDiff("", romanticHtml);
+      fileChanges.push({
+        path: "index.html",
+        action: "create",
+        content: romanticHtml,
+        beforeContent: "",
+        afterContent: romanticHtml,
+        diff: htmlDiff,
+        stats: computeDiffStats(htmlDiff),
+      });
     }
 
     // 3. Ensure script.js implements interactive handlers and canvas animation
@@ -726,9 +933,55 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (!beforeContent) {
       if (fp.endsWith(".html")) {
-        afterContent = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>${task.title || "AutoGenesis App"}</title>\n  <link rel="stylesheet" href="style.css">\n  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">\n</head>\n<body>\n  <div id="app" class="app-container">\n    <header class="hero">\n      <h1>${task.title || "AutoGenesis Application"}</h1>\n      <p>${task.description || "Synthesized application components."}</p>\n      <button class="btn-primary" onclick="alert('Feature active!')">Explore Feature</button>\n    </header>\n  </div>\n  <script src="script.js"></script>\n</body>\n</html>`;
+        if (isRomanticDomain) {
+          afterContent = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>To The One I Miss Most ❤️</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600;1,700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <canvas id="heartsCanvas"></canvas>
+  <div class="app-container">
+    <header class="hero">
+      <div style="display:inline-block; margin-bottom:16px; padding:6px 18px; border-radius:30px; background:rgba(255,51,102,0.15); border:1px solid rgba(255,51,102,0.35); font-size:0.9rem; color:#ff758f; font-weight:600;">
+        ✨ Made with love for my girlfriend
+      </div>
+      <h1>Every Moment Without You Feels Incomplete</h1>
+      <p>No distance can change how much you mean to me. I built this page to remind you how deeply you are missed every single day.</p>
+      <button class="btn btn-primary" id="openModalBtn"><span>💌</span> Open My Love Letter</button>
+    </header>
+    <section class="hug-section">
+      <h2 class="hug-title">Need a Hug Right Now? 🤗</h2>
+      <p class="hug-description">Tap below whenever you miss me for an instant burst of affection.</p>
+      <button class="btn hug-btn" id="hugBtn">Send A Virtual Hug 💕</button>
+      <div><div class="hug-counter" id="hugCounter">0</div></div>
+    </section>
+    <div class="modal" id="loveLetterModal" aria-hidden="true" role="dialog">
+      <div class="modal-content">
+        <button class="modal-close" id="closeModalBtn" aria-label="Close">&times;</button>
+        <h2 class="letter-title">Dearest Love,</h2>
+        <div class="letter-body">
+          <p>You are my safe place, my sweetest thought, and my favorite adventure. Until we meet again, remember that you are loved beyond words.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="script.js"></script>
+</body>
+</html>`;
+        } else {
+          afterContent = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>${task.title || "AutoGenesis App"}</title>\n  <link rel="stylesheet" href="style.css">\n  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">\n</head>\n<body>\n  <div id="app" class="app-container">\n    <header class="hero">\n      <h1>${task.title || "AutoGenesis Application"}</h1>\n      <p>${task.description || "Synthesized application components."}</p>\n      <button class="btn-primary" onclick="alert('Feature active!')">Explore Feature</button>\n    </header>\n  </div>\n  <script src="script.js"></script>\n</body>\n</html>`;
+        }
       } else if (fp.endsWith(".css")) {
-        afterContent = `/* AutoGenesis Autonomous Styling System */\n:root {\n  --primary: #6366F1;\n  --bg: #0F172A;\n  --card: #1E293B;\n  --text: #F8FAFC;\n}\nbody { background: var(--bg); color: var(--text); font-family: 'Outfit', sans-serif; margin: 0; padding: 40px; }\n.app-container { max-width: 1000px; margin: 0 auto; }\n.hero { background: var(--card); border-radius: 16px; padding: 48px; border: 1px solid rgba(255,255,255,0.1); text-align: center; }\n.btn-primary { background: var(--primary); color: white; border: none; padding: 14px 32px; border-radius: 10px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; }\n.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(99,102,241,0.4); }`;
+        afterContent = isRomanticDomain
+          ? `/* Romantic Styling */\n:root { --rose-main: #ff3366; --bg-deep: #0d0208; --text-light: #fff0f5; }\nbody { background: var(--bg-deep); color: var(--text-light); font-family: 'Outfit', sans-serif; }`
+          : `/* AutoGenesis Autonomous Styling System */\n:root {\n  --primary: #6366F1;\n  --bg: #0F172A;\n  --card: #1E293B;\n  --text: #F8FAFC;\n}\nbody { background: var(--bg); color: var(--text); font-family: 'Outfit', sans-serif; margin: 0; padding: 40px; }\n.app-container { max-width: 1000px; margin: 0 auto; }\n.hero { background: var(--card); border-radius: 16px; padding: 48px; border: 1px solid rgba(255,255,255,0.1); text-align: center; }\n.btn-primary { background: var(--primary); color: white; border: none; padding: 14px 32px; border-radius: 10px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; }\n.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(99,102,241,0.4); }`;
       } else if (fp.endsWith(".js") || fp.endsWith(".ts")) {
         afterContent = `// AutoGenesis Autonomous Controller: ${task.title}\nconsole.log("AutoGenesis workspace controller active.");\ndocument.addEventListener("DOMContentLoaded", () => {\n  console.log("App mounted cleanly.");\n});`;
       } else if (fp.endsWith(".tsx") || fp.endsWith(".jsx")) {
@@ -736,7 +989,9 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     } else {
       if (fp.endsWith(".html")) {
-        const sectionHtml = `\n    <!-- ${task.title} -->\n    <section class="card-section" style="margin-top:24px; background:#1E293B; padding:24px; border-radius:12px; border:1px solid rgba(255,255,255,0.1);">\n      <h3 style="color:#6366F1; margin-top:0;">${task.title}</h3>\n      <p style="color:#94A3B8;">${task.description || "Updated feature component."}</p>\n    </section>\n`;
+        const sectionHtml = isRomanticDomain
+          ? `\n    <!-- ${task.title} -->\n    <section class="romantic-card" style="margin-top:24px; background:rgba(26, 7, 18, 0.78); padding:28px; border-radius:20px; border:1px solid rgba(255,51,102,0.28); backdrop-filter:blur(12px); text-align:center;">\n      <h3 style="color:#ff758f; margin-top:0; font-size:1.4rem;">${task.title}</h3>\n      <p style="color:#fff0f5; font-size:1.05rem;">${task.description || "Updated feature component."}</p>\n    </section>\n`
+          : `\n    <!-- ${task.title} -->\n    <section class="card-section" style="margin-top:24px; background:#1E293B; padding:24px; border-radius:12px; border:1px solid rgba(255,255,255,0.1);">\n      <h3 style="color:#6366F1; margin-top:0;">${task.title}</h3>\n      <p style="color:#94A3B8;">${task.description || "Updated feature component."}</p>\n    </section>\n`;
         afterContent = beforeContent.includes("</main>")
           ? beforeContent.replace("</main>", sectionHtml + "    </main>")
           : beforeContent.replace("</body>", sectionHtml + "</body>");
