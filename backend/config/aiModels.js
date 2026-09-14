@@ -5,12 +5,12 @@
  * Resolves primary and fallback model candidates dynamically.
  */
 
-const DEFAULT_PRIMARY_MODEL = "meta-llama/llama-3.1-8b-instruct:free";
+const DEFAULT_PRIMARY_MODEL = "openrouter/free";
 const DEFAULT_FALLBACK_MODELS = [
-  "meta-llama/llama-3.2-3b-instruct:free",
-  "mistralai/mistral-7b-instruct:free",
-  "google/gemma-3-12b-it:free",
-  "openrouter/free",
+  "cohere/north-mini-code:free",
+  "nvidia/nemotron-3.5-lightning:free",
+  "google/gemma-4-31b-it:free",
+  "liquid/lfm-2.5-2.6b:free",
 ];
 
 /**
