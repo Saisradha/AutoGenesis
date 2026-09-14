@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 
 export function getBackendUrl(): string {
+  if (process.env.BACKEND_URL) {
+    return process.env.BACKEND_URL.replace(/\/+$/, "");
+  }
+  if (process.env.NODE_ENV !== "production") {
+    return "http://127.0.0.1:5000";
+  }
   const raw =
-    process.env.BACKEND_URL ||
     process.env.NEXT_PUBLIC_BACKEND_URL ||
     "http://127.0.0.1:5000";
   return raw.replace(/\/+$/, "");
