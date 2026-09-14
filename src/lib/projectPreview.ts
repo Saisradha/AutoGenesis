@@ -1,5 +1,3 @@
-import type { ProjectFile } from "@/types/file";
-
 /**
  * Bundles workspace files (HTML, CSS, JS) into a self-contained HTML document
  * that can be rendered directly in an iframe or opened via Blob URL with zero backend dependencies.

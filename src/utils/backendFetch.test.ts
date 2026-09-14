@@ -8,6 +8,7 @@ describe("backendFetch utility", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it("successfully fetches from primary backend URL", async () => {
@@ -120,20 +121,15 @@ describe("backendFetch utility", () => {
 
   describe("getBackendUrl & getClientBackendUrl in production", () => {
     it("never returns localhost or 127.0.0.1 in production mode", async () => {
-      const originalEnv = process.env.NODE_ENV;
-      try {
-        process.env.NODE_ENV = "production";
-        delete process.env.BACKEND_URL;
-        delete process.env.NEXT_PUBLIC_BACKEND_URL;
+      vi.stubEnv("NODE_ENV", "production");
+      delete process.env.BACKEND_URL;
+      delete process.env.NEXT_PUBLIC_BACKEND_URL;
 
-        const { getBackendUrl } = await import("./backendFetch");
-        const url = getBackendUrl();
-        expect(url).not.toContain("127.0.0.1");
-        expect(url).not.toContain("localhost");
-        expect(url).toBe("");
-      } finally {
-        process.env.NODE_ENV = originalEnv;
-      }
+      const { getBackendUrl } = await import("./backendFetch");
+      const url = getBackendUrl();
+      expect(url).not.toContain("127.0.0.1");
+      expect(url).not.toContain("localhost");
+      expect(url).toBe("");
     });
   });
 });

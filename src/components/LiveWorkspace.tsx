@@ -55,7 +55,7 @@ import {
   Files, Search, GitBranch, Play, Grid,
   Settings, Bot, Loader2, Cpu, Rocket, ShieldCheck,
   Brain, Database, GitBranch as Github, Globe,
-  Code, Menu, X, RefreshCw, ExternalLink,
+  Code, Menu, X, RefreshCw, ExternalLink, Terminal,
 } from "lucide-react";
 
 import JSZip from "jszip";

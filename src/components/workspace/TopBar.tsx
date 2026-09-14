@@ -17,7 +17,6 @@ import {
   Check,
   Terminal,
   RotateCcw,
-  MoreVertical,
 } from "lucide-react";
 import type { Project } from "@/types/project";
 
