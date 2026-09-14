@@ -11,6 +11,7 @@ import { loadWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
 import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
 import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, checkActiveOrchestration, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
 import { getClientBackendUrl } from "@/utils/backendFetch";
+import { createProjectPreviewBlobUrl } from "@/lib/projectPreview";
 
 import type { Project } from "@/types/project";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
@@ -1662,28 +1663,39 @@ project-root/
   }
 
   async function handleRunProject() {
-    addLog("Synchronizing workspace files to disk for run...", "info");
+    addLog("Packaging workspace files for preview...", "info");
     try {
-      if (files.length > 0) {
-        const payload = files.map((f) => ({
-          path: f.path,
-          content: sanitizeCodeContent(f.content),
-        }));
-        // Sync to disk defensively without aborting if host lacks git binary
+      if (files.length === 0) {
+        addLog("Workspace has no files to run.", "error");
+        return;
+      }
+
+      const isLocalHost =
+        typeof window !== "undefined" &&
+        (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+      if (isLocalHost && isBackendHealthy) {
         try {
+          const payload = files.map((f) => ({
+            path: f.path,
+            content: sanitizeCodeContent(f.content),
+          }));
           await syncGitRepository(project.id, payload, remoteUrl, "Auto-sync before run");
         } catch (syncErr: any) {
           console.warn("Git auto-sync notice before run:", syncErr.message);
         }
       }
-      
-      const backendUrl = getClientBackendUrl();
-      const htmlFile = files.find((f) => f.path.endsWith(".html"));
-      const entryFile = htmlFile ? htmlFile.path : "index.html";
-      const runUrl = `${backendUrl}/workspaces/${project.id}/${entryFile}?t=${Date.now()}`;
-      
-      addLog(`Project running! Opening preview window...`, "success");
-      window.open(runUrl, "_blank");
+
+      // Generate self-contained live preview Blob URL (100% resilient on Vercel, mobile & offline)
+      const blobUrl = createProjectPreviewBlobUrl(
+        files.map((f) => ({ path: f.path, content: sanitizeCodeContent(f.content) }))
+      );
+
+      addLog(`Project live bundle ready! Opening preview window...`, "success");
+      const previewWindow = window.open(blobUrl, "_blank");
+      if (!previewWindow) {
+        addLog("Popup was blocked by browser. Please allow popups to view live preview.", "error");
+      }
     } catch (err: any) {
       addLog(`Failed to run project: ${err.message}`, "error");
     }
