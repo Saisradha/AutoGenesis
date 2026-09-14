@@ -1202,9 +1202,11 @@ app.post("/api/terminal/run", (req, res) => {
 
     sendEvent("start", { processId });
 
-    req.on("close", () => {
-      // Abort process if HTTP connection drops
-      terminalService.killProcess(processId);
+    res.on("close", () => {
+      // Abort process if HTTP connection drops prematurely
+      if (!res.writableEnded) {
+        terminalService.killProcess(processId);
+      }
     });
 
   } catch (error) {
@@ -1256,13 +1258,24 @@ function getActiveOrchestrationForProject(projectId) {
 
 function broadcastOrchEvent(record, payload) {
   record.events.push(payload);
-  const dataStr = `data: ${JSON.stringify(payload)}\n\n`;
-  for (const clientRes of record.clients) {
-    try {
-      clientRes.write(dataStr);
-    } catch (err) {
-      // client connection closed
+  try {
+    const dataStr = `data: ${JSON.stringify(payload)}\n\n`;
+    const clientCount = record.clients.size;
+    console.log(`[SSE Broadcast] type=${payload.type}, clients=${clientCount}, dataLen=${dataStr.length}`);
+    let writeSuccess = 0;
+    let writeFail = 0;
+    for (const clientRes of record.clients) {
+      try {
+        clientRes.write(dataStr);
+        writeSuccess++;
+      } catch (err) {
+        writeFail++;
+        console.error(`[SSE Broadcast] Write failed for client:`, err.message);
+      }
     }
+    console.log(`[SSE Broadcast] Wrote to ${writeSuccess}/${clientCount} clients (${writeFail} failed)`);
+  } catch (serializeErr) {
+    console.error(`[SSE Broadcast] JSON.stringify FAILED for type=${payload.type}:`, serializeErr.message);
   }
 }
 
@@ -1276,7 +1289,7 @@ app.get("/api/ai/orchestrate/active", (req, res) => {
     const record = getActiveOrchestrationForProject(projectId);
     if (record) {
       return res.json({
-        active: true,
+        active: record.status === "running",
         executionId: record.executionId,
         status: record.status,
         currentStep: record.currentStep,
@@ -1284,6 +1297,8 @@ app.get("/api/ai/orchestrate/active", (req, res) => {
         prompt: record.prompt,
         agentMode: record.agentMode,
         startTime: record.startTime,
+        result: record.result,
+        error: record.error,
       });
     }
     return res.json({ active: false });
@@ -1307,6 +1322,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     });
+    res.flushHeaders();
 
     // Check if re-attaching to existing active orchestration:
     // Only re-attach if explicitly requested via executionId OR if no new prompt was sent (e.g. passive reconnection polling)
@@ -1320,11 +1336,14 @@ app.post("/api/ai/orchestrate", async (req, res) => {
 
       const heartbeat = setInterval(() => {
         try { res.write(":\n\n"); } catch (e) {}
-      }, 10000);
+      }, 3000);
 
-      req.on("close", () => {
-        clearInterval(heartbeat);
-        record.clients.delete(res);
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          clearInterval(heartbeat);
+          record.clients.delete(res);
+          console.log(`[SSE] Reconnected client disconnected prematurely for ${record.executionId}. Remaining: ${record.clients.size}`);
+        }
       });
 
       // Replay all accumulated events to synchronize the reconnecting client
@@ -1397,14 +1416,19 @@ app.post("/api/ai/orchestrate", async (req, res) => {
     // Announce initialization with executionId
     broadcastOrchEvent(newRecord, { type: "init", executionId, projectId, status: "running" });
 
-    // Client heartbeat
+    // Client heartbeat — 3s interval to prevent idle disconnect during AI API calls
     const heartbeat = setInterval(() => {
       try { res.write(":\n\n"); } catch (e) {}
-    }, 10000);
+    }, 3000);
+    // Send immediate heartbeat to flush the connection
+    try { res.write(":\n\n"); } catch (e) {}
 
-    req.on("close", () => {
-      clearInterval(heartbeat);
-      newRecord.clients.delete(res);
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        clearInterval(heartbeat);
+        newRecord.clients.delete(res);
+        console.log(`[SSE] Client disconnected prematurely for ${executionId}. Remaining clients: ${newRecord.clients.size}`);
+      }
     });
 
     const sendEvent = (step, message) => {
@@ -1416,7 +1440,9 @@ app.post("/api/ai/orchestrate", async (req, res) => {
     // Execute in background so client disconnect does not terminate task
     (async () => {
       try {
+        console.log(`[Orchestrator] Starting orchestration ${executionId} for project ${projectId}`);
         const result = await aiOrchestrator.orchestrate(projectId, prompt, sendEvent, agentMode);
+        console.log(`[Orchestrator] Orchestration ${executionId} completed. Files: ${result.files?.length || 0}. Clients: ${newRecord.clients.size}`);
         newRecord.status = "completed";
         newRecord.result = result;
         broadcastOrchEvent(newRecord, { type: "complete", result, executionId });
@@ -1427,11 +1453,14 @@ app.post("/api/ai/orchestrate", async (req, res) => {
         broadcastOrchEvent(newRecord, { type: "error", message: err.message, executionId });
       } finally {
         clearInterval(heartbeat);
+        console.log(`[Orchestrator] Finalizing ${executionId}. Closing ${newRecord.clients.size} client connections.`);
         for (const clientRes of newRecord.clients) {
           try {
             clientRes.write("data: [DONE]\n\n");
             clientRes.end();
-          } catch (e) {}
+          } catch (e) {
+            console.error(`[SSE] Failed to close client for ${executionId}:`, e.message);
+          }
         }
         newRecord.clients.clear();
         // Retain completed execution record in memory for 15 minutes to allow reconnecting clients to receive final results
