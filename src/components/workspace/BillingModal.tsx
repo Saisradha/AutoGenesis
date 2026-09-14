@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { X, CreditCard, Zap, Check, ArrowRight, ShieldCheck, Download } from "lucide-react";
+import { getClientBackendUrl } from "@/utils/backendFetch";
 
 interface BillingModalProps {
   isOpen: boolean;
@@ -18,7 +19,7 @@ export function BillingModal({ isOpen, onClose }: BillingModalProps) {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [isUpgrading, setIsUpgrading] = useState(false);
 
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+  const BACKEND_URL = getClientBackendUrl();
 
   const fetchBillingInfo = useCallback(async () => {
     try {
