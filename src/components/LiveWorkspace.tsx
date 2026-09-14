@@ -11,7 +11,7 @@ import { loadWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
 import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
 import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, checkActiveOrchestration, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
 import { getClientBackendUrl } from "@/utils/backendFetch";
-import { createProjectPreviewBlobUrl } from "@/lib/projectPreview";
+import { createProjectPreviewBlobUrl, bundleProjectFiles } from "@/lib/projectPreview";
 
 import type { Project } from "@/types/project";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
@@ -50,11 +50,12 @@ import { AdminPanelModal } from "./workspace/AdminPanelModal";
 import PlanningModal from "./workspace/PlanningModal";
 import GenerationErrorModal from "./workspace/GenerationErrorModal";
 
-// Icons for Activity Bar
+// Icons for Activity Bar & Mobile UI
 import {
   Files, Search, GitBranch, Play, Grid,
   Settings, Bot, Loader2, Cpu, Rocket, ShieldCheck,
   Brain, Database, GitBranch as Github, Globe,
+  Code, Menu, X, RefreshCw, ExternalLink,
 } from "lucide-react";
 
 import JSZip from "jszip";
@@ -179,6 +180,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [generationErrorMessage, setGenerationErrorMessage] = useState("");
   const [generationErrorStage, setGenerationErrorStage] = useState("Code Generation");
   const [retryHandler, setRetryHandler] = useState<(() => void) | null>(null);
+
+  // Mobile & Tablet Responsive Layout States
+  const [mobileTab, setMobileTab] = useState<"code" | "ai" | "preview" | "terminal">("code");
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [previewReloadKey, setPreviewReloadKey] = useState(0);
 
   const handleStartPlanningWorkflow = async () => {
     if (!prompt.trim()) return;
@@ -1955,22 +1961,26 @@ project-root/
 
       {/* Sticky AI Offline / Disconnect Retry Banner */}
       {project.status === "failed" && !isGenerating && (
-        <div className="bg-gradient-to-r from-amber-950/80 via-zinc-900 to-amber-950/80 border-b border-amber-500/40 px-4 py-2 flex items-center justify-between text-xs text-amber-300 font-mono shrink-0 shadow-lg animate-in slide-in-from-top-1 z-30">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-            <span className="font-semibold text-white">AI Generation Interrupted / Offline:</span>
-            <span className="text-amber-200/80">Code synthesis stopped before completing. Your PRD and Implementation Plan remain saved.</span>
+        <div className="bg-gradient-to-r from-amber-950/90 via-zinc-900 to-amber-950/90 border-b border-amber-500/40 px-3 sm:px-4 py-2.5 sm:py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-300 font-mono shrink-0 shadow-lg animate-in slide-in-from-top-1 z-30">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0" />
+            <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 min-w-0">
+              <span className="font-semibold text-white whitespace-nowrap">AI Generation Interrupted / Offline:</span>
+              <span className="text-amber-200/80 text-[11px] sm:text-xs truncate sm:whitespace-normal">
+                Code synthesis stopped before completing. Your PRD and Implementation Plan remain saved.
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
             <button
               onClick={() => setIsGenerationErrorOpen(true)}
-              className="px-2.5 py-1 text-[11px] text-amber-400 hover:text-white underline cursor-pointer"
+              className="px-2.5 py-1.5 text-[11px] sm:text-xs text-amber-400 hover:text-white underline cursor-pointer min-h-[36px] flex items-center"
             >
               View Error Details
             </button>
             <button
               onClick={() => handleGenerateProject()}
-              className="px-3.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg transition shadow-[0_0_12px_rgba(245,158,11,0.3)] flex items-center gap-1.5 cursor-pointer text-xs"
+              className="px-4 py-2 sm:py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg transition shadow-[0_0_12px_rgba(245,158,11,0.3)] flex items-center gap-1.5 cursor-pointer text-xs min-h-[40px] touch-manipulation"
             >
               <span>Retry Generation ↻</span>
             </button>
@@ -1978,8 +1988,151 @@ project-root/
         </div>
       )}
 
-      {/* Main workspace frame */}
-      <div className="relative z-10 flex-1 flex overflow-hidden">
+      {/* Mobile View Switcher & Action Tabs (< 768px) */}
+      <div className="md:hidden flex items-center justify-between px-2 py-1.5 bg-[#06180f] border-b border-[#00C896]/30 shrink-0 text-xs font-mono">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
+          <button
+            onClick={() => setIsMobileDrawerOpen(true)}
+            className="px-2.5 py-1.5 rounded-lg bg-white/5 text-white/70 hover:text-white flex items-center gap-1.5 shrink-0 min-h-[36px] touch-manipulation"
+            title="Open File Explorer"
+          >
+            <Files className="w-3.5 h-3.5 text-[#00C896]" />
+            <span>Files</span>
+          </button>
+          <button
+            onClick={() => setMobileTab("code")}
+            className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 shrink-0 min-h-[36px] touch-manipulation transition-colors ${
+              mobileTab === "code"
+                ? "bg-[#00C896] text-slate-950 font-bold shadow-[0_0_10px_rgba(0,200,150,0.3)]"
+                : "bg-white/5 text-white/60 hover:text-white"
+            }`}
+          >
+            <Code className="w-3.5 h-3.5" />
+            <span>Code</span>
+          </button>
+          <button
+            onClick={() => setMobileTab("ai")}
+            className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 shrink-0 min-h-[36px] touch-manipulation transition-colors ${
+              mobileTab === "ai"
+                ? "bg-[#00C896] text-slate-950 font-bold shadow-[0_0_10px_rgba(0,200,150,0.3)]"
+                : "bg-white/5 text-white/60 hover:text-white"
+            }`}
+          >
+            <Bot className="w-3.5 h-3.5" />
+            <span>AI Chat</span>
+          </button>
+          <button
+            onClick={() => setMobileTab("preview")}
+            className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 shrink-0 min-h-[36px] touch-manipulation transition-colors ${
+              mobileTab === "preview"
+                ? "bg-[#00C896] text-slate-950 font-bold shadow-[0_0_10px_rgba(0,200,150,0.3)]"
+                : "bg-white/5 text-white/60 hover:text-white"
+            }`}
+          >
+            <Play className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Preview</span>
+          </button>
+          <button
+            onClick={() => setMobileTab("terminal")}
+            className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 shrink-0 min-h-[36px] touch-manipulation transition-colors ${
+              mobileTab === "terminal"
+                ? "bg-[#00C896] text-slate-950 font-bold shadow-[0_0_10px_rgba(0,200,150,0.3)]"
+                : "bg-white/5 text-white/60 hover:text-white"
+            }`}
+          >
+            <Terminal className="w-3.5 h-3.5" />
+            <span>Terminal</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile Mode Container (< 768px) */}
+      <div className="md:hidden flex-1 flex flex-col min-w-0 overflow-hidden">
+        {mobileTab === "code" && (
+          <div className="flex-1 flex flex-col min-w-0 h-full bg-[#020e08]/65">
+            <CodeEditor
+              openFiles={editorOpenFiles}
+              activeFilePath={activeFilePath}
+              onTabSelect={handleFileSelect}
+              onTabClose={handleTabClose}
+              onContentChange={handleContentChange}
+              readOnly={isGenerating}
+              pinnedTabs={pinnedTabs}
+              onPinTab={handlePinTab}
+              onUnpinTab={handleUnpinTab}
+              onCursorChange={(line, col) => {
+                setCursorLine(line);
+                setCursorColumn(col);
+              }}
+              dirtyFiles={dirtyFiles}
+            />
+          </div>
+        )}
+        {mobileTab === "ai" && (
+          <div className="flex-1 flex flex-col min-w-0 h-full bg-[#06180f]/95">
+            <AIChat
+              messages={chats}
+              onSendMessage={handleSendChatMessage}
+              isSending={isChatSending}
+              files={files}
+              plan={plan}
+              onStartExecution={startPlanExecution}
+              isExecutingPlan={isExecutingPlan}
+              memories={memories}
+              onAddMemory={handleAddMemoryItem}
+              progressSteps={progressSteps}
+              historyTasks={historyTasks}
+              onUndoTask={handleUndoTask}
+            />
+          </div>
+        )}
+        {mobileTab === "preview" && (
+          <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0f172a]">
+            <div className="h-9 bg-[#0a1f16] border-b border-[#00C896]/30 px-3 flex items-center justify-between text-xs text-zinc-300 font-mono shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-[#00C896] animate-pulse" />
+                <span className="font-semibold text-white">Live App Sandbox</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPreviewReloadKey((k) => k + 1)}
+                  className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-white text-[11px] flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" /> Refresh
+                </button>
+                <button
+                  onClick={handleRunProject}
+                  className="px-2.5 py-1 rounded bg-[#00C896] hover:bg-emerald-400 text-slate-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                >
+                  <ExternalLink className="w-3 h-3" /> Popout
+                </button>
+              </div>
+            </div>
+            <iframe
+              key={previewReloadKey}
+              title="App Preview"
+              srcDoc={bundleProjectFiles(files.map((f) => ({ path: f.path, content: f.content })))}
+              sandbox="allow-scripts allow-modals allow-forms allow-same-origin"
+              className="w-full flex-1 border-0 bg-white"
+            />
+          </div>
+        )}
+        {mobileTab === "terminal" && (
+          <div className="flex-1 flex flex-col min-w-0 h-full bg-[#050F0A]">
+            <TerminalPanel
+              logs={logs}
+              activeTab={terminalTab}
+              setActiveTab={setTerminalTab}
+              onToggleTerminal={() => {}}
+              isTerminalOpen={true}
+              projectId={project.id}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Desktop & Tablet Multi-Panel IDE Frame (>= 768px) */}
+      <div className="hidden md:flex relative z-10 flex-1 overflow-hidden">
 
         {/* Activity Bar (Far Left, 48px) */}
         <div className="w-12 bg-[#0a2318]/90 backdrop-blur-md border-r border-[#00C896]/30 flex flex-col justify-between items-center py-1 shrink-0 shadow-[4px_0_15px_rgba(0,200,150,0.1)]">
@@ -2253,6 +2406,48 @@ project-root/
           />
         </div>
       </div>
+
+      {/* Mobile Navigation Drawer for Files & Tools (< 768px) */}
+      {isMobileDrawerOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+            onClick={() => setIsMobileDrawerOpen(false)}
+          />
+          <div className="relative w-[300px] max-w-[85vw] h-full bg-[#082216] border-r border-[#00C896]/30 flex flex-col z-10 shadow-2xl animate-in slide-in-from-left duration-200">
+            <div className="h-11 px-4 border-b border-[#00C896]/20 flex items-center justify-between bg-[#0a2c1d]">
+              <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <Files className="w-4 h-4 text-[#00C896]" /> Project Files
+              </span>
+              <button
+                onClick={() => setIsMobileDrawerOpen(false)}
+                className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 cursor-pointer"
+                title="Close drawer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              <FileExplorer
+                files={files}
+                activeFilePath={activeFilePath}
+                onFileSelect={(path) => {
+                  handleFileSelect(path);
+                  setMobileTab("code");
+                  setIsMobileDrawerOpen(false);
+                }}
+                onFileDelete={handleFileDelete}
+                onFileCreate={handleFileCreate}
+                onFileRename={handleFileRename}
+                onFileDuplicate={handleFileDuplicate}
+                projectName={project.name}
+                expandedDirs={expandedDirs}
+                onToggleDir={handleToggleDir}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Status Bar */}
       {(() => {
