@@ -55,6 +55,8 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
   let summary = "Implementing request";
 
   try {
+    const workspaceFiles = index?.files ? Object.keys(index.files) : [];
+    const routerCandidate = aiModels.getPrimaryModel();
     const response = await fetch(OPENROUTER_API_URL, {
       method: "POST",
       signal: AbortSignal.timeout(15000),
@@ -64,34 +66,34 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
         "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
         "X-Title": "AutoGenesis AI Router",
       },
-      body: JSON.stringify({
-        model: aiModels.getPrimaryModel(),
-        messages: [
-          { role: "system", content: SYSTEM_ORCHESTRATOR },
-          { role: "user", content: `PROMPT: ${prompt}\nWORKSPACE FILES: ${JSON.stringify(Object.keys(index.files))}\n\nRespond ONLY with a JSON object: {"mode":"edit|create|fix|explain","targetFiles":[],"summary":"..."}` },
-        ],
-        max_tokens: 500,
-        temperature: 0.1,
-      }),
-    });
+        body: JSON.stringify({
+          model: routerCandidate,
+          messages: [
+            { role: "system", content: SYSTEM_ORCHESTRATOR },
+            { role: "user", content: `PROMPT: ${prompt}\nWORKSPACE FILES: ${JSON.stringify(workspaceFiles)}\n\nRespond ONLY with a JSON object: {"mode":"edit|create|fix|explain","targetFiles":[],"summary":"..."}` },
+          ],
+          max_tokens: 500,
+          temperature: 0.1,
+        }),
+      });
 
-    if (response.ok) {
-      const data = await response.json();
-      const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
-      if (text) {
-        const parsed = extractJson(text);
-        if (parsed) {
-          mode = parsed.mode || "edit";
-          targetFiles = parsed.targetFiles || [];
-          summary = parsed.summary || summary;
+      if (response.ok) {
+        const data = await response.json();
+        const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
+        if (text) {
+          const parsed = extractJson(text);
+          if (parsed) {
+            mode = parsed.mode || "edit";
+            targetFiles = parsed.targetFiles || [];
+            summary = parsed.summary || summary;
+          }
         }
+      } else {
+        console.warn(`[AI Router] HTTP ${response.status} with ${routerCandidate} — defaulting to edit mode`);
       }
-    } else {
-      console.warn(`[AI Router] HTTP ${response.status} — defaulting to edit mode`);
+    } catch (err) {
+      console.error("AI Router failed, falling back to edit mode:", err.message);
     }
-  } catch (err) {
-    console.error("AI Router failed, falling back to edit mode:", err.message);
-  }
 
   console.log(`[AI Orchestrator] Routed prompt to mode: "${mode}"`);
 

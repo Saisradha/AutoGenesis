@@ -27,52 +27,61 @@ async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", ag
   const agentPrompt = getPromptForAgent(agentMode);
   const systemPrompt = agentPrompt ? `${SYSTEM_PLANNER}\n\n${agentPrompt}` : SYSTEM_PLANNER;
 
-  try {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
+  const candidateModels = aiModels.getModelCandidates();
+  let lastError = null;
 
-    const response = await fetch(OPENROUTER_API_URL, {
-      method: "POST",
-      signal: AbortSignal.timeout(25000),
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-        "X-Title": "AutoGenesis AI Planner",
-      },
-      body: JSON.stringify({
-        model: aiModels.getPrimaryModel(),
-        messages: [
-          { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: `CONTEXT:\n${workspaceContext}${modeHint}\n\nUSER PROMPT: ${prompt}\n\nRespond ONLY with a JSON object: {"goal":"...","tasks":[{"title":"...","description":"...","filesToEdit":[],"action":"create|edit"}]}`,
-          },
-        ],
-        max_tokens: 4000,
-        temperature: 0.2,
-      }),
-    });
+  for (const model of candidateModels) {
+    try {
+      const apiKey = process.env.OPENROUTER_API_KEY;
+      if (!apiKey) throw new Error("OPENROUTER_API_KEY is not set.");
 
-    if (!response.ok) {
-      const err = await response.text();
-      throw new Error(`OpenRouter returned status ${response.status}: ${err}`);
+      const response = await fetch(OPENROUTER_API_URL, {
+        method: "POST",
+        signal: AbortSignal.timeout(25000),
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+          "X-Title": "AutoGenesis AI Planner",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            {
+              role: "user",
+              content: `CONTEXT:\n${workspaceContext}${modeHint}\n\nUSER PROMPT: ${prompt}\n\nRespond ONLY with a JSON object: {"goal":"...","tasks":[{"title":"...","description":"...","filesToEdit":[],"action":"create|edit"}]}`,
+            },
+          ],
+          max_tokens: 4000,
+          temperature: 0.2,
+        }),
+      });
+
+      if (!response.ok) {
+        const err = await response.text();
+        throw new Error(`OpenRouter (${model}) returned status ${response.status}: ${err.slice(0, 120)}`);
+      }
+
+      const data = await response.json();
+      const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
+      if (!text) {
+        throw new Error(`No planner response content returned from ${model}`);
+      }
+
+      const parsed = extractJson(text);
+      if (!parsed || !parsed.goal || !Array.isArray(parsed.tasks)) {
+        throw new Error("Malformed planner JSON output (missing goal or tasks)");
+      }
+
+      return parsed;
+    } catch (err) {
+      lastError = err;
+      console.warn(`[AI Planner] Model ${model} attempt failed: ${err.message}`);
     }
+  }
 
-    const data = await response.json();
-    const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
-    if (!text) {
-      throw new Error("No planner response content returned");
-    }
-
-    const parsed = extractJson(text);
-    if (!parsed || !parsed.goal || !Array.isArray(parsed.tasks)) {
-      throw new Error("Malformed planner JSON output (missing goal or tasks)");
-    }
-
-    return parsed;
-  } catch (error) {
-    console.error("AI Planner error:", error.message);
+  console.error("AI Planner all candidate models failed, falling back to autonomous plan:", lastError?.message);
     const lowerPrompt = prompt.toLowerCase();
     const isStyleRequest = lowerPrompt.includes("style") ||
                            lowerPrompt.includes("animation") ||
@@ -154,7 +163,6 @@ async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", ag
       ],
     };
   }
-}
 
 module.exports = {
   generateExecutionPlan,
