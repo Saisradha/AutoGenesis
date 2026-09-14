@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { X, Users, UserPlus, Trash2, Mail, CheckCircle2, AlertCircle } from "lucide-react";
+import { getClientBackendUrl } from "@/utils/backendFetch";
 
 interface TeamModalProps {
   isOpen: boolean;
@@ -9,9 +10,9 @@ interface TeamModalProps {
   projectId?: string;
 }
 
-export function TeamModal({ isOpen, onClose, projectId = "default-project" }: TeamModalProps) {
+export function TeamModal({ isOpen, onClose, projectId }: TeamModalProps) {
   const [members, setMembers] = useState<Array<{ id: string; email: string; role: string; status: string; joinedAt: string }>>([
-    { id: "mem-1", email: "owner@autogenesis.io", role: "owner", status: "active", joinedAt: new Date().toISOString() },
+    { id: "mem-1", email: "architect@autogenesis.io", role: "admin", status: "active", joinedAt: new Date().toISOString() },
     { id: "mem-2", email: "lead-dev@autogenesis.io", role: "admin", status: "active", joinedAt: new Date().toISOString() }
   ]);
   const [email, setEmail] = useState("");
@@ -19,7 +20,7 @@ export function TeamModal({ isOpen, onClose, projectId = "default-project" }: Te
   const [isInviting, setIsInviting] = useState(false);
   const [msg, setMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+  const BACKEND_URL = getClientBackendUrl();
 
   useEffect(() => {
     let isSubscribed = true;

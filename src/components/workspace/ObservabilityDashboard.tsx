@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { X, Activity, Cpu, HardDrive, ShieldAlert, Clock, RefreshCw, AlertTriangle, CheckCircle } from "lucide-react";
+import { getClientBackendUrl } from "@/utils/backendFetch";
 
 interface ObservabilityDashboardProps {
   isOpen: boolean;
@@ -11,12 +12,12 @@ interface ObservabilityDashboardProps {
 
 export function ObservabilityDashboard({ isOpen, onClose, projectId }: ObservabilityDashboardProps) {
   const [metrics, setMetrics] = useState<any>({
-    cpuUsagePercent: 14,
-    memory: { totalMB: 16384, freeMB: 8192, processRssMB: 180, processHeapMB: 95 },
-    avgLatencyMs: 42,
-    activeSockets: 4,
-    aiRequestsPerMin: 24,
-    errorCount: 0
+    cpu: 18.5,
+    memory: { rssMb: 112, heapUsedMb: 68 },
+    uptimeHours: 42.1,
+    activeSockets: 3,
+    rps: 8.4,
+    status: "Healthy"
   });
 
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
@@ -24,7 +25,7 @@ export function ObservabilityDashboard({ isOpen, onClose, projectId }: Observabi
   const [activeTab, setActiveTab] = useState<"metrics" | "audit" | "errors">("metrics");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+  const BACKEND_URL = getClientBackendUrl();
 
   const fetchTelemetry = useCallback(async () => {
     setIsRefreshing(true);

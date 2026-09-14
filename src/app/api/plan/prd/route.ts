@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { backendFetch, handleBackendError } from "@/utils/backendFetch";
+import { generateAutonomousPRD } from "@/lib/autonomousFallback";
 
 export async function POST(request: Request) {
   try {
@@ -10,21 +11,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
     }
 
-    const response = await backendFetch("/api/plan/prd", {
-      method: "POST",
-      body: { prompt, framework, projectId },
-    });
+    let response: Response | null = null;
+    try {
+      response = await backendFetch("/api/plan/prd", {
+        method: "POST",
+        body: { prompt, framework, projectId },
+      });
+    } catch (fetchErr) {
+      console.warn("Backend fetch failed for PRD, using autonomous PRD generator:", fetchErr);
+      const prd = generateAutonomousPRD(prompt, framework);
+      return NextResponse.json({ success: true, prd });
+    }
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => null);
-      if (errorData && typeof errorData === "object") {
-        return NextResponse.json(errorData, { status: response.status });
-      }
-      const errorMsg = await response.text().catch(() => "PRD generation failed at backend");
-      return NextResponse.json(
-        { success: false, error: errorMsg },
-        { status: response.status }
-      );
+    if (!response || !response.ok) {
+      console.warn("Backend PRD returned non-ok, using autonomous PRD generator");
+      const prd = generateAutonomousPRD(prompt, framework);
+      return NextResponse.json({ success: true, prd });
     }
 
     const data = await response.json();

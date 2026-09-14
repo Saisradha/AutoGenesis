@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { X, MessageSquare, Star, Send, CheckCircle2, AlertCircle, Sparkles, Bug } from "lucide-react";
+import { getClientBackendUrl } from "@/utils/backendFetch";
 
 interface FeedbackModalProps {
   isOpen: boolean;
@@ -10,7 +11,7 @@ interface FeedbackModalProps {
 }
 
 export function FeedbackModal({ isOpen, onClose, projectId }: FeedbackModalProps) {
-  const [type, setType] = useState<"bug" | "feature" | "ux" | "general">("bug");
+  const [type, setType] = useState<"bug" | "feature" | "general">("general");
   const [rating, setRating] = useState<number>(5);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -30,7 +31,7 @@ export function FeedbackModal({ isOpen, onClose, projectId }: FeedbackModalProps
     setIsSubmitting(true);
     setError(null);
 
-    const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+    const BACKEND_URL = getClientBackendUrl();
 
     try {
       const res = await fetch(`${BACKEND_URL}/api/beta/feedback`, {

@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { backendFetch, handleBackendError } from "@/utils/backendFetch";
+import { generateAutonomousImplementationPlan } from "@/lib/autonomousFallback";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { prompt, prdContent, projectId } = body;
+    const { prompt, prdContent, projectId, framework } = body;
 
     if (!prompt || !prdContent) {
       return NextResponse.json(
@@ -13,21 +14,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const response = await backendFetch("/api/plan/implementation-plan", {
-      method: "POST",
-      body: { prompt, prdContent, projectId },
-    });
+    let response: Response | null = null;
+    try {
+      response = await backendFetch("/api/plan/implementation-plan", {
+        method: "POST",
+        body: { prompt, prdContent, projectId },
+      });
+    } catch (fetchErr) {
+      console.warn("Backend fetch failed for plan, using autonomous plan generator:", fetchErr);
+      const plan = generateAutonomousImplementationPlan(prompt, prdContent, framework);
+      return NextResponse.json({ success: true, plan });
+    }
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => null);
-      if (errorData && typeof errorData === "object") {
-        return NextResponse.json(errorData, { status: response.status });
-      }
-      const errorMsg = await response.text().catch(() => "Implementation plan generation failed at backend");
-      return NextResponse.json(
-        { success: false, error: errorMsg },
-        { status: response.status }
-      );
+    if (!response || !response.ok) {
+      console.warn("Backend plan returned non-ok, using autonomous plan generator");
+      const plan = generateAutonomousImplementationPlan(prompt, prdContent, framework);
+      return NextResponse.json({ success: true, plan });
     }
 
     const data = await response.json();

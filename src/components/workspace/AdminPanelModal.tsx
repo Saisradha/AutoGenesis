@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { X, ShieldCheck, ToggleLeft, ToggleRight, Megaphone, AlertTriangle, Bug, Sparkles, RefreshCw } from "lucide-react";
+import { getClientBackendUrl } from "@/utils/backendFetch";
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -20,7 +21,7 @@ export function AdminPanelModal({ isOpen, onClose }: AdminPanelModalProps) {
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [activeTab, setActiveTab] = useState<"flags" | "feedback" | "announcements">("flags");
 
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+  const BACKEND_URL = getClientBackendUrl();
 
   const fetchAdminData = useCallback(async () => {
     try {

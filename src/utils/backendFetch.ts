@@ -13,10 +13,24 @@ export function getBackendUrl(): string {
 
 export function getClientBackendUrl(): string {
   if (typeof window !== "undefined") {
-    const isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+    const hostname = window.location.hostname;
+    const isLocalOrLan =
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname.startsWith("192.168.") ||
+      hostname.startsWith("10.") ||
+      hostname.startsWith("172.") ||
+      hostname.endsWith(".local");
+
     const raw = process.env.NEXT_PUBLIC_BACKEND_URL || "";
-    if (isLocal || !raw || raw.includes("autogenesis-backend-production.up.railway.app")) {
-      return `http://${window.location.hostname}:5000`;
+    if (
+      isLocalOrLan ||
+      !raw ||
+      raw.includes("autogenesis-backend-production.up.railway.app") ||
+      raw.includes("127.0.0.1") ||
+      raw.includes("localhost")
+    ) {
+      return `http://${hostname}:5000`;
     }
     return raw.replace(/\/+$/, "");
   }

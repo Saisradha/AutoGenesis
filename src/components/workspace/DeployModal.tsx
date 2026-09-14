@@ -18,6 +18,7 @@ import {
   Layers,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { getClientBackendUrl } from "@/utils/backendFetch";
 
 export interface DeploymentRecord {
   id: string;
@@ -77,7 +78,7 @@ export default function DeployModal({
   // Sync active URL if parent prop updates
   useEffect(() => {
     if (!deployedUrl) return;
-    const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+    const BACKEND_URL = getClientBackendUrl();
     const timer = setTimeout(() => {
       if (deployedUrl.includes(".vercel.app") || deployedUrl.includes(".netlify.app") || deployedUrl.includes("project-workspace")) {
         if (projectId) {
@@ -107,7 +108,7 @@ export default function DeployModal({
           if (latest) {
             let url = latest.url || latest.localUrl;
             if (url && (url.includes(".vercel.app") || url.includes(".netlify.app"))) {
-              const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+              const BACKEND_URL = getClientBackendUrl();
               url = `${BACKEND_URL}/workspaces/${projectId}/index.html`;
             }
             if (url) {
@@ -184,7 +185,7 @@ export default function DeployModal({
   const webTargetUrl = provider === "vercel" 
     ? `https://autogenesis-${cleanId}-sradha.vercel.app` 
     : `https://autogenesis-${cleanId}.${cloudSuffix}`;
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000";
+  const BACKEND_URL = getClientBackendUrl();
   const localPreviewUrl = `${BACKEND_URL}/workspaces/${projectId}/index.html`;
 
   const isCloudVerified = activeUrl && !activeUrl.includes("127.0.0.1") && !activeUrl.includes("localhost");
