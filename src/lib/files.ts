@@ -1,9 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
 
+function getFilesStorageKeys(projectId: string, userId?: string): string[] {
+  if (userId) {
+    return [`autogenesis_files_${userId}_${projectId}`, `autogenesis_files_${projectId}`];
+  }
+  return [`autogenesis_files_${projectId}`];
+}
+
 export async function listFiles(
   supabase: SupabaseClient,
-  projectId: string
+  projectId: string,
+  userId?: string
 ): Promise<ProjectFile[]> {
   try {
     const { data, error } = await supabase
@@ -17,8 +25,11 @@ export async function listFiles(
   } catch {
     if (typeof localStorage !== "undefined") {
       try {
-        const stored = localStorage.getItem(`autogenesis_files_${projectId}`);
-        if (stored) return JSON.parse(stored);
+        const keys = getFilesStorageKeys(projectId, userId);
+        for (const key of keys) {
+          const stored = localStorage.getItem(key);
+          if (stored) return JSON.parse(stored);
+        }
       } catch {}
     }
     return [];
@@ -28,7 +39,8 @@ export async function listFiles(
 export async function getFile(
   supabase: SupabaseClient,
   projectId: string,
-  path: string
+  path: string,
+  userId?: string
 ): Promise<ProjectFile | null> {
   try {
     const { data, error } = await supabase
@@ -43,8 +55,12 @@ export async function getFile(
   } catch {
     if (typeof localStorage !== "undefined") {
       try {
-        const stored: ProjectFile[] = JSON.parse(localStorage.getItem(`autogenesis_files_${projectId}`) || "[]");
-        return stored.find((f) => f.path === path) || null;
+        const keys = getFilesStorageKeys(projectId, userId);
+        for (const key of keys) {
+          const stored: ProjectFile[] = JSON.parse(localStorage.getItem(key) || "[]");
+          const found = stored.find((f) => f.path === path);
+          if (found) return found;
+        }
       } catch {}
     }
     return null;
@@ -56,7 +72,8 @@ export async function upsertFile(
   projectId: string,
   path: string,
   content: string,
-  language?: string
+  language?: string,
+  userId?: string
 ): Promise<ProjectFile> {
   const localFile: ProjectFile = {
     id: `local-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -88,7 +105,7 @@ export async function upsertFile(
   } catch {
     if (typeof localStorage !== "undefined") {
       try {
-        const key = `autogenesis_files_${projectId}`;
+        const key = userId ? `autogenesis_files_${userId}_${projectId}` : `autogenesis_files_${projectId}`;
         const existing: ProjectFile[] = JSON.parse(localStorage.getItem(key) || "[]");
         const idx = existing.findIndex((f) => f.path === path);
         if (idx >= 0) {
@@ -106,7 +123,8 @@ export async function upsertFile(
 export async function batchUpsertFiles(
   supabase: SupabaseClient,
   projectId: string,
-  files: UnsavedFile[]
+  files: UnsavedFile[],
+  userId?: string
 ): Promise<ProjectFile[]> {
   const records: ProjectFile[] = files.map((f, i) => ({
     id: `local-${Date.now()}-${i}`,
@@ -137,7 +155,7 @@ export async function batchUpsertFiles(
   } catch {
     if (typeof localStorage !== "undefined") {
       try {
-        const key = `autogenesis_files_${projectId}`;
+        const key = userId ? `autogenesis_files_${userId}_${projectId}` : `autogenesis_files_${projectId}`;
         const existing: ProjectFile[] = JSON.parse(localStorage.getItem(key) || "[]");
         const map = new Map<string, ProjectFile>();
         existing.forEach((f) => map.set(f.path, f));

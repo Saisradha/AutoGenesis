@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, Suspense, useMemo } from "react";
 import { createClient } from "@/utils/supabase/client";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Plus, Upload, FolderOpen } from "lucide-react";
 import JSZip from "jszip";
 
@@ -70,6 +70,46 @@ function parseError(err: any): string {
   return String(err);
 }
 
+function getLocalProjectsKey(userId?: string | null): string {
+  if (userId && userId !== "guest-dev-user") {
+    return `autogenesis_local_projects_${userId}`;
+  }
+  return "autogenesis_local_projects_guest";
+}
+
+function getLocalProjects(userId?: string | null): Project[] {
+  if (typeof localStorage === "undefined") return [];
+  try {
+    const key = getLocalProjectsKey(userId);
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw);
+    // Legacy migration fallback
+    const legacyRaw = localStorage.getItem("autogenesis_local_projects");
+    if (legacyRaw) {
+      const legacy: Project[] = JSON.parse(legacyRaw);
+      const filtered = legacy.filter((p) => {
+        if (!userId || userId === "guest-dev-user") {
+          return !p.user_id || p.user_id === "guest-dev-user";
+        }
+        return p.user_id === userId;
+      });
+      if (filtered.length > 0) {
+        localStorage.setItem(key, JSON.stringify(filtered));
+        return filtered;
+      }
+    }
+  } catch {}
+  return [];
+}
+
+function saveLocalProjects(projects: Project[], userId?: string | null): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const key = getLocalProjectsKey(userId);
+    localStorage.setItem(key, JSON.stringify(projects));
+  } catch {}
+}
+
 export default function Dashboard() {
   return (
     <Suspense
@@ -89,6 +129,7 @@ function DashboardContent() {
     return typeof window !== "undefined" ? createClient() : (null as unknown as ReturnType<typeof createClient>);
   }, []);
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   // User state
   const [userId, setUserId] = useState<string | null>(null);
@@ -134,20 +175,20 @@ function DashboardContent() {
   }, []);
 
   // Primary loader function
-  const loadWorkspaces = useCallback(async () => {
+  const loadWorkspaces = useCallback(async (activeUserId?: string | null) => {
     if (!supabase) return;
     setLoading(true);
     setLoadError(null);
+    const targetUserId = activeUserId !== undefined ? activeUserId : userId;
     try {
       // Fetch all projects including archived/deleted to filter client-side
-      const data = await listProjects(supabase, { includeArchived: true, showDeleted: true });
+      const data = await listProjects(supabase, {
+        includeArchived: true,
+        showDeleted: true,
+        userId: targetUserId && targetUserId !== "guest-dev-user" ? targetUserId : undefined,
+      });
 
-      let localProjects: Project[] = [];
-      try {
-        const raw = localStorage.getItem("autogenesis_local_projects");
-        if (raw) localProjects = JSON.parse(raw);
-      } catch {}
-
+      const localProjects = getLocalProjects(targetUserId);
       const combined = [...localProjects, ...(data ?? [])];
       const unique = Array.from(new Map(combined.map((p) => [p.id, p])).values());
       setAllWorkspaces(unique);
@@ -166,13 +207,10 @@ function DashboardContent() {
         errorMsg.toLowerCase().includes("dns");
 
       if (isNetwork) {
-        let localProjects: Project[] = [];
-        try {
-          const raw = localStorage.getItem("autogenesis_local_projects");
-          if (raw) localProjects = JSON.parse(raw);
-        } catch {}
+        let localProjects = getLocalProjects(targetUserId);
+        const isGuest = !targetUserId || targetUserId === "guest-dev-user";
 
-        if (localProjects.length === 0) {
+        if (localProjects.length === 0 && isGuest) {
           localProjects = [
             {
               id: "demo-saas-platform",
@@ -213,9 +251,7 @@ function DashboardContent() {
               updated_at: new Date().toISOString(),
             },
           ];
-          try {
-            localStorage.setItem("autogenesis_local_projects", JSON.stringify(localProjects));
-          } catch {}
+          saveLocalProjects(localProjects, targetUserId);
         }
         setAllWorkspaces(localProjects);
         setLoadError(
@@ -230,7 +266,7 @@ function DashboardContent() {
     } finally {
       setLoading(false);
     }
-  }, [supabase]);
+  }, [supabase, userId]);
 
   // Init authentication & initial load
   useEffect(() => {
@@ -254,7 +290,9 @@ function DashboardContent() {
         return;
       }
 
+      let activeUid: string;
       if (user) {
+        activeUid = user.id;
         setUserId(user.id);
         setUserEmail(user.email ?? null);
         try {
@@ -268,15 +306,28 @@ function DashboardContent() {
           }
         } catch {}
       } else {
+        activeUid = "guest-dev-user";
         setUserId("guest-dev-user");
         setUserEmail("guest@autogenesis.local");
         setDisplayName("Guest Developer");
       }
 
-      await loadWorkspaces();
+      const promptParam = searchParams.get("prompt");
+      if (promptParam) {
+        setModalInitialValues({
+          name: "New AI Project",
+          framework: "React",
+          prompt: promptParam,
+          tags: ["AI"],
+        });
+        setIsNewModalOpen(true);
+      }
+
+      await loadWorkspaces(activeUid);
     }
     init();
-  }, [supabase, router, loadWorkspaces]);
+  }, [supabase, router, loadWorkspaces, searchParams]);
+
 
   // Statistics Computations
   const stats = useMemo(() => {
@@ -414,9 +465,8 @@ function DashboardContent() {
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         };
-        const raw = localStorage.getItem("autogenesis_local_projects");
-        const list = raw ? JSON.parse(raw) : [];
-        localStorage.setItem("autogenesis_local_projects", JSON.stringify([proj, ...list]));
+        const list = getLocalProjects(userId);
+        saveLocalProjects([proj, ...list], userId);
       } else {
         try {
           proj = await createProject(supabase, userId, {
@@ -447,9 +497,8 @@ function DashboardContent() {
               created_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
             };
-            const raw = localStorage.getItem("autogenesis_local_projects");
-            const list = raw ? JSON.parse(raw) : [];
-            localStorage.setItem("autogenesis_local_projects", JSON.stringify([proj, ...list]));
+            const list = getLocalProjects(userId);
+            saveLocalProjects([proj, ...list], userId);
           } else {
             throw dbErr;
           }
@@ -518,6 +567,7 @@ function DashboardContent() {
     try {
       await deleteProject(supabase, id);
       setAllWorkspaces((prev) => prev.filter((p) => p.id !== id));
+      saveLocalProjects(getLocalProjects(userId).filter((p) => p.id !== id), userId);
       showToast("Workspace permanently deleted.");
     } catch {
       showToast("Delete failed.");
