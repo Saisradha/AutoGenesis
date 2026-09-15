@@ -2470,25 +2470,6 @@ export function deriveProjectIdentity(rawPrompt: string): {
     };
   }
 
-  if (p.includes("task") || p.includes("todo") || p.includes("kanban") || p.includes("planner") || p.includes("project management") || p.includes("agile") || p.includes("productivity")) {
-    return {
-      name: "FlowTask-Workspace",
-      domain: "Productivity & Task Management",
-      accentColor: "#8b5cf6",
-      secondaryColor: "#ec4899",
-      bgDark: "#0f0e17",
-      bgCard: "rgba(26, 24, 38, 0.75)",
-      badge: "Agile Workspace",
-      tagline: "Streamline team sprints, organize milestone deliverables, and ship faster.",
-      defaultItems: [
-        { id: "item-1", title: "Finalize Multi-User State Isolation Protocol", category: "Engineering", description: "Ensure zero cross-tenant state leaks across workspaces.", tag: "In Review" },
-        { id: "item-2", title: "Audit Supabase RLS and Session Policies", category: "Security", description: "Verify row-level security across projects and chat tables.", tag: "Done" },
-        { id: "item-3", title: "Refactor OpenRouter Serverless Streamer", category: "Architecture", description: "Stream live token responses directly from Next.js proxy route.", tag: "In Progress" },
-        { id: "item-4", title: "Design Mobile Drawer & Terminal Responsive UI", category: "Design", description: "Touch-optimized navigation for small viewports.", tag: "To Do" },
-      ],
-    };
-  }
-
   if (p.includes("fitness") || p.includes("workout") || p.includes("gym") || p.includes("health") || p.includes("diet") || p.includes("exercise") || p.includes("training")) {
     return {
       name: "FitPulse-Performance-Studio",
@@ -2504,6 +2485,25 @@ export function deriveProjectIdentity(rawPrompt: string): {
         { id: "item-2", title: "Zone 2 Cardiovascular Aerobic Base", category: "Endurance", description: "45-minute steady-state rowing keeping heart rate < 140 bpm.", tag: "45 Min" },
         { id: "item-3", title: "Nutritional Target & Macronutrient Split", category: "Nutrition", description: "190g Protein, 280g Carbs, 65g Fats (2,500 kcal baseline).", tag: "2,500 kcal" },
         { id: "item-4", title: "Active Recovery & Mobility Flow", category: "Recovery", description: "Dynamic hip opener series and thoracic spine decompression.", tag: "Completed" },
+      ],
+    };
+  }
+
+  if (p.includes("task") || p.includes("todo") || p.includes("kanban") || p.includes("planner") || p.includes("project management") || p.includes("agile") || p.includes("productivity")) {
+    return {
+      name: "FlowTask-Workspace",
+      domain: "Productivity & Task Management",
+      accentColor: "#8b5cf6",
+      secondaryColor: "#ec4899",
+      bgDark: "#0f0e17",
+      bgCard: "rgba(26, 24, 38, 0.75)",
+      badge: "Agile Workspace",
+      tagline: "Streamline team sprints, organize milestone deliverables, and ship faster.",
+      defaultItems: [
+        { id: "item-1", title: "Finalize Multi-User State Isolation Protocol", category: "Engineering", description: "Ensure zero cross-tenant state leaks across workspaces.", tag: "In Review" },
+        { id: "item-2", title: "Audit Supabase RLS and Session Policies", category: "Security", description: "Verify row-level security across projects and chat tables.", tag: "Done" },
+        { id: "item-3", title: "Refactor OpenRouter Serverless Streamer", category: "Architecture", description: "Stream live token responses directly from Next.js proxy route.", tag: "In Progress" },
+        { id: "item-4", title: "Design Mobile Drawer & Terminal Responsive UI", category: "Design", description: "Touch-optimized navigation for small viewports.", tag: "To Do" },
       ],
     };
   }
