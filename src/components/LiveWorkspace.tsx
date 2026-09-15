@@ -113,6 +113,26 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [isGenerating, setIsGenerating] = useState(false);
   const [isChatSending, setIsChatSending] = useState(false);
 
+  useEffect(() => {
+    setProject(initialProject);
+    setPrompt(initialProject.prompt ?? "");
+    setLastPromptSent(initialProject.prompt ?? "");
+    setFiles([]);
+    setOpenFilePaths([]);
+    setActiveFilePath(null);
+    setPinnedTabs([]);
+    setDirtyFiles(new Set());
+    setGitStatus(null);
+    setPlan(null);
+    setMemories([]);
+    setProgressSteps([]);
+    setHistoryTasks([]);
+    setPrdContent("");
+    setImplementationPlanContent("");
+    setChats([]);
+    setLogs([]);
+  }, [initialProject.id]);
+
   // Files state
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [openFilePaths, setOpenFilePaths] = useState<string[]>([]);
@@ -350,7 +370,7 @@ project-root/
 
     // Save initial PRD.md to workspace
     try {
-      const updatedFiles = await batchUpsertFiles(supabase, project.id, [{ path: "PRD.md", content: generatedPrd }]);
+      const updatedFiles = await batchUpsertFiles(supabase, project.id, [{ path: "PRD.md", content: generatedPrd }], project.user_id);
       setFiles(updatedFiles);
       setOpenFilePaths((prev) => (prev.includes("PRD.md") ? prev : [...prev, "PRD.md"]));
       setActiveFilePath("PRD.md");
@@ -401,7 +421,7 @@ project-root/
                 if (revData.prd) {
                   generatedPrd = revData.prd;
                   setPrdContent(generatedPrd);
-                  await batchUpsertFiles(supabase, project.id, [{ path: "PRD.md", content: generatedPrd }]);
+                  await batchUpsertFiles(supabase, project.id, [{ path: "PRD.md", content: generatedPrd }], project.user_id);
                   addLog("PRD revised autonomously to remediate identified gaps.", "info");
                 }
               }
@@ -542,7 +562,7 @@ project-root/
 
     // Save ImplementationPlan.md to workspace
     try {
-      const updatedFiles = await batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: generatedPlan }]);
+      const updatedFiles = await batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: generatedPlan }], project.user_id);
       setFiles(updatedFiles);
       setOpenFilePaths((prev) => (prev.includes("ImplementationPlan.md") ? prev : [...prev, "ImplementationPlan.md"]));
       setActiveFilePath("ImplementationPlan.md");
@@ -593,7 +613,7 @@ project-root/
                 if (revData.implementationPlan) {
                   generatedPlan = revData.implementationPlan;
                   setImplementationPlanContent(generatedPlan);
-                  await batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: generatedPlan }]);
+                  await batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: generatedPlan }], project.user_id);
                   addLog("Implementation plan revised autonomously.", "info");
                 }
               }
@@ -629,7 +649,7 @@ project-root/
       { path: "PRD.md", content: generatedPrd },
       { path: "ImplementationPlan.md", content: generatedPlan },
     ];
-    await batchUpsertFiles(supabase, project.id, filesToUpsert).then((updated) => setFiles(updated)).catch(console.error);
+    await batchUpsertFiles(supabase, project.id, filesToUpsert, project.user_id).then((updated) => setFiles(updated)).catch(console.error);
 
     addLog("PRD & Implementation Plan validated autonomously. Zero human confirmation required.", "success");
     addLog("Proceeding automatically to autonomous code generation pipeline...", "info");
@@ -837,7 +857,7 @@ project-root/
   useEffect(() => {
     async function loadData() {
       try {
-        const fileList = await listFiles(supabase, project.id);
+        const fileList = await listFiles(supabase, project.id, project.user_id);
         setFiles(fileList);
 
         // Fetch initial Git status
@@ -876,14 +896,14 @@ project-root/
           setExpandedDirs(dirs);
         }
 
-        const chatList = await listChats(supabase, project.id);
+        const chatList = await listChats(supabase, project.id, project.user_id);
         setChats(chatList);
       } catch (err) {
         console.error("Error loading project data:", err);
       }
     }
     loadData();
-  }, [supabase, project.id]);
+  }, [supabase, project.id, project.user_id]);
 
   // Log outputs helper
   const addLog = useCallback((msg: string, type: TerminalLog["type"] = "info") => {
@@ -1039,7 +1059,10 @@ project-root/
       let generatedFiles: UnsavedFile[] = [];
       let steps: string[] = [];
 
-      for await (const event of generateProject(trimmed, project.framework)) {
+      for await (const event of generateProject(trimmed, project.framework, {
+        projectId: project.id,
+        userId: project.user_id,
+      })) {
         if (event.type === "status") {
           addLog(event.message || "", event.stage === "planning" ? "reasoning" : "info");
         } else if (event.type === "complete") {
@@ -1063,7 +1086,7 @@ project-root/
 
         const allFilesToSave = [...planningDocs, ...generatedFiles];
         addLog(`Synchronizing ${allFilesToSave.length} workspace files...`, "info");
-        const saved = await batchUpsertFiles(supabase, project.id, allFilesToSave);
+        const saved = await batchUpsertFiles(supabase, project.id, allFilesToSave, project.user_id);
         setFiles(saved);
 
         const entry = saved.find(
@@ -1159,7 +1182,7 @@ project-root/
       }
 
       const displayContent = content + (attachments.length > 0 ? ` (Attached ${attachments.length} files)` : "");
-      const userMsg = await addChat(supabase, project.id, "user", displayContent);
+      const userMsg = await addChat(supabase, project.id, "user", displayContent, project.user_id);
       setChats((prev) => [...prev, userMsg]);
 
       // Call streaming orchestrator API with memory items and agentMode context
@@ -1187,7 +1210,7 @@ project-root/
 
       // Append assistant summary message in chat
       const summaryMsg = `**Mode**: ${result.mode.toUpperCase()}\n\n${result.explanation}`;
-      const assistantMsg = await addChat(supabase, project.id, "assistant", summaryMsg);
+      const assistantMsg = await addChat(supabase, project.id, "assistant", summaryMsg, project.user_id);
       setChats((prev) => [...prev, assistantMsg]);
 
       if (result.files && result.files.length > 0) {
@@ -1253,7 +1276,7 @@ project-root/
             updateStep("generating", "completed", "Done", 100);
 
             const summaryMsg = `**Mode**: ${result.mode?.toUpperCase() || "ORCHESTRATE"}\n\n${result.explanation || ""}`;
-            const assistantMsg = await addChat(supabase, project.id, "assistant", summaryMsg);
+            const assistantMsg = await addChat(supabase, project.id, "assistant", summaryMsg, project.user_id);
             setChats((prev) => [...prev, assistantMsg]);
 
             if (result.files && result.files.length > 0) {
@@ -1652,11 +1675,11 @@ project-root/
     } else {
       const target = files.find((f) => f.path === resFile.path);
       if (target) {
-        await upsertFile(supabase, project.id, resFile.path, resFile.content);
+        await upsertFile(supabase, project.id, resFile.path, resFile.content, undefined, project.user_id);
         setFiles((prev) => prev.map((f) => f.path === resFile.path ? { ...f, content: resFile.content } : f));
         addLog(`Updated file: ${resFile.path}`, "success");
       } else {
-        const newFile = await upsertFile(supabase, project.id, resFile.path, resFile.content, "");
+        const newFile = await upsertFile(supabase, project.id, resFile.path, resFile.content, "", project.user_id);
         setFiles((prev) => [...prev, newFile]);
         handleFileSelect(newFile.path);
         addLog(`Created file: ${resFile.path}`, "success");
@@ -1727,7 +1750,7 @@ project-root/
         addLog(`File ${normalized} already exists.`, "error");
         return;
       }
-      const newFile = await upsertFile(supabase, project.id, normalized, "", "");
+      const newFile = await upsertFile(supabase, project.id, normalized, "", "", project.user_id);
       
       let updatedFiles: ProjectFile[] = [];
       setFiles((prev) => {
@@ -1825,7 +1848,7 @@ project-root/
     });
 
     try {
-      await upsertFile(supabase, project.id, path, newContent);
+      await upsertFile(supabase, project.id, path, newContent, undefined, project.user_id);
       setDirtyFiles((prev) => {
         const next = new Set(prev);
         next.delete(path);

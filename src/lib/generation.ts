@@ -21,14 +21,21 @@ export interface GenerationEvent {
  */
 export async function* generateProject(
   prompt: string,
-  framework?: string
+  framework?: string,
+  options?: { projectId?: string; userId?: string }
 ): AsyncGenerator<GenerationEvent> {
   let response: Response;
   try {
     response = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, framework }),
+      cache: "no-store",
+      body: JSON.stringify({
+        prompt,
+        framework,
+        projectId: options?.projectId,
+        userId: options?.userId,
+      }),
     });
   } catch (err) {
     yield {
