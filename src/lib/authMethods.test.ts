@@ -48,6 +48,14 @@ describe("Phase 17 — Multi-Provider Authentication Flow Verification", () => {
   function sanitizeNext(next: string | null): string {
     if (!next) return "/dashboard";
     if (!next.startsWith("/") || next.startsWith("//")) return "/dashboard";
+    if (
+      next.startsWith("/login") ||
+      next.startsWith("/signup") ||
+      next.startsWith("/forgot-password") ||
+      next.startsWith("/auth")
+    ) {
+      return "/dashboard";
+    }
     return next;
   }
 
@@ -62,6 +70,13 @@ describe("Phase 17 — Multi-Provider Authentication Flow Verification", () => {
     expect(sanitizeNext("//malicious.com")).toBe("/dashboard");
     expect(sanitizeNext("javascript:alert(1)")).toBe("/dashboard");
     expect(sanitizeNext(null)).toBe("/dashboard");
+  });
+
+  it("prevents infinite redirect loops by rejecting auth routes as next destinations", () => {
+    expect(sanitizeNext("/login")).toBe("/dashboard");
+    expect(sanitizeNext("/signup")).toBe("/dashboard");
+    expect(sanitizeNext("/forgot-password")).toBe("/dashboard");
+    expect(sanitizeNext("/auth/callback")).toBe("/dashboard");
   });
 
   // 4. OAuth error message mapping
