@@ -34,6 +34,19 @@ graph TD
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 5. Click **Deploy**.
 
+### 1.1 Disabling Vercel Deployment Protection (Mandatory for Public Web Apps)
+By default, Vercel may enable **Deployment Protection (Vercel Authentication)** on projects and preview deployments, which treats internet visitors as external Vercel collaborators and triggers:
+`"You can only share with 1 external collaborator at a time on Hobby. Upgrade to Pro for unlimited external collaborators."`
+
+AutoGenesis is a publicly accessible web application with independent Supabase authentication. To make the application publicly reachable:
+1. In the Vercel Dashboard, go to **Project Settings** → **Deployment Protection**.
+2. Set **Vercel Authentication** to **Disabled**.
+3. Ensure **Password Protection** and **Trusted IPs** are **Disabled**.
+4. Under **Settings** → **Domains**, ensure your production domain (e.g., `autogenesis.vercel.app`) is assigned to the `main` branch.
+5. In Supabase Dashboard → **Authentication** → **URL Configuration**, add your production domain to the **Redirect URLs** (e.g., `https://autogenesis.vercel.app/**` and `https://autogenesis.vercel.app/auth/callback`).
+
+> See [docs/deployment/DEPLOYMENT_PROTECTION_FIX.md](DEPLOYMENT_PROTECTION_FIX.md) for full architectural details.
+
 ---
 
 ## 2. Deploying the Express Backend (Render / Railway / Docker)
