@@ -76,7 +76,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Redirect logged-in users away from auth pages
-  const authRoutes = ["/login", "/signup"];
+  const authRoutes = ["/login", "/signup", "/forgot-password"];
 
   const isAuthRoute = authRoutes.some((route) =>
     request.nextUrl.pathname.startsWith(route)
@@ -84,12 +84,15 @@ export async function updateSession(request: NextRequest) {
 
   if (isAuthRoute && user) {
     const nextParam = request.nextUrl.searchParams.get("next");
-    const destination = new URL(
-      nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+    const isTargetAuthRoute = nextParam && authRoutes.some((route) => nextParam.startsWith(route));
+    const targetPath =
+      nextParam &&
+      nextParam.startsWith("/") &&
+      !nextParam.startsWith("//") &&
+      !isTargetAuthRoute
         ? nextParam
-        : "/dashboard",
-      request.url
-    );
+        : "/dashboard";
+    const destination = new URL(targetPath, request.url);
     const prompt = request.nextUrl.searchParams.get("prompt");
     if (prompt) destination.searchParams.set("prompt", prompt);
     return NextResponse.redirect(destination);

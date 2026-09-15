@@ -9,6 +9,14 @@ import { createClient } from '@/utils/supabase/server'
 function sanitizeNext(next: string | null): string {
   if (!next) return '/dashboard'
   if (!next.startsWith('/') || next.startsWith('//')) return '/dashboard'
+  if (
+    next.startsWith('/login') ||
+    next.startsWith('/signup') ||
+    next.startsWith('/forgot-password') ||
+    next.startsWith('/auth')
+  ) {
+    return '/dashboard'
+  }
   return next
 }
 
