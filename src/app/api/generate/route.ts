@@ -2,11 +2,92 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
-import { generateAutonomousFallback } from "@/lib/autonomousFallback";
+import { generateAutonomousFallback, type AutonomousProject } from "@/lib/autonomousFallback";
 
-function streamAutonomousFallback(prompt: string, framework: string) {
+export const dynamic = "force-dynamic";
+
+async function generateWithOpenRouter(prompt: string, framework: string): Promise<AutonomousProject | null> {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) return null;
+
+  try {
+    const model = process.env.AI_MODEL || "google/gemini-2.0-flash-lite-001";
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      signal: AbortSignal.timeout(60000),
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": process.env.APP_URL || "https://autogenesis.app",
+        "X-Title": "AutoGenesis Cloud Generator",
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content: `You are an elite web designer and full-stack software engineer. The user wants a complete, high-fidelity, production-ready web application for the given prompt and framework (${framework || "HTML/CSS/JS"}).
+Generate complete code for all necessary files (typically index.html, style.css, and script.js, or framework files).
+Output MUST be a single raw JSON object matching this schema:
+{
+  "projectName": "Name-Of-App",
+  "description": "Engaging description of the app",
+  "steps": [
+    "Design and layout structure",
+    "Apply rich responsive styles and animations",
+    "Implement interactive state and feature logic"
+  ],
+  "files": [
+    {
+      "path": "index.html",
+      "content": "<!DOCTYPE html>..."
+    },
+    {
+      "path": "style.css",
+      "content": "/* CSS styles */"
+    },
+    {
+      "path": "script.js",
+      "content": "// JavaScript code"
+    }
+  ]
+}
+IMPORTANT: Output ONLY valid, parseable JSON. Do not include markdown code block formatting or preamble.`,
+          },
+          {
+            role: "user",
+            content: `Create project for prompt: "${prompt}"`,
+          },
+        ],
+        temperature: 0.3,
+        max_tokens: 7000,
+      }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const rawText = data.choices?.[0]?.message?.content?.trim() || "";
+      let cleaned = rawText;
+      if (cleaned.startsWith("```json")) {
+        cleaned = cleaned.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+      } else if (cleaned.startsWith("```")) {
+        cleaned = cleaned.replace(/^```\s*/, "").replace(/\s*```$/, "");
+      }
+      const parsed = JSON.parse(cleaned);
+      if (parsed && Array.isArray(parsed.files) && parsed.files.length > 0) {
+        return parsed as AutonomousProject;
+      }
+    }
+  } catch (err) {
+    console.warn("OpenRouter direct generation notice, using autonomous engine:", err);
+  }
+  return null;
+}
+
+function streamAutonomousFallback(prompt: string, framework: string, directProject?: AutonomousProject | null) {
   const encoder = new TextEncoder();
-  const fallback = generateAutonomousFallback(prompt, framework);
+  const project = directProject || generateAutonomousFallback(prompt, framework);
+  const isDirectAi = Boolean(directProject);
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -16,7 +97,9 @@ function streamAutonomousFallback(prompt: string, framework: string) {
             `data: ${JSON.stringify({
               type: "status",
               stage: "planning",
-              message: "Engaging AutoGenesis Autonomous Engine (Bypassing offline backend)...",
+              message: isDirectAi
+                ? "Synthesizing project via OpenRouter Cloud AI..."
+                : "Engaging AutoGenesis Dynamic Synthesis Engine...",
             })}\n\n`
           )
         );
@@ -28,7 +111,7 @@ function streamAutonomousFallback(prompt: string, framework: string) {
             `data: ${JSON.stringify({
               type: "status",
               stage: "coding",
-              message: `Synthesizing ${fallback.files.length} project files autonomously...`,
+              message: `Assembling ${project.files.length} project files for ${project.projectName}...`,
             })}\n\n`
           )
         );
@@ -39,10 +122,10 @@ function streamAutonomousFallback(prompt: string, framework: string) {
           encoder.encode(
             `data: ${JSON.stringify({
               type: "complete",
-              projectName: fallback.projectName,
-              description: fallback.description,
-              steps: fallback.steps,
-              files: fallback.files,
+              projectName: project.projectName,
+              description: project.description,
+              steps: project.steps,
+              files: project.files,
             })}\n\n`
           )
         );
@@ -75,13 +158,26 @@ export async function POST(request: Request) {
 
     // 2. Parse request body
     const body = await request.json();
-    const { prompt, framework } = body;
+    const { prompt, framework, projectId } = body;
 
     if (!prompt) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
     }
 
-    // 3. Call Express backend to get generation
+    // 3. Project ownership check (if projectId provided and user authenticated)
+    if (projectId && user && !projectId.startsWith("local-") && !projectId.startsWith("demo-")) {
+      const { data: projRecord } = await supabase
+        .from("projects")
+        .select("user_id")
+        .eq("id", projectId)
+        .maybeSingle();
+
+      if (projRecord && projRecord.user_id !== user.id) {
+        return NextResponse.json({ error: "Unauthorized access to project" }, { status: 403 });
+      }
+    }
+
+    // 4. Call Express backend to get generation
     const controller = new AbortController();
     let timeoutId = setTimeout(() => controller.abort(), 300_000); // 5 min timeout for LLM generation
 
@@ -99,15 +195,17 @@ export async function POST(request: Request) {
         signal: controller.signal,
       });
     } catch (fetchErr) {
-      console.warn("Backend fetch failed, engaging autonomous fallback stream:", fetchErr);
+      console.warn("Backend fetch failed, checking OpenRouter direct synthesis:", fetchErr);
       clearTimeout(timeoutId);
-      return streamAutonomousFallback(prompt, framework || "auto");
+      const openRouterProject = await generateWithOpenRouter(prompt, framework || "auto");
+      return streamAutonomousFallback(prompt, framework || "auto", openRouterProject);
     }
 
     if (!response || !response.ok) {
-      console.warn("Backend returned error status, engaging autonomous fallback stream");
+      console.warn("Backend returned error status, checking OpenRouter direct synthesis");
       clearTimeout(timeoutId);
-      return streamAutonomousFallback(prompt, framework || "auto");
+      const openRouterProject = await generateWithOpenRouter(prompt, framework || "auto");
+      return streamAutonomousFallback(prompt, framework || "auto", openRouterProject);
     }
 
     // 4. Manually proxy the SSE stream to avoid undici "Error in input stream"

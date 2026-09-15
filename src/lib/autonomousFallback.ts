@@ -2396,14 +2396,177 @@ if (audioToggleBtn) {
     };
   }
 
-  // General high-quality autonomous web project fallback
+  // Dynamic autonomous project synthesis
+  return synthesizeDynamicProject(rawPrompt, framework);
+}
+
+export function deriveProjectIdentity(rawPrompt: string): {
+  name: string;
+  domain: string;
+  accentColor: string;
+  secondaryColor: string;
+  bgDark: string;
+  bgCard: string;
+  badge: string;
+  tagline: string;
+  defaultItems: Array<{ id: string; title: string; category: string; description: string; tag: string }>;
+} {
+  const p = (rawPrompt || "").toLowerCase();
+
+  if (p.includes("store") || p.includes("shop") || p.includes("ecommerce") || p.includes("e-commerce") || p.includes("cart") || p.includes("market") || p.includes("clothing") || p.includes("shoe")) {
+    return {
+      name: "Aura-Commerce-Studio",
+      domain: "E-Commerce & Storefront",
+      accentColor: "#f59e0b",
+      secondaryColor: "#10b981",
+      bgDark: "#090d12",
+      bgCard: "rgba(22, 29, 39, 0.75)",
+      badge: "Curated Storefront",
+      tagline: "Discover modern essentials and curated goods crafted for creators.",
+      defaultItems: [
+        { id: "item-1", title: "Wireless Studio Headphones", category: "Electronics", description: "Active noise cancellation with 40h battery life.", tag: "$249" },
+        { id: "item-2", title: "Minimalist Mechanical Keyboard", category: "Hardware", description: "Hot-swappable switches with anodized aluminum body.", tag: "$179" },
+        { id: "item-3", title: "Merino Wool Everyday Crew", category: "Apparel", description: "Breathable, temperature-regulating natural performance.", tag: "$88" },
+        { id: "item-4", title: "Aerodynamic Commuter Pack", category: "Accessories", description: "Weatherproof recycled nylon with magnetic fidlock.", tag: "$145" },
+      ],
+    };
+  }
+
+  if (p.includes("saas") || p.includes("dashboard") || p.includes("analytics") || p.includes("metric") || p.includes("kpi") || p.includes("crm") || p.includes("admin")) {
+    return {
+      name: "PulseAnalytics-Platform",
+      domain: "SaaS & Real-Time Analytics",
+      accentColor: "#6366f1",
+      secondaryColor: "#06b6d4",
+      bgDark: "#0b0f19",
+      bgCard: "rgba(18, 24, 38, 0.75)",
+      badge: "Real-time Telemetry",
+      tagline: "Unified data intelligence, funnel conversion metrics, and system telemetry.",
+      defaultItems: [
+        { id: "item-1", title: "Total Monthly Active Users", category: "Growth", description: "128,450 users active this cycle (+18.4% vs last month).", tag: "128.4k" },
+        { id: "item-2", title: "Checkout Funnel Conversion Rate", category: "Revenue", description: "4.82% overall completion across organic and direct traffic.", tag: "4.82%" },
+        { id: "item-3", title: "API Microservice Latency (p99)", category: "System", description: "Consistent 42ms response times with 99.98% uptime SLA.", tag: "42ms" },
+        { id: "item-4", title: "Customer Lifetime Value (LTV)", category: "Finance", description: "Average recurring LTV reached $1,420 with 1.8% churn.", tag: "$1,420" },
+      ],
+    };
+  }
+
+  if (p.includes("crypto") || p.includes("finance") || p.includes("wallet") || p.includes("stock") || p.includes("invest") || p.includes("trade") || p.includes("token")) {
+    return {
+      name: "BlockVault-Finance-Terminal",
+      domain: "FinTech & Digital Assets",
+      accentColor: "#10b981",
+      secondaryColor: "#3b82f6",
+      bgDark: "#060d13",
+      bgCard: "rgba(10, 24, 35, 0.75)",
+      badge: "Institutional Terminal",
+      tagline: "Track market movements, portfolio valuation, and algorithmic liquidity in real time.",
+      defaultItems: [
+        { id: "item-1", title: "Ethereum Staking Yield Vault", category: "DeFi", description: "4.2% APR auto-compounding liquidity distribution pool.", tag: "4.2% APR" },
+        { id: "item-2", title: "Bitcoin Core Treasury Allocation", category: "Reserves", description: "Institutional cold-storage balance audited on-chain.", tag: "142.5 BTC" },
+        { id: "item-3", title: "Solana High-Frequency Trading Desk", category: "Arbitrage", description: "Sub-second decentralized execution across CLOBs.", tag: "+$34.8k" },
+        { id: "item-4", title: "USDC Stable Liquidity Pool", category: "Yield", description: "Over-collateralized lending pool with zero impermanent loss.", tag: "$2.4M TVL" },
+      ],
+    };
+  }
+
+  if (p.includes("task") || p.includes("todo") || p.includes("kanban") || p.includes("planner") || p.includes("project management") || p.includes("agile") || p.includes("productivity")) {
+    return {
+      name: "FlowTask-Workspace",
+      domain: "Productivity & Task Management",
+      accentColor: "#8b5cf6",
+      secondaryColor: "#ec4899",
+      bgDark: "#0f0e17",
+      bgCard: "rgba(26, 24, 38, 0.75)",
+      badge: "Agile Workspace",
+      tagline: "Streamline team sprints, organize milestone deliverables, and ship faster.",
+      defaultItems: [
+        { id: "item-1", title: "Finalize Multi-User State Isolation Protocol", category: "Engineering", description: "Ensure zero cross-tenant state leaks across workspaces.", tag: "In Review" },
+        { id: "item-2", title: "Audit Supabase RLS and Session Policies", category: "Security", description: "Verify row-level security across projects and chat tables.", tag: "Done" },
+        { id: "item-3", title: "Refactor OpenRouter Serverless Streamer", category: "Architecture", description: "Stream live token responses directly from Next.js proxy route.", tag: "In Progress" },
+        { id: "item-4", title: "Design Mobile Drawer & Terminal Responsive UI", category: "Design", description: "Touch-optimized navigation for small viewports.", tag: "To Do" },
+      ],
+    };
+  }
+
+  if (p.includes("fitness") || p.includes("workout") || p.includes("gym") || p.includes("health") || p.includes("diet") || p.includes("exercise") || p.includes("training")) {
+    return {
+      name: "FitPulse-Performance-Studio",
+      domain: "Health & High-Performance Fitness",
+      accentColor: "#ef4444",
+      secondaryColor: "#f97316",
+      bgDark: "#0d0b0f",
+      bgCard: "rgba(30, 20, 28, 0.75)",
+      badge: "Elite Performance",
+      tagline: "Elevate your training, log daily athletic metrics, and conquer personal records.",
+      defaultItems: [
+        { id: "item-1", title: "Barbell Deadlift & Posterior Chain", category: "Strength", description: "5 sets x 3 reps @ 85% 1RM with progressive overload.", tag: "PR: 215kg" },
+        { id: "item-2", title: "Zone 2 Cardiovascular Aerobic Base", category: "Endurance", description: "45-minute steady-state rowing keeping heart rate < 140 bpm.", tag: "45 Min" },
+        { id: "item-3", title: "Nutritional Target & Macronutrient Split", category: "Nutrition", description: "190g Protein, 280g Carbs, 65g Fats (2,500 kcal baseline).", tag: "2,500 kcal" },
+        { id: "item-4", title: "Active Recovery & Mobility Flow", category: "Recovery", description: "Dynamic hip opener series and thoracic spine decompression.", tag: "Completed" },
+      ],
+    };
+  }
+
+  if (p.includes("portfolio") || p.includes("resume") || p.includes("cv") || p.includes("developer") || p.includes("designer") || p.includes("personal site")) {
+    return {
+      name: "Nexus-Creative-Portfolio",
+      domain: "Design & Engineering Showcase",
+      accentColor: "#14b8a6",
+      secondaryColor: "#8b5cf6",
+      bgDark: "#0a0f12",
+      bgCard: "rgba(16, 26, 32, 0.75)",
+      badge: "Creative Portfolio",
+      tagline: "Crafting digital experiences at the intersection of aesthetic beauty and technical precision.",
+      defaultItems: [
+        { id: "item-1", title: "AutoGenesis AI Pair Programming IDE", category: "Full-Stack", description: "Autonomous code synthesis and browser-based developer workspace.", tag: "Next.js / TS" },
+        { id: "item-2", title: "Voxel Engine & Shaders Playground", category: "Graphics", description: "Real-time procedural terrain generation with WebGL & Three.js.", tag: "WebGL" },
+        { id: "item-3", title: "Distributed Vector Search Engine", category: "Backend", description: "High-throughput nearest-neighbor search microservice in Rust.", tag: "Rust / Raft" },
+        { id: "item-4", title: "Minimalist Mobile Journaling App", category: "Mobile", description: "Local-first encrypted note-taking with CRDT synchronization.", tag: "React Native" },
+      ],
+    };
+  }
+
+  // General Prompt Synthesizer
+  const words = rawPrompt
+    .replace(/[^a-zA-Z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 2 && !["the", "and", "for", "with", "app", "web", "page", "create", "build", "generate", "make", "want", "please"].includes(w.toLowerCase()));
+
+  const titleWords = words.slice(0, 3).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+  const customSlug = titleWords.length > 0 ? `${titleWords.join("-")}-Studio` : "Custom-Web-Studio";
+  const displayTitle = titleWords.length > 0 ? titleWords.join(" ") : "Custom Web Application";
+
   return {
-    projectName: "AutoGenesis-App",
-    description: "Modern, high-performance web application synthesized with domain-appropriate UI, responsive layouts, and interactive features.",
+    name: customSlug,
+    domain: displayTitle,
+    accentColor: "#00c896",
+    secondaryColor: "#3b82f6",
+    bgDark: "#090d14",
+    bgCard: "rgba(16, 24, 38, 0.75)",
+    badge: "Interactive Application",
+    tagline: `Modern web application tailored for: "${rawPrompt.length > 60 ? rawPrompt.slice(0, 60) + "..." : rawPrompt}"`,
+    defaultItems: [
+      { id: "item-1", title: `${displayTitle} Module Alpha`, category: "Core", description: `Primary operational component for handling ${displayTitle.toLowerCase()} requests.`, tag: "Active" },
+      { id: "item-2", title: "Interactive Control Center", category: "Tools", description: "Fine-tune settings, manage preferences, and view system status.", tag: "Online" },
+      { id: "item-3", title: "State Persistence Engine", category: "Storage", description: "Local-first encrypted client storage retaining your modifications.", tag: "Synchronized" },
+      { id: "item-4", title: "Telemetry & Performance Monitor", category: "Analytics", description: "Instantaneous responsiveness and zero external runtime dependencies.", tag: "100% SLA" },
+    ],
+  };
+}
+
+export function synthesizeDynamicProject(rawPrompt: string, framework = "auto"): AutonomousProject {
+  const meta = deriveProjectIdentity(rawPrompt);
+  const storageKey = `app_data_${meta.name.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
+
+  return {
+    projectName: meta.name,
+    description: `${meta.domain}: ${meta.tagline}`,
     steps: [
-      "Generate clean semantic HTML5 structural layout",
-      "Apply modern CSS styling tokens, typography & animations",
-      "Connect interactive client logic & responsive states",
+      `Design modern responsive architecture for ${meta.domain}`,
+      `Configure domain color tokens (${meta.accentColor} / ${meta.secondaryColor}) and glassmorphism`,
+      `Implement interactive filtering, search, and dynamic state management`,
+      `Add real-time item creation and local storage persistence`,
     ],
     files: [
       {
@@ -2414,60 +2577,106 @@ if (audioToggleBtn) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${rawPrompt && rawPrompt.length < 35 ? rawPrompt : "AutoGenesis Web Application"}</title>
+  <title>${meta.name} — ${meta.domain}</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
+  <!-- Header Bar -->
   <header class="app-header">
     <div class="header-container">
-      <div class="logo">AutoGenesis</div>
-      <nav class="nav-links">
-        <a href="#overview">Overview</a>
-        <a href="#features">Features</a>
-        <a href="#interactive">Interactive</a>
-      </nav>
-      <button class="cta-button" id="exploreBtn">Get Started</button>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-name">${meta.name}</span>
+        <span class="brand-badge">${meta.badge}</span>
+      </div>
+      <div class="header-actions">
+        <div class="stat-pill">
+          <span class="stat-label">Items:</span>
+          <span id="totalCount" class="stat-val">0</span>
+        </div>
+        <button id="newItemBtn" class="primary-btn">
+          <span>+ Add New</span>
+        </button>
+      </div>
     </div>
   </header>
 
+  <!-- Main Experience -->
   <main class="main-content">
-    <section class="hero-section" id="overview">
-      <div class="hero-badge">AI Autonomous Build</div>
-      <h1 class="hero-heading">${rawPrompt && rawPrompt.length < 45 ? rawPrompt : "Modern High-Performance Web Experience"}</h1>
-      <p class="hero-text">Generated autonomously to match your exact prompt specifications with interactive components and modern aesthetics.</p>
-      <div class="hero-cta-group">
-        <button class="primary-btn" id="actionBtn">Explore System</button>
+    <!-- Hero Section -->
+    <section class="hero-section">
+      <h1 class="hero-title">${meta.domain}</h1>
+      <p class="hero-subtitle">${meta.tagline}</p>
+
+      <!-- Search & Filters -->
+      <div class="controls-panel">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="Search by title, description or tag..." aria-label="Search items">
+        </div>
+        <div class="filter-chips" id="filterChips">
+          <button class="chip active" data-category="all">All</button>
+        </div>
       </div>
     </section>
 
-    <section class="features-section" id="features">
-      <div class="card-grid">
-        <div class="feature-card">
-          <div class="card-icon">⚡</div>
-          <h3>High Performance</h3>
-          <p>Optimized for instantaneous loading, zero lag, and fluid user interactions.</p>
-        </div>
-        <div class="feature-card">
-          <div class="card-icon">🎨</div>
-          <h3>Premium Aesthetics</h3>
-          <p>Hand-crafted color tokens, dark glassmorphism, and responsive layouts.</p>
-        </div>
-        <div class="feature-card">
-          <div class="card-icon">🛡️</div>
-          <h3>Resilient Architecture</h3>
-          <p>Zero external runtime dependencies ensuring 100% offline availability.</p>
-        </div>
+    <!-- Content Grid -->
+    <section class="grid-section">
+      <div class="cards-grid" id="cardsGrid">
+        <!-- Rendered dynamically by script.js -->
+      </div>
+      <div id="emptyState" class="empty-state hidden">
+        <p>No matching items found.</p>
       </div>
     </section>
   </main>
 
+  <!-- Modal for Creating New Item -->
+  <div id="createModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Add New Item</h3>
+        <button id="closeModalBtn" class="close-btn">&times;</button>
+      </div>
+      <form id="createForm" class="modal-form">
+        <div class="form-group">
+          <label for="itemTitle">Title</label>
+          <input type="text" id="itemTitle" required placeholder="Enter item title...">
+        </div>
+        <div class="form-group">
+          <label for="itemCategory">Category</label>
+          <input type="text" id="itemCategory" required placeholder="e.g. Core, Feature, Analytics...">
+        </div>
+        <div class="form-group">
+          <label for="itemTag">Badge / Tag / Metric</label>
+          <input type="text" id="itemTag" required placeholder="e.g. Active, Priority, $99...">
+        </div>
+        <div class="form-group">
+          <label for="itemDescription">Description</label>
+          <textarea id="itemDescription" rows="3" required placeholder="Brief description of the item..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="cancelModalBtn" class="cancel-btn">Cancel</button>
+          <button type="submit" class="primary-btn">Save Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <footer class="app-footer">
-    <p>Powered by AutoGenesis Autonomous Synthesis Engine &copy; ${new Date().getFullYear()}</p>
+    <p>Powered by AutoGenesis Autonomous Synthesis Engine &copy; ${new Date().getFullYear()} &bull; 100% Client-Side Reactive State</p>
   </footer>
 
+  <script>
+    // Injected storage key and default seeds
+    window.__AUTOGENESIS_CONFIG__ = {
+      storageKey: "${storageKey}",
+      defaultItems: ${JSON.stringify(meta.defaultItems)}
+    };
+  </script>
   <script src="script.js"></script>
 </body>
 </html>`,
@@ -2475,22 +2684,43 @@ if (audioToggleBtn) {
       {
         path: "style.css",
         language: "css",
-        content: `* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: #090d10;
-  color: #f1f5f9;
-  font-family: 'Inter', -apple-system, sans-serif;
-  line-height: 1.6;
+        content: `:root {
+  --bg-dark: ${meta.bgDark};
+  --bg-card: ${meta.bgCard};
+  --accent: ${meta.accentColor};
+  --secondary: ${meta.secondaryColor};
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(255, 255, 255, 0.2);
 }
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-dark);
+  color: var(--text-main);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.6;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 .app-header {
-  background: rgba(9, 13, 16, 0.85);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 14, 20, 0.85);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: 50;
   padding: 16px 24px;
 }
+
 .header-container {
   max-width: 1200px;
   margin: 0 auto;
@@ -2498,98 +2728,518 @@ body {
   justify-content: space-between;
   align-items: center;
 }
-.logo { font-size: 1.3rem; font-weight: 700; color: #10b981; }
-.nav-links a {
-  color: #94a3b8;
-  text-decoration: none;
-  margin-right: 20px;
-  font-size: 0.95rem;
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-.nav-links a:hover { color: #f8fafc; }
-.cta-button, .primary-btn {
-  background: #10b981;
-  color: #041009;
+
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+}
+
+.brand-name {
+  font-family: 'Outfit', sans-serif;
   font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+
+.brand-badge {
+  font-size: 0.75rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  border-radius: 12px;
+  color: var(--text-muted);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.stat-pill {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  display: flex;
+  gap: 6px;
+}
+
+.stat-val {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.primary-btn {
+  background: var(--accent);
+  color: #050a0e;
   border: none;
-  padding: 10px 22px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 8px 18px;
   border-radius: 8px;
   cursor: pointer;
-  transition: opacity 0.2s;
+  transition: all 0.2s ease;
 }
-.cta-button:hover, .primary-btn:hover { opacity: 0.9; }
+
+.primary-btn:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.main-content {
+  flex: 1;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 40px 24px;
+}
+
 .hero-section {
-  max-width: 900px;
-  margin: 80px auto;
-  text-align: center;
-  padding: 0 24px;
+  margin-bottom: 40px;
 }
-.hero-badge {
-  display: inline-block;
-  background: rgba(16, 185, 129, 0.12);
-  color: #34d399;
-  padding: 6px 14px;
-  border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  margin-bottom: 20px;
-}
-.hero-heading {
-  font-size: clamp(2rem, 4vw, 3.2rem);
+
+.hero-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: clamp(2rem, 4vw, 2.8rem);
   font-weight: 800;
-  margin-bottom: 16px;
+  letter-spacing: -0.03em;
+  margin-bottom: 8px;
+  background: linear-gradient(135deg, #ffffff 40%, var(--accent) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
-.hero-text {
-  font-size: 1.15rem;
-  color: #94a3b8;
+
+.hero-subtitle {
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  max-width: 700px;
   margin-bottom: 32px;
 }
-.card-grid {
-  max-width: 1200px;
-  margin: 60px auto;
-  padding: 0 24px;
+
+.controls-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+  padding: 16px;
+  border-radius: 12px;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border);
+  padding: 10px 16px;
+  border-radius: 8px;
+}
+
+.search-box input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-main);
+  font-size: 0.95rem;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.chip:hover, .chip.active {
+  background: var(--accent);
+  color: #050a0e;
+  font-weight: 600;
+  border-color: var(--accent);
+}
+
+.cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
 }
-.feature-card {
-  background: rgba(18, 24, 28, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+
+.card:hover {
+  transform: translateY(-4px);
+  border-color: var(--border-hover);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.card-category {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.card-tag {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.card-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.card-desc {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  flex: 1;
+}
+
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.card-action-btn {
+  background: transparent;
+  border: none;
+  color: #f87171;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.card-action-btn:hover {
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-muted);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-card {
+  background: #111822;
+  border: 1px solid var(--border-hover);
   border-radius: 16px;
-  padding: 32px 24px;
-  transition: transform 0.2s;
+  width: 90%;
+  max-width: 480px;
+  padding: 24px;
 }
-.feature-card:hover { transform: translateY(-4px); }
-.card-icon { font-size: 2rem; margin-bottom: 16px; }
-.feature-card h3 { margin-bottom: 8px; }
-.feature-card p { color: #94a3b8; font-size: 0.92rem; }
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.close-btn {
+  background: transparent;
+  border: none;
+  font-size: 1.5rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.form-group input, .form-group textarea {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.92rem;
+  outline: none;
+}
+
+.form-group input:focus, .form-group textarea:focus {
+  border-color: var(--accent);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.cancel-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.hidden {
+  display: none !important;
+}
+
 .app-footer {
   text-align: center;
-  padding: 40px 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  color: #64748b;
-  font-size: 0.88rem;
+  padding: 32px 24px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.82rem;
 }
+
 @media (max-width: 640px) {
-  .header-container { flex-direction: column; gap: 12px; align-items: center; text-align: center; }
-  .nav-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-  .nav-links a { margin-right: 0; }
-  .cta-button { width: 100%; }
-  .hero-section { margin: 40px auto; }
+  .header-container {
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
 }`,
       },
       {
         path: "script.js",
         language: "javascript",
-        content: `console.log("AutoGenesis Web Application initialized successfully.");
-const actionBtn = document.getElementById("actionBtn");
-if (actionBtn) {
-  actionBtn.addEventListener("click", () => {
-    alert("System active and responding to interactions!");
+        content: `(function() {
+  const config = window.__AUTOGENESIS_CONFIG__ || { storageKey: "autogenesis_generic_items", defaultItems: [] };
+  let items = [];
+
+  function loadItems() {
+    try {
+      const stored = localStorage.getItem(config.storageKey);
+      if (stored) {
+        items = JSON.parse(stored);
+      } else {
+        items = [...config.defaultItems];
+        saveItems();
+      }
+    } catch {
+      items = [...config.defaultItems];
+    }
+  }
+
+  function saveItems() {
+    try {
+      localStorage.setItem(config.storageKey, JSON.stringify(items));
+    } catch {}
+  }
+
+  const cardsGrid = document.getElementById("cardsGrid");
+  const totalCountEl = document.getElementById("totalCount");
+  const searchInput = document.getElementById("searchInput");
+  const filterChips = document.getElementById("filterChips");
+  const emptyState = document.getElementById("emptyState");
+  const newItemBtn = document.getElementById("newItemBtn");
+  const createModal = document.getElementById("createModal");
+  const closeModalBtn = document.getElementById("closeModalBtn");
+  const cancelModalBtn = document.getElementById("cancelModalBtn");
+  const createForm = document.getElementById("createForm");
+
+  let activeCategory = "all";
+  let activeQuery = "";
+
+  function renderCategories() {
+    const categories = Array.from(new Set(items.map(i => i.category))).filter(Boolean);
+    filterChips.innerHTML = \`<button class="chip \${activeCategory === "all" ? "active" : ""}" data-category="all">All (\${items.length})</button>\`;
+    categories.forEach(cat => {
+      const count = items.filter(i => i.category === cat).length;
+      const btn = document.createElement("button");
+      btn.className = \`chip \${activeCategory === cat ? "active" : ""}\`;
+      btn.dataset.category = cat;
+      btn.textContent = \`\${cat} (\${count})\`;
+      filterChips.appendChild(btn);
+    });
+  }
+
+  function renderItems() {
+    const filtered = items.filter(item => {
+      const matchesCat = activeCategory === "all" || item.category.toLowerCase() === activeCategory.toLowerCase();
+      const q = activeQuery.toLowerCase();
+      const matchesQuery = !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.tag.toLowerCase().includes(q);
+      return matchesCat && matchesQuery;
+    });
+
+    totalCountEl.textContent = items.length;
+    cardsGrid.innerHTML = "";
+
+    if (filtered.length === 0) {
+      emptyState.classList.remove("hidden");
+    } else {
+      emptyState.classList.add("hidden");
+      filtered.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = \`
+          <div class="card-top">
+            <span class="card-category">\${item.category}</span>
+            <span class="card-tag">\${item.tag}</span>
+          </div>
+          <h3 class="card-title">\${item.title}</h3>
+          <p class="card-desc">\${item.description}</p>
+          <div class="card-footer">
+            <span style="font-size: 0.78rem; color: #64748b;">ID: \${item.id}</span>
+            <button class="card-action-btn" data-id="\${item.id}">Delete</button>
+          </div>
+        \`;
+        cardsGrid.appendChild(card);
+      });
+    }
+  }
+
+  filterChips.addEventListener("click", (e) => {
+    const target = e.target;
+    if (target.classList.contains("chip")) {
+      activeCategory = target.dataset.category || "all";
+      renderCategories();
+      renderItems();
+    }
   });
-}`,
+
+  searchInput.addEventListener("input", (e) => {
+    activeQuery = e.target.value.trim();
+    renderItems();
+  });
+
+  cardsGrid.addEventListener("click", (e) => {
+    const target = e.target;
+    if (target.classList.contains("card-action-btn")) {
+      const id = target.dataset.id;
+      if (id) {
+        items = items.filter(i => i.id !== id);
+        saveItems();
+        renderCategories();
+        renderItems();
+      }
+    }
+  });
+
+  function openModal() { createModal.classList.remove("hidden"); }
+  function closeModal() {
+    createModal.classList.add("hidden");
+    createForm.reset();
+  }
+
+  newItemBtn.addEventListener("click", openModal);
+  closeModalBtn.addEventListener("click", closeModal);
+  cancelModalBtn.addEventListener("click", closeModal);
+  createModal.addEventListener("click", (e) => {
+    if (e.target === createModal) closeModal();
+  });
+
+  createForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const title = document.getElementById("itemTitle").value.trim();
+    const category = document.getElementById("itemCategory").value.trim();
+    const tag = document.getElementById("itemTag").value.trim();
+    const description = document.getElementById("itemDescription").value.trim();
+
+    if (title && category && description) {
+      const newItem = {
+        id: "item-" + Date.now().toString(36),
+        title,
+        category,
+        tag: tag || "Custom",
+        description,
+      };
+      items.unshift(newItem);
+      saveItems();
+      closeModal();
+      renderCategories();
+      renderItems();
+    }
+  });
+
+  // Initialize
+  loadItems();
+  renderCategories();
+  renderItems();
+})();`,
       },
     ],
-};
+  };
 }
 
 export function generateAutonomousPRD(rawPrompt: string, framework = "html"): string {
@@ -2604,7 +3254,6 @@ export function generateAutonomousPRD(rawPrompt: string, framework = "html"): st
     p.includes("bored") ||
     p.includes("simple game") ||
     p.includes("fun game") ||
-    p.includes("cartoon") ||
     p.includes("balloon") ||
     p.includes("game");
 
@@ -2678,23 +3327,33 @@ Forever-Miss-You/
 `;
   }
 
+  const meta = deriveProjectIdentity(rawPrompt);
+
   return `# Product Requirements Document (PRD)
 
 ## 1. Executive Summary
-- **Product Overview**: ${rawPrompt}
-- **Primary Objective**: Deliver a modern, high-performance web experience optimized for user delight and responsiveness.
+- **Product Name**: ${meta.name}
+- **Domain & Focus**: ${meta.domain}
+- **Prompt Specifications**: ${rawPrompt}
+- **Primary Objective**: Deliver a production-grade, highly responsive web application designed for ${meta.domain.toLowerCase()} with live client state management and rich aesthetics.
 
-## 2. Core Functional Requirements
-- **F1: Responsive Navigation & Hero Section**: Domain-tailored branding and intuitive interaction triggers.
-- **F2: Interactive Feature Grid**: Dynamic cards presenting key functionality with smooth hover micro-interactions.
-- **F3: State Management & Persistence**: Local client state handling for user interactions.
+## 2. Aesthetic Direction & Brand Identity
+- **Color Tokens**: Primary accent ${meta.accentColor} paired with secondary ${meta.secondaryColor} and dark glassmorphic cards.
+- **Typography**: Outfit for high-impact headings and Inter for crisp, accessible UI typography.
+- **Design Philosophy**: Polished dark mode with micro-interactions, responsive grid, and zero external runtime dependencies.
 
-## 3. Architecture & Technical Structure
+## 3. Core Functional Requirements
+- **F1: Real-Time Search & Category Filters**: Client-side multi-parameter filtering across all items.
+- **F2: Dynamic Item Management & Modals**: Interactive modal drawer allowing users to create custom records with real-time DOM hydration.
+- **F3: Local-First State Persistence**: Complete client state stored in browser storage, isolated by unique application namespace.
+- **F4: Live Operational Telemetry**: Dynamic count pills and category distribution badges computed in real time.
+
+## 4. Architecture & Technical Structure
 \`\`\`text
-AutoGenesis-App/
-├── index.html       # Semantic HTML5 document structure
-├── style.css        # Responsive modern design system tokens
-└── script.js        # Client interactivity and event listeners
+${meta.name}/
+├── index.html       # Semantic layout, header controls, search filter panel, modal
+├── style.css        # Glassmorphic tokens, responsive CSS grid, modal overlay styling
+└── script.js        # Reactive state manager, filter listeners, localStorage synchronization
 \`\`\`
 `;
 }
@@ -2732,18 +3391,25 @@ export function generateAutonomousImplementationPlan(rawPrompt: string, prd: str
 `;
   }
 
-  return `# Technical Implementation Plan
+  const meta = deriveProjectIdentity(rawPrompt);
 
-## 1. Architectural Foundation & Tokens
-- Design system token setup (color palettes, fluid typography, spacing units).
-- HTML5 semantic structure with responsive mobile-first viewport configurations.
+  return `# Technical Implementation Plan: ${meta.name}
+
+## 1. Architectural Foundation & Color Tokens
+- Design system token setup tailored to ${meta.domain} (Primary: ${meta.accentColor}, Background: ${meta.bgDark}).
+- Typography integration with Google Fonts Outfit and Inter.
+- Mobile-first responsive grid container setup.
 
 ## 2. Component Implementation & Styling
-- Header, Hero section, and primary interactive containers.
-- Modern CSS styling, glassmorphic card borders, and keyframe transitions.
+- Application header with brand badge and real-time item counter.
+- Interactive search and filter chips bar with active state toggles.
+- Glassmorphic card grid with delete and status action triggers.
+- Accessible modal dialog for adding new items with client-side form validation.
 
-## 3. Client Logic & Interactivity
-- Interactive event handlers, modal dialogues, and responsive controls.
-- Zero external runtime dependencies for maximum reliability.
+## 3. Reactive State Management & Interactivity
+- Local-first reactive state engine with isolated persistence key (\`${meta.name.toLowerCase().replace(/[^a-z0-9]/g, "_")}\`).
+- Event listeners for live query searching and category chip filtering.
+- Zero external runtime library dependencies for guaranteed offline/Vercel execution.
 `;
 }
+
