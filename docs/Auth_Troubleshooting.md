@@ -77,3 +77,27 @@ Returns:
 }
 ```
 *(No tokens, passwords, cookies, or secrets are ever exposed).*
+
+---
+
+## 5. Vercel Deployment Protection vs. AutoGenesis Users
+
+### Error Message / Symptom
+```text
+You can only share with 1 external collaborator at a time on Hobby.
+Upgrade to Pro for unlimited external collaborators.
+```
+Or visitors are met with a Vercel-branded "Request Access" prompt before reaching AutoGenesis.
+
+### Cause
+AutoGenesis users are **application users** managed by Supabase Auth (`auth.users`), NOT Vercel team/external collaborators. 
+When Vercel's platform-level **Deployment Protection (Vercel Authentication)** is enabled on the project or when preview URLs are accessed on Hobby plans, Vercel intercepts the request at the edge and enforces collaborator limits.
+
+### Resolution (Do NOT Upgrade to Pro; Do NOT Add Users as Collaborators)
+1. Open the [Vercel Dashboard](https://vercel.com) → AutoGenesis Project → **Settings** → **Deployment Protection**.
+2. Set **Vercel Authentication** to **Disabled**.
+3. Ensure **Password Protection** and **Trusted IPs** are **Disabled**.
+4. In **Settings** → **Domains**, ensure your production domain (`autogenesis.vercel.app` or custom domain) is mapped to the `main` branch.
+5. In Supabase Dashboard → **Authentication** → **URL Configuration**, add your production domain to the **Redirect URLs**.
+6. Normal internet users can now reach `/` and `/login` directly without any administrator intervention. Application route security continues to be enforced by Next.js SSR middleware and PostgreSQL RLS.
+
