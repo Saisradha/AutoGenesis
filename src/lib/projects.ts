@@ -13,6 +13,7 @@ export interface ListProjectsOptions {
   showArchived?: boolean;
   showDeleted?: boolean;
   includeArchived?: boolean;
+  userId?: string;
 }
 
 export async function listProjects(
@@ -20,6 +21,10 @@ export async function listProjects(
   options?: ListProjectsOptions
 ): Promise<Project[]> {
   let query = supabase.from("projects").select("*");
+
+  if (options?.userId) {
+    query = query.eq("user_id", options.userId);
+  }
 
   if (!options?.showDeleted) {
     query = query.is("deleted_at", null);

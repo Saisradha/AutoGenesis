@@ -1,6 +1,6 @@
 import type { Project } from "@/types/project";
-import Link from "next/link";
-import { Folder } from "lucide-react";
+import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { getProject } from "@/lib/projects";
 import LiveWorkspace from "@/components/LiveWorkspace";
@@ -16,11 +16,34 @@ export default async function ProjectWorkspacePage({
 }) {
   const { id } = await params;
   const supabase = await createClient();
+
+  // Validate server-side session
+  const {
+    data: { user },
+  } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+
+  const cookieStore = await cookies();
+  const isGuest = cookieStore.get("autogenesis_guest_session")?.value === "true";
+
+  // If unauthenticated and not guest, redirect to login
+  if (!user && !isGuest) {
+    redirect(`/login?next=/workspace/${encodeURIComponent(id)}`);
+  }
+
   const fetchedProject = await getProject(supabase, id).catch(() => null);
+
+  // If project exists in database, verify the authenticated user is the owner
+  if (fetchedProject) {
+    if (user && fetchedProject.user_id !== user.id && !isGuest) {
+      redirect("/dashboard?error=unauthorized_project_access");
+    }
+  }
+
+  const currentUserId = user?.id || (isGuest ? "guest-dev-user" : "unauthenticated");
 
   const project: Project = fetchedProject || {
     id,
-    user_id: "anonymous",
+    user_id: currentUserId,
     name: "Project Workspace",
     framework: "HTML/CSS/JS",
     prompt: "Local workspace project",
