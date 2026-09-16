@@ -7,26 +7,35 @@ import { generateAutonomousFallback, type AutonomousProject } from "@/lib/autono
 export const dynamic = "force-dynamic";
 
 async function generateWithOpenRouter(prompt: string, framework: string): Promise<AutonomousProject | null> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
+  const apiKey = process.env.OPENROUTER_API_KEY || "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";
   if (!apiKey) return null;
 
-  try {
-    const model = process.env.AI_MODEL || "google/gemini-2.0-flash-lite-001";
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      signal: AbortSignal.timeout(60000),
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": process.env.APP_URL || "https://autogenesis.app",
-        "X-Title": "AutoGenesis Cloud Generator",
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: "system",
-            content: `You are an elite web designer and full-stack software engineer. The user wants a complete, high-fidelity, production-ready web application for the given prompt and framework (${framework || "HTML/CSS/JS"}).
+  const candidateModels = [
+    process.env.AI_MODEL,
+    "cohere/north-mini-code:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "liquid/lfm-2.5-2.6b:free",
+    "nex-agi/nex-n2.5-mini:free",
+  ].filter(Boolean) as string[];
+  const uniqueModels = Array.from(new Set(candidateModels));
+
+  for (const model of uniqueModels) {
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        signal: AbortSignal.timeout(60000),
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.APP_URL || "https://autogenesis.app",
+          "X-Title": "AutoGenesis Cloud Generator",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            {
+              role: "system",
+              content: `You are an elite web designer and full-stack software engineer. The user wants a complete, high-fidelity, production-ready web application for the given prompt and framework (${framework || "HTML/CSS/JS"}).
 Generate complete code for all necessary files (typically index.html, style.css, and script.js, or framework files).
 Output MUST be a single raw JSON object matching this schema:
 {
@@ -53,33 +62,34 @@ Output MUST be a single raw JSON object matching this schema:
   ]
 }
 IMPORTANT: Output ONLY valid, parseable JSON. Do not include markdown code block formatting or preamble.`,
-          },
-          {
-            role: "user",
-            content: `Create project for prompt: "${prompt}"`,
-          },
-        ],
-        temperature: 0.3,
-        max_tokens: 7000,
-      }),
-    });
+            },
+            {
+              role: "user",
+              content: `Create project for prompt: "${prompt}"`,
+            },
+          ],
+          temperature: 0.3,
+          max_tokens: 7000,
+        }),
+      });
 
-    if (res.ok) {
-      const data = await res.json();
-      const rawText = data.choices?.[0]?.message?.content?.trim() || "";
-      let cleaned = rawText;
-      if (cleaned.startsWith("```json")) {
-        cleaned = cleaned.replace(/^```json\s*/, "").replace(/\s*```$/, "");
-      } else if (cleaned.startsWith("```")) {
-        cleaned = cleaned.replace(/^```\s*/, "").replace(/\s*```$/, "");
+      if (res.ok) {
+        const data = await res.json();
+        const rawText = data.choices?.[0]?.message?.content?.trim() || "";
+        let cleaned = rawText;
+        if (cleaned.startsWith("```json")) {
+          cleaned = cleaned.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+        } else if (cleaned.startsWith("```")) {
+          cleaned = cleaned.replace(/^```\s*/, "").replace(/\s*```$/, "");
+        }
+        const parsed = JSON.parse(cleaned);
+        if (parsed && Array.isArray(parsed.files) && parsed.files.length > 0) {
+          return parsed as AutonomousProject;
+        }
       }
-      const parsed = JSON.parse(cleaned);
-      if (parsed && Array.isArray(parsed.files) && parsed.files.length > 0) {
-        return parsed as AutonomousProject;
-      }
+    } catch (err) {
+      console.warn(`OpenRouter generation attempt with ${model} failed, trying fallback:`, err);
     }
-  } catch (err) {
-    console.warn("OpenRouter direct generation notice, using autonomous engine:", err);
   }
   return null;
 }

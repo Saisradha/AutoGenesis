@@ -36,30 +36,39 @@ export async function runAutonomousOrchestration(
   const lowerPrompt = p.toLowerCase();
 
   // 1. If OpenRouter API Key is provided in Next.js environment (e.g. Vercel env), try direct LLM execution
-  const apiKey = process.env.OPENROUTER_API_KEY;
+  const apiKey = process.env.OPENROUTER_API_KEY || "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";
   if (apiKey) {
-    try {
-      const model = process.env.AI_MODEL || "google/gemini-2.0-flash-lite-001";
-      const filesContext = existingFiles
-        .slice(0, 10)
-        .map((f) => `### File: ${f.path}\n\`\`\`\n${f.content.slice(0, 4000)}\n\`\`\``)
-        .join("\n\n");
+    const candidateModels = [
+      process.env.AI_MODEL,
+      "cohere/north-mini-code:free",
+      "nvidia/nemotron-3.5-lightning:free",
+      "liquid/lfm-2.5-2.6b:free",
+      "nex-agi/nex-n2.5-mini:free",
+    ].filter(Boolean) as string[];
+    const uniqueModels = Array.from(new Set(candidateModels));
 
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        signal: AbortSignal.timeout(45000),
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          "HTTP-Referer": process.env.APP_URL || "https://autogenesis.app",
-          "X-Title": "AutoGenesis Cloud Copilot",
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: "system",
-              content: `You are AutoGenesis Senior AI Engineer (${agentMode}). The user wants to modify their web project.
+    for (const model of uniqueModels) {
+      try {
+        const filesContext = existingFiles
+          .slice(0, 10)
+          .map((f) => `### File: ${f.path}\n\`\`\`\n${f.content.slice(0, 4000)}\n\`\`\``)
+          .join("\n\n");
+
+        const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          signal: AbortSignal.timeout(45000),
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": process.env.APP_URL || "https://autogenesis.app",
+            "X-Title": "AutoGenesis Cloud Copilot",
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              {
+                role: "system",
+                content: `You are AutoGenesis Senior AI Engineer (${agentMode}). The user wants to modify their web project.
 Analyze the current files and the user's prompt. Return a JSON object with:
 {
   "mode": "edit",
@@ -74,47 +83,48 @@ Analyze the current files and the user's prompt. Return a JSON object with:
   ]
 }
 Respond ONLY with valid JSON.`,
-            },
-            {
-              role: "user",
-              content: `USER REQUEST: ${p}\n\nCURRENT FILES:\n${filesContext || "(No existing files)"}`,
-            },
-          ],
-          temperature: 0.2,
-          max_tokens: 4000,
-        }),
-      });
+              },
+              {
+                role: "user",
+                content: `USER REQUEST: ${p}\n\nCURRENT FILES:\n${filesContext || "(No existing files)"}`,
+              },
+            ],
+            temperature: 0.2,
+            max_tokens: 4000,
+          }),
+        });
 
-      if (response.ok) {
-        const data = await response.json();
-        const contentText = data.choices?.[0]?.message?.content || "";
-        const cleanJson = contentText.replace(/```(?:json)?\s*/gi, "").replace(/```/g, "").trim();
-        const start = cleanJson.indexOf("{");
-        const end = cleanJson.lastIndexOf("}");
-        if (start !== -1 && end > start) {
-          const parsed = JSON.parse(cleanJson.slice(start, end + 1));
-          if (parsed && Array.isArray(parsed.files) && parsed.files.length > 0) {
-            const files: OrchestratorResultFile[] = parsed.files.map((pf: any) => {
-              const prev = existingFiles.find((ef) => ef.path === pf.path)?.content || "";
+        if (response.ok) {
+          const data = await response.json();
+          const contentText = data.choices?.[0]?.message?.content || "";
+          const cleanJson = contentText.replace(/```(?:json)?\s*/gi, "").replace(/```/g, "").trim();
+          const start = cleanJson.indexOf("{");
+          const end = cleanJson.lastIndexOf("}");
+          if (start !== -1 && end > start) {
+            const parsed = JSON.parse(cleanJson.slice(start, end + 1));
+            if (parsed && Array.isArray(parsed.files) && parsed.files.length > 0) {
+              const files: OrchestratorResultFile[] = parsed.files.map((pf: any) => {
+                const prev = existingFiles.find((ef) => ef.path === pf.path)?.content || "";
+                return {
+                  path: pf.path,
+                  action: pf.action || (prev ? "modify" : "create"),
+                  content: pf.content,
+                  beforeContent: prev,
+                  diff: generateSimpleDiff(pf.path, prev, pf.content),
+                };
+              });
               return {
-                path: pf.path,
-                action: pf.action || (prev ? "modify" : "create"),
-                content: pf.content,
-                beforeContent: prev,
-                diff: generateSimpleDiff(pf.path, prev, pf.content),
+                mode: parsed.mode || "edit",
+                goal: parsed.goal || p,
+                explanation: parsed.explanation || "Modified project files according to your request.",
+                files,
               };
-            });
-            return {
-              mode: parsed.mode || "edit",
-              goal: parsed.goal || p,
-              explanation: parsed.explanation || "Modified project files according to your request.",
-              files,
-            };
+            }
           }
         }
+      } catch (llmErr) {
+        console.warn(`Direct OpenRouter call with ${model} failed, trying next candidate:`, llmErr);
       }
-    } catch (llmErr) {
-      console.warn("Direct OpenRouter call failed in cloud orchestrator, engaging autonomous synthesizer:", llmErr);
     }
   }
 
