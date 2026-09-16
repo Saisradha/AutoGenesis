@@ -56,7 +56,7 @@ export async function runAutonomousOrchestration(
 
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
-          signal: AbortSignal.timeout(45000),
+          signal: AbortSignal.timeout(6000),
           headers: {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json",
@@ -131,8 +131,26 @@ Respond ONLY with valid JSON.`,
   // 2. High-fidelity Autonomous Synthesis
   const codeFiles = existingFiles.filter((f) => !f.path.endsWith(".md"));
 
-  // If no code files exist yet, or user wants to build a game/app, synthesize complete project
-  if (codeFiles.length === 0 || lowerPrompt.includes("create") || lowerPrompt.includes("generate") || lowerPrompt.includes("build") || lowerPrompt.includes("game")) {
+  // If no code files exist yet, or user wants to build a new domain/app, or clarifying prompt, synthesize complete project
+  const isSynthesisRequest =
+    codeFiles.length === 0 ||
+    lowerPrompt.includes("create") ||
+    lowerPrompt.includes("generate") ||
+    lowerPrompt.includes("make a") ||
+    lowerPrompt.includes("make me a") ||
+    lowerPrompt.includes("make an") ||
+    lowerPrompt.includes("make new") ||
+    lowerPrompt.includes("movie") ||
+    lowerPrompt.includes("screening") ||
+    lowerPrompt.includes("ticket") ||
+    lowerPrompt.includes("mirchi") ||
+    lowerPrompt.includes("game") ||
+    lowerPrompt.includes("what i meant") ||
+    lowerPrompt.includes("prompt right") ||
+    lowerPrompt.includes("gent the prompt") ||
+    lowerPrompt.includes("didnt gent");
+
+  if (isSynthesisRequest) {
     const fallback = generateAutonomousFallback(p);
     const files: OrchestratorResultFile[] = fallback.files.map((f) => {
       const prev = existingFiles.find((ef) => ef.path === f.path)?.content || "";

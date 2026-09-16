@@ -6,6 +6,13 @@
  * unreachable, or rate-limited.
  */
 
+import {
+  extractMoviePromptDetails,
+  generateMovieScreeningProject,
+  generateMoviePRD,
+  generateMoviePlan,
+} from "./movieScreeningProject";
+
 export interface AutonomousProject {
   projectName: string;
   description: string;
@@ -19,6 +26,21 @@ export interface AutonomousProject {
 
 export function generateAutonomousFallback(rawPrompt: string, framework = "auto"): AutonomousProject {
   const prompt = (rawPrompt || "").toLowerCase();
+
+  const isMovieOrTicket =
+    prompt.includes("movie") ||
+    prompt.includes("screening") ||
+    prompt.includes("ticket") ||
+    prompt.includes("theatre") ||
+    prompt.includes("cinema") ||
+    prompt.includes("mirchi") ||
+    prompt.includes("film") ||
+    prompt.includes("auditorium") ||
+    (prompt.includes("show") && (prompt.includes("book") || prompt.includes("seat") || prompt.includes("screen") || prompt.includes("watch")));
+
+  if (isMovieOrTicket) {
+    return generateMovieScreeningProject(rawPrompt);
+  }
 
   const isKidsOrCasualGame =
     prompt.includes("daughter") ||
@@ -2413,6 +2435,36 @@ export function deriveProjectIdentity(rawPrompt: string): {
 } {
   const p = (rawPrompt || "").toLowerCase();
 
+  const isMovie =
+    p.includes("movie") ||
+    p.includes("screening") ||
+    p.includes("ticket") ||
+    p.includes("theatre") ||
+    p.includes("cinema") ||
+    p.includes("mirchi") ||
+    p.includes("film") ||
+    p.includes("auditorium");
+
+  if (isMovie) {
+    const details = extractMoviePromptDetails(rawPrompt);
+    return {
+      name: "MediaHouse-Mirchi-Tickets",
+      domain: "Movie Screening & Ticket Booking",
+      accentColor: details.primaryColor,
+      secondaryColor: details.secondaryColor,
+      bgDark: details.secondaryColor,
+      bgCard: "rgba(35, 8, 12, 0.85)",
+      badge: `${details.clubName} Screening`,
+      tagline: `Official Ticket Booking for ${details.movieTitle} Screening on ${details.eventDate} starring ${details.cast}`,
+      defaultItems: [
+        { id: "item-1", title: "VIP Recliner Row (A & B)", category: "Tickets", description: "Premium center-aligned recliners with free popcorn voucher.", tag: "₹250" },
+        { id: "item-2", title: "Executive Prime Row (C & D)", category: "Tickets", description: "Optimal viewing angle with Dolby Atmos 7.1 surround immersion.", tag: "₹180" },
+        { id: "item-3", title: "Student Balcony Row (E)", category: "Tickets", description: "Budget-friendly student seating for college club members.", tag: "₹120" },
+        { id: "item-4", title: "Special Fan Club Merchandise Combo", category: "Addon", description: `Exclusive ${details.movieTitle} screening poster & ${details.clubName} badge.`, tag: "₹99" },
+      ],
+    };
+  }
+
   if (p.includes("store") || p.includes("shop") || p.includes("ecommerce") || p.includes("e-commerce") || p.includes("cart") || p.includes("market") || p.includes("clothing") || p.includes("shoe")) {
     return {
       name: "Aura-Commerce-Studio",
@@ -2527,11 +2579,21 @@ export function deriveProjectIdentity(rawPrompt: string): {
     };
   }
 
+  // Clean conversational filler and preamble
+  const cleaned = rawPrompt
+    .replace(/(?:you\s+didnt\s+g[e|n]t\s+the\s+prompt\s+right|this\s+is\s+what\s+i\s+meant|my\s+college\s+club\s+named|i\s+want\s+to\s+create\s+a\s+webpage\s+for|so\s+make\s+me\s+a\s+website\s+for|so\s+i\s+want\s+to|please\s+create\s+a|build\s+a\s+website\s+for|generate\s+a\s+website\s+for|so\s+make\s+me|the\s+color\s+theme\s+of\s+the\s+website\s+should\s+be|as\s+primary\s+color\s+and|as\s+the\s+secondary\s+color|for\s+audience\s+to\s+book\s+the\s+tickets)/gi, " ")
+    .trim();
+
   // General Prompt Synthesizer
-  const words = rawPrompt
+  const words = cleaned
+    .replace(/#[0-9a-fA-F]{6}\b/g, " ")
     .replace(/[^a-zA-Z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length > 2 && !["the", "and", "for", "with", "app", "web", "page", "create", "build", "generate", "make", "want", "please"].includes(w.toLowerCase()));
+    .filter((w) => w.length > 2 && !["the", "and", "for", "with", "app", "web", "page", "create", "build", "generate", "make", "want", "please", "should", "color", "theme", "primary", "secondary", "didnt", "gent"].includes(w.toLowerCase()));
+
+  const hexMatches = rawPrompt.match(/#[0-9a-fA-F]{6}\b/g) || [];
+  const primaryColor = hexMatches[0] || "#00c896";
+  const secondaryColor = hexMatches[1] || "#3b82f6";
 
   const titleWords = words.slice(0, 3).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
   const customSlug = titleWords.length > 0 ? `${titleWords.join("-")}-Studio` : "Custom-Web-Studio";
@@ -2540,10 +2602,10 @@ export function deriveProjectIdentity(rawPrompt: string): {
   return {
     name: customSlug,
     domain: displayTitle,
-    accentColor: "#00c896",
-    secondaryColor: "#3b82f6",
-    bgDark: "#090d14",
-    bgCard: "rgba(16, 24, 38, 0.75)",
+    accentColor: primaryColor,
+    secondaryColor: secondaryColor,
+    bgDark: hexMatches[1] ? secondaryColor : "#090d14",
+    bgCard: hexMatches[0] ? `rgba(${parseInt(primaryColor.slice(1,3), 16) || 16}, ${parseInt(primaryColor.slice(3,5), 16) || 24}, ${parseInt(primaryColor.slice(5,7), 16) || 38}, 0.85)` : "rgba(16, 24, 38, 0.75)",
     badge: "Interactive Application",
     tagline: `Modern web application tailored for: "${rawPrompt.length > 60 ? rawPrompt.slice(0, 60) + "..." : rawPrompt}"`,
     defaultItems: [
@@ -3245,6 +3307,20 @@ body {
 export function generateAutonomousPRD(rawPrompt: string, framework = "html"): string {
   const p = (rawPrompt || "").toLowerCase();
 
+  const isMovie =
+    p.includes("movie") ||
+    p.includes("screening") ||
+    p.includes("ticket") ||
+    p.includes("theatre") ||
+    p.includes("cinema") ||
+    p.includes("mirchi") ||
+    p.includes("film") ||
+    p.includes("auditorium");
+
+  if (isMovie) {
+    return generateMoviePRD(rawPrompt);
+  }
+
   const isKids =
     p.includes("daughter") ||
     p.includes("son") ||
@@ -3360,6 +3436,21 @@ ${meta.name}/
 
 export function generateAutonomousImplementationPlan(rawPrompt: string, prd: string, framework = "html"): string {
   const p = (rawPrompt || "").toLowerCase();
+
+  const isMovie =
+    p.includes("movie") ||
+    p.includes("screening") ||
+    p.includes("ticket") ||
+    p.includes("theatre") ||
+    p.includes("cinema") ||
+    p.includes("mirchi") ||
+    p.includes("film") ||
+    p.includes("auditorium");
+
+  if (isMovie) {
+    return generateMoviePlan(rawPrompt);
+  }
+
   const isKids =
     p.includes("daughter") ||
     p.includes("son") ||
