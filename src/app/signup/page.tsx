@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight, Mail, User, Eye, EyeOff, Sparkles, CheckCircle2, Zap, ExternalLink, Loader2 } from "lucide-react";
+import { ArrowRight, Mail, User, Eye, EyeOff, Sparkles, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { LogoIcon } from "@/components/Logo";
 import { logSafeAuthDiagnostic, classifyAuthError } from "@/lib/authErrorMapper";
@@ -216,14 +216,6 @@ function SignUpContent() {
     } catch {}
   };
 
-  /* Guest developer mode bypass */
-  const handleGuestLogin = () => {
-    document.cookie = "autogenesis_guest_session=true; path=/; max-age=86400; SameSite=Lax";
-    try {
-      localStorage.setItem("autogenesis_guest_session", "true");
-    } catch {}
-    router.push(dashboardDestination);
-  };
 
   useEffect(() => {
     if (!supabase) return;
@@ -530,29 +522,7 @@ function SignUpContent() {
                           <ExternalLink style={{ width: 13, height: 13 }} />
                           Open Supabase Dashboard to Unpause Project
                         </a>
-                        <button
-                          type="button"
-                          onClick={handleGuestLogin}
-                          style={{
-                            width: "100%",
-                            padding: "9px 14px",
-                            borderRadius: 10,
-                            border: "1px solid rgba(0,200,150,0.4)",
-                            background: "rgba(0,200,150,0.15)",
-                            color: "#00C896",
-                            fontWeight: 700,
-                            fontSize: 12,
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 6,
-                            transition: "all 0.2s ease",
-                          }}
-                        >
-                          <Zap style={{ width: 14, height: 14 }} />
-                          ⚡ Continue in Guest Developer Mode
-                        </button>
+
                       </div>
                     )}
                   </motion.div>
@@ -673,30 +643,7 @@ function SignUpContent() {
                 </Link>
               </div>
 
-              {/* Guest bypass */}
-              <div style={{ marginTop: 12, textAlign: "center" }}>
-                <button
-                  type="button"
-                  onClick={handleGuestLogin}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: "rgba(255,255,255,0.4)",
-                    fontSize: 12,
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                    textDecoration: "underline",
-                    transition: "color 0.2s",
-                  }}
-                  onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "#00C896"; }}
-                  onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.4)"; }}
-                >
-                  <Zap style={{ width: 12, height: 12, color: "#00C896" }} />
-                  <span>Or continue as Guest Developer (Offline Mode)</span>
-                </button>
-              </div>
+
             </div>
           </div>
 
