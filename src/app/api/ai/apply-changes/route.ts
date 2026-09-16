@@ -34,21 +34,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "projectId and changes are required" }, { status: 400 });
     }
 
-    // 1. Call Express to apply changes on local disk and run git commit
-    const response = await backendFetch("/api/ai/apply-changes", {
-      method: "POST",
-      body: { projectId, changes, commitMessage, remoteUrl },
-    });
+    // 1. Attempt Express backend for local disk git commit if available
+    let resData: any = { success: true, committed: false };
+    try {
+      const response = await backendFetch("/api/ai/apply-changes", {
+        method: "POST",
+        body: { projectId, changes, commitMessage, remoteUrl },
+      });
 
-    if (!response.ok) {
-      const errorMsg = await response.text();
-      return NextResponse.json({ error: errorMsg }, { status: response.status });
-    }
-
-    const resData = await response.json();
-
-    if (resData.success === false && resData.error === "validation_failed") {
-      return NextResponse.json(resData);
+      if (response && response.ok) {
+        resData = await response.json();
+        if (resData.success === false && resData.error === "validation_failed") {
+          return NextResponse.json(resData);
+        }
+      }
+    } catch (backendErr) {
+      console.warn("Express backend unavailable for disk git commit; persisting directly to Supabase virtual filesystem:", backendErr);
     }
 
     // 2. Persist to Supabase Virtual Filesystem (files table)
