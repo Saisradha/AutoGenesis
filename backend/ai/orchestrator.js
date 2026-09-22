@@ -388,7 +388,7 @@ function runBuildValidation(projectId) {
 
     const command = hasTsConfig ? "npx tsc --noEmit" : "npm run build";
 
-    console.log(`[Build Validation] Running check: "${command}"`);
+    console.log(`[Build Validation] Running check: "${command}" (timeout: 30s)`);
     terminalService.runCommand(
       projectId,
       command,
@@ -399,8 +399,10 @@ function runBuildValidation(projectId) {
           code: exitData.code,
           output: exitData.output,
           duration: exitData.duration,
+          timedOut: exitData.timedOut,
         });
-      }
+      },
+      30000
     );
   });
 }

@@ -1267,17 +1267,39 @@ app.post("/api/terminal/kill", (req, res) => {
 });
 
 // ── Phase 5 Active SSE Orchestrations Registry (Resilient Reconnect) ───────────────
+// ── Phase 5 Active SSE Orchestrations Registry (Resilient Reconnect) ───────────────
 const activeOrchestrations = new Map();
 
 function getActiveOrchestrationForProject(projectId) {
   const now = Date.now();
+  const deadlineMs = aiModels.ORCHESTRATION_DEADLINE_MS || 180000;
+
   for (const [id, record] of activeOrchestrations.entries()) {
     if (record.projectId === projectId) {
-      // Auto-prune tasks older than 3 minutes (180s) to prevent zombie states
-      if (now - record.startTime > 180 * 1000) {
-        console.log(`[Orchestrator Registry] Pruning expired task ${id} for project ${projectId} (ran >180s)`);
-        record.status = "error";
-        record.error = "Orchestration timed out after 180 seconds";
+      // Auto-prune tasks older than orchestration deadline to prevent zombie states
+      if (now - record.startTime > deadlineMs) {
+        console.log(`[Orchestrator Registry] Expiring timed-out task ${id} for project ${projectId} (ran >${deadlineMs / 1000}s)`);
+        record.status = "timeout";
+        record.error = "Generation reached the maximum execution deadline (180s). Partial progress has been saved to your workspace.";
+        
+        // Clean up any child processes for this project
+        terminalService.killAllProjectProcesses(projectId);
+
+        // Notify attached clients cleanly
+        for (const c of record.clients) {
+          try {
+            c.write(`data: ${JSON.stringify({
+              type: "timeout",
+              code: aiModels.ErrorCodes.ORCHESTRATION_TIMEOUT,
+              message: record.error,
+              executionId: id,
+              correlationId: record.correlationId,
+            })}\n\n`);
+            c.write("data: [DONE]\n\n");
+            c.end();
+          } catch (_) {}
+        }
+        record.clients.clear();
         activeOrchestrations.delete(id);
         continue;
       }
@@ -1290,11 +1312,14 @@ function getActiveOrchestrationForProject(projectId) {
 }
 
 function broadcastOrchEvent(record, payload) {
-  record.events.push(payload);
+  const eventPayload = {
+    ...payload,
+    correlationId: record.correlationId || payload.correlationId,
+  };
+  record.events.push(eventPayload);
   try {
-    const dataStr = `data: ${JSON.stringify(payload)}\n\n`;
+    const dataStr = `data: ${JSON.stringify(eventPayload)}\n\n`;
     const clientCount = record.clients.size;
-    console.log(`[SSE Broadcast] type=${payload.type}, clients=${clientCount}, dataLen=${dataStr.length}`);
     let writeSuccess = 0;
     let writeFail = 0;
     for (const clientRes of record.clients) {
@@ -1306,7 +1331,6 @@ function broadcastOrchEvent(record, payload) {
         console.error(`[SSE Broadcast] Write failed for client:`, err.message);
       }
     }
-    console.log(`[SSE Broadcast] Wrote to ${writeSuccess}/${clientCount} clients (${writeFail} failed)`);
   } catch (serializeErr) {
     console.error(`[SSE Broadcast] JSON.stringify FAILED for type=${payload.type}:`, serializeErr.message);
   }
@@ -1324,6 +1348,7 @@ app.get("/api/ai/orchestrate/active", (req, res) => {
       return res.json({
         active: record.status === "running",
         executionId: record.executionId,
+        correlationId: record.correlationId,
         status: record.status,
         currentStep: record.currentStep,
         currentMessage: record.currentMessage,
@@ -1340,10 +1365,24 @@ app.get("/api/ai/orchestrate/active", (req, res) => {
   }
 });
 
-// ── REST API: POST /api/ai/orchestrate (Phase 5 SSE with Reconnect Support) ──
+// ── REST API: POST /api/ai/orchestrate (Phase 5 SSE with Reconnect Support & Idempotency) ──
 app.post("/api/ai/orchestrate", async (req, res) => {
   try {
-    const { projectId, prompt, memoryItems, agentMode, executionId: requestedExecutionId } = req.body;
+    const correlationId =
+      req.headers["x-correlation-id"] ||
+      req.body?.correlationId ||
+      `corr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    res.setHeader("X-Correlation-Id", correlationId);
+
+    const {
+      projectId,
+      prompt,
+      memoryItems,
+      agentMode,
+      executionId: requestedExecutionId,
+      idempotencyKey,
+    } = req.body;
+
     if (!projectId && !requestedExecutionId) {
       return res.status(400).json({ error: "projectId or executionId is required" });
     }
@@ -1354,14 +1393,32 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
+      "X-Correlation-Id": correlationId,
     });
     res.flushHeaders();
 
-    // Check if re-attaching to existing active orchestration:
-    // Only re-attach if explicitly requested via executionId OR if no new prompt was sent (e.g. passive reconnection polling)
+    // 1. Idempotency & Re-attachment check:
+    // If client provides executionId, or an identical request is already running, re-attach instead of duplicating work.
     let record = requestedExecutionId ? activeOrchestrations.get(requestedExecutionId) : null;
     if (!record && projectId && !prompt) {
       record = getActiveOrchestrationForProject(projectId);
+    }
+
+    // Idempotency: Deduplicate identical rapid clicks or matching idempotencyKey
+    if (!record && projectId && prompt) {
+      const priorRunning = getActiveOrchestrationForProject(projectId);
+      if (
+        priorRunning &&
+        ((idempotencyKey && priorRunning.idempotencyKey === idempotencyKey) ||
+          (priorRunning.prompt &&
+            priorRunning.prompt.trim() === prompt.trim() &&
+            Date.now() - priorRunning.startTime < 15000))
+      ) {
+        console.log(
+          `[Orchestrator] Duplicate request detected for project ${projectId} (idempotency key / identical prompt). Attaching to active execution ${priorRunning.executionId} [${correlationId}]`
+        );
+        record = priorRunning;
+      }
     }
 
     if (record) {
@@ -1389,7 +1446,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       }
 
       // If execution finished while client was disconnected, close stream
-      if (record.status === "completed" || record.status === "error") {
+      if (record.status === "completed" || record.status === "error" || record.status === "timeout") {
         clearInterval(heartbeat);
         record.clients.delete(res);
         res.write("data: [DONE]\n\n");
@@ -1398,16 +1455,17 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       return;
     }
 
-    // If a new prompt is submitted while an earlier task is running, cancel/supersede the old task
+    // If a fundamentally different prompt is submitted while an earlier task is running, supersede the old task
     if (projectId && prompt) {
       const priorRunning = getActiveOrchestrationForProject(projectId);
       if (priorRunning) {
         console.log(`[Orchestrator] Superseding prior task ${priorRunning.executionId} with new user instruction: "${prompt.slice(0, 60)}"`);
         priorRunning.status = "error";
         priorRunning.error = "Superseded by new user instruction";
+        terminalService.killAllProjectProcesses(projectId);
         for (const c of priorRunning.clients) {
           try {
-            c.write(`data: ${JSON.stringify({ type: "error", message: "Superseded by new user instruction" })}\n\n`);
+            c.write(`data: ${JSON.stringify({ type: "error", message: "Superseded by new user instruction", correlationId })}\n\n`);
             c.write("data: [DONE]\n\n");
             c.end();
           } catch (e) {}
@@ -1419,7 +1477,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
 
     // No existing orchestration running: start new task
     if (!projectId || !prompt) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: "projectId and prompt are required" })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "error", message: "projectId and prompt are required", correlationId })}\n\n`);
       res.write("data: [DONE]\n\n");
       return res.end();
     }
