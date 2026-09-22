@@ -151,6 +151,11 @@ Detailed SaaS documentation files are available in this `/docs` directory:
 - [25. Known Limitations](file:///c:/Mini-project_/AutoGenesis/docs/Known-Limitations.md)
 - [26. Troubleshooting Guide](file:///c:/Mini-project_/AutoGenesis/docs/Troubleshooting.md)
 - [27. Developer Guide](file:///c:/Mini-project_/AutoGenesis/docs/Developer-Guide.md)
+- [28. Architecture Audit & Scalability Roadmap](file:///c:/Mini-project_/AutoGenesis/docs/architecture/current-architecture.md)
+  - [Current-State Architecture Audit](file:///c:/Mini-project_/AutoGenesis/docs/architecture/current-architecture.md)
+  - [Scalability & Distributed Systems Audit](file:///c:/Mini-project_/AutoGenesis/docs/architecture/scalability-audit.md)
+  - [Target Scalable Architecture](file:///c:/Mini-project_/AutoGenesis/docs/architecture/future-architecture.md)
+  - [Infrastructure Roadmap & Maturity Model](file:///c:/Mini-project_/AutoGenesis/docs/architecture/infrastructure-roadmap.md)
 
 ---
 
