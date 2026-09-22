@@ -295,3 +295,42 @@ graph LR
    - Verified active and enforced across all public tables with `auth.uid() = user_id`.
 4. **Child Process Execution**:
    - `gitService.js` and `terminal.js` invoke shell execution (`execSync`, `spawn`). Paths and parameters are sanitized with normalization, but container sandboxing is strongly advised to prevent arbitrary execution outside project workspace folders.
+
+---
+
+## 10. Phase 1 Implementation Summary (Reliability, Security & Fast Failover)
+
+Phase 1 addressed immediate operational vulnerabilities, hardcoded credentials, unbounded AI timeouts, and unmanaged child processes without introducing distributed infrastructure dependencies (Redis, BullMQ, Docker).
+
+### 10.1 Key Changes Implemented
+
+| Component | Audit Problem | Phase 1 Implementation |
+| :--- | :--- | :--- |
+| **API Key Security** | Hardcoded OpenRouter key in `src/app/api/generate/route.ts` and `src/lib/autonomousOrchestrator.ts` | Removed all fallback secrets; strictly enforces `process.env.OPENROUTER_API_KEY`. Secrets are server-side only and never logged. |
+| **Timeout Separation** | Single compounding 60s timeout caused 300s+ stalls | Separated into distinct constants: `MODEL_CONNECT_TIMEOUT_MS` (5s), `MODEL_RESPONSE_TIMEOUT_MS` (25s), `MODEL_CANDIDATE_DEADLINE_MS` (60s), and `ORCHESTRATION_DEADLINE_MS` (180s). |
+| **Circuit Breaker** | Models failing with 429 or 404 were repeatedly retried on every request | In-memory circuit breaker (`modelCircuitStore`) marks models unhealthy with 60s cooldown (429) or 300s cooldown (404). Candidates in cooldown are skipped. Fast failover on non-retryable 401/403 errors. |
+| **Error Classification** | Generic "AI Offline" error messages masked root cause | Introduced `ErrorCodes` enum (`AI_TIMEOUT`, `AI_RATE_LIMITED`, `AI_MODEL_UNAVAILABLE`, `AI_AUTH_FAILURE`, `AI_PROVIDER_ERROR`, `AI_INVALID_RESPONSE`, `ORCHESTRATION_TIMEOUT`, `BUILD_VALIDATION_FAILED`, `NETWORK_ERROR`). |
+| **Idempotency Protection** | Duplicate button clicks spawned parallel conflicting runs | Added request deduplication via `idempotencyKey` and duplicate prompt detection (<15s) attaching clients to existing active execution rather than clobbering state. |
+| **Observability & Tracing** | Logs lacked end-to-end request correlation | Injected `X-Correlation-Id` across browser clients, Next.js API routes, Express middleware, and backend logs. Added deep recursive credential sanitization in `structuredLogger`. |
+| **Child-Process Safety** | Unbounded `tsc` runs risked event loop stalls and RAM exhaustion | Added 45s hard timeout to `terminalService.runCommand`, tree termination (`taskkill /F /T /PID` on Windows, `SIGTERM/SIGKILL` on POSIX), and 512KB output buffer cap (`MAX_OUTPUT_BYTES`). Added `killAllProjectProcesses(projectId)`. |
+
+### 10.2 Remaining Limitations & Known Technical Debt
+
+1. **Process-Local State (Single Instance Bound)**:
+   - `modelCircuitStore` and `activeOrchestrations` reside in local Node.js process memory (`Map`).
+   - If the backend process crashes or restarts, active orchestration state is lost.
+   - Multiple backend replicas cannot yet share circuit breaker cooldowns or orchestration progress.
+2. **Synchronous HTTP Long-Polling / SSE**:
+   - Orchestration still holds an open HTTP connection for the duration of code generation.
+   - Long-running multi-file tasks (over 60–100s) remain vulnerable to serverless edge proxy timeouts on platforms like Vercel or Cloudflare.
+3. **In-Memory Rate Limiting**:
+   - Rate limit counters remain per-process rather than globally coordinated.
+
+### 10.3 Phase 2 (Redis State & Coordination) Prerequisites & Migration Path
+
+Phase 1 provides the exact interfaces required for a clean zero-downtime migration to Phase 2:
+- **`modelCircuitStore`** is cleanly encapsulated behind `recordModelFailure()`, `recordModelSuccess()`, and `isModelAvailable()`. In Phase 2, these functions will simply read/write Redis keys (`SETEX circuit:<model> <ttl> 1`).
+- **`activeOrchestrations`** will be replaced by Redis Hashes (`orch:<executionId>`) with TTLs.
+- **Idempotency checks** will migrate from process-local Maps to Redis atomic locks (`SET lock:<projectId> <executionId> NX EX 300`).
+- **Socket.IO** will attach `@socket.io/redis-adapter` for multi-node event broadcasting.
+

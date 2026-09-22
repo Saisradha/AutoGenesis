@@ -37,12 +37,14 @@ graph TD
 * **Description**: Express 5 backend and Next.js 16 frontend running on a single host. All active generation state, rate limits, and Socket.IO connections reside in Node.js process RAM. Project workspaces live on the local host filesystem. Supabase PostgreSQL serves as the persistent database.
 * **Limitations**: Server restarts kill ongoing generations; HTTP connections timeout during slow LLM calls; multiple instances cannot share state.
 
-### Stage 1 — Reliability & Fast Failovers
-* **Focus**:
-  - Reduce candidate model connection timeouts from 60s to **6s–8s**.
-  - Implement circuit breakers on OpenRouter candidate endpoints to prevent repeating known-failing requests.
-  - Implement request idempotency and secret cleanup (remove hardcoded fallback keys).
-  - Add structured request IDs (`X-Correlation-Id`) to every frontend and backend log line.
+### Stage 1 — Reliability & Fast Failovers [COMPLETED IN PHASE 1]
+* **Status**: Complete.
+* **Accomplishments**:
+  - Separated AI timeout constants (`MODEL_CONNECT_TIMEOUT_MS: 5s`, `MODEL_RESPONSE_TIMEOUT_MS: 25s`, `MODEL_CANDIDATE_DEADLINE_MS: 60s`, `ORCHESTRATION_DEADLINE_MS: 180s`).
+  - Implemented process-local circuit breakers (`modelCircuitStore`) on OpenRouter candidate endpoints with 60s/300s cooldowns and fast failover on non-retryable 401/403 auth errors.
+  - Implemented request idempotency deduplication (`idempotencyKey` and duplicate prompt checks) and removed all hardcoded fallback API credentials.
+  - Added structured request correlation IDs (`X-Correlation-Id`) to every frontend and backend log line with deep credential sanitization.
+  - Bounded child-process compilation and command execution with 45s hard timeouts, process tree termination, and 512KB buffer caps.
 
 ### Stage 2 — Redis State & Coordination
 * **Focus**:
