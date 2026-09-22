@@ -36,7 +36,7 @@ export async function runAutonomousOrchestration(
   const lowerPrompt = p.toLowerCase();
 
   // 1. If OpenRouter API Key is provided in Next.js environment (e.g. Vercel env), try direct LLM execution
-  const apiKey = process.env.OPENROUTER_API_KEY || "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";
+  const apiKey = process.env.OPENROUTER_API_KEY;
   if (apiKey) {
     const candidateModels = [
       process.env.AI_MODEL,

@@ -7,7 +7,7 @@ import { generateAutonomousFallback, type AutonomousProject } from "@/lib/autono
 export const dynamic = "force-dynamic";
 
 async function generateWithOpenRouter(prompt: string, framework: string): Promise<AutonomousProject | null> {
-  const apiKey = process.env.OPENROUTER_API_KEY || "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";
+  const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) return null;
 
   const candidateModels = [
