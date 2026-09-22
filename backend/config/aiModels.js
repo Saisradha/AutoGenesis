@@ -111,9 +111,25 @@ function getModelCandidates(overrideModel, filterUnhealthy = true) {
  * @param {string} [errorMessage] - Optional error message text.
  * @returns {{ code: string, retryable: boolean, cooldownMs: number, userMessage: string }}
  */
-function classifyAiError(status, errorMessage = "") {
-  const statusCode = typeof status === "number" ? status : parseInt(status, 10);
-  const msg = String(errorMessage || "").toLowerCase();
+function classifyAiError(statusOrError, errorMessageOrStatus = "") {
+  let statusCode = NaN;
+  let rawMsg = "";
+
+  if (typeof statusOrError === "number") {
+    statusCode = statusOrError;
+    rawMsg = typeof errorMessageOrStatus === "string" ? errorMessageOrStatus : String(errorMessageOrStatus || "");
+  } else if (typeof statusOrError === "string" && !isNaN(parseInt(statusOrError, 10)) && !isNaN(Number(statusOrError))) {
+    statusCode = parseInt(statusOrError, 10);
+    rawMsg = typeof errorMessageOrStatus === "string" ? errorMessageOrStatus : String(errorMessageOrStatus || "");
+  } else {
+    if (typeof errorMessageOrStatus === "number" || (!isNaN(parseInt(errorMessageOrStatus, 10)) && !isNaN(Number(errorMessageOrStatus)))) {
+      statusCode = parseInt(errorMessageOrStatus, 10);
+    } else if (statusOrError && typeof statusOrError === "object") {
+      statusCode = parseInt(statusOrError.status || statusOrError.statusCode || statusOrError.code, 10);
+    }
+    rawMsg = statusOrError?.message || (String(statusOrError || "") + " " + String(errorMessageOrStatus || ""));
+  }
+  const msg = rawMsg.toLowerCase();
 
   // 1. Authentication & Permission failures (Non-retryable)
   if (statusCode === 401 || statusCode === 403 || msg.includes("unauthorized") || msg.includes("invalid api key")) {
@@ -181,11 +197,36 @@ function classifyAiError(status, errorMessage = "") {
     };
   }
 
+  // 7. Network connection failures (ECONNRESET, ECONNREFUSED, ENOTFOUND, network error)
+  if (
+    msg.includes("econnrefused") ||
+    msg.includes("econnreset") ||
+    msg.includes("enotfound") ||
+    msg.includes("network error") ||
+    msg.includes("fetch failed")
+  ) {
+    return {
+      code: ErrorCodes.NETWORK_ERROR,
+      retryable: true,
+      cooldownMs: 15000,
+      userMessage: "Network connection to AI provider failed. Retrying...",
+    };
+  }
+
+  // 8. Malformed or invalid model response
+  if (msg.includes("syntaxerror") || msg.includes("unexpected token") || msg.includes("invalid json")) {
+    return {
+      code: ErrorCodes.AI_INVALID_RESPONSE,
+      retryable: true,
+      cooldownMs: 30000,
+      userMessage: "AI model returned an unparseable response. Retrying with alternate model...",
+    };
+  }
+
   // Default fallback
   const isGenericRetryable = (
     msg.includes("overloaded") ||
     msg.includes("unavailable") ||
-    msg.includes("econnreset") ||
     msg.includes("etimedout")
   );
 
@@ -193,7 +234,9 @@ function classifyAiError(status, errorMessage = "") {
     code: isGenericRetryable ? ErrorCodes.AI_PROVIDER_ERROR : ErrorCodes.UNKNOWN_ERROR,
     retryable: isGenericRetryable,
     cooldownMs: isGenericRetryable ? 30000 : 0,
-    userMessage: "AI generation encountered a temporary error. Engaging fallback...",
+    userMessage: isGenericRetryable
+      ? "AI model is currently overloaded. Retrying with next candidate..."
+      : "An unexpected error occurred during AI code generation.",
   };
 }
 
