@@ -508,17 +508,24 @@ async function generateProject(rawPrompt, framework = "auto") {
     return generateAutonomousFallback(rawPrompt, framework);
   }
 
-  // Try models in order until one succeeds
+  // Try models in order until one succeeds under bounded candidate deadline
   const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
+  const candidateStartTime = Date.now();
+  const candidateDeadline = candidateStartTime + (aiModels.MODEL_CANDIDATE_DEADLINE_MS || 60000);
 
   for (const model of modelsToTry) {
+    if (Date.now() >= candidateDeadline) {
+      console.warn(`[GenerationService] Candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms). Engaging AutoGenesis Autonomous Engine...`);
+      break;
+    }
+
     let retries = 1;
-    let hitRateLimit = false;
 
     while (retries >= 0) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s connection timeout
+      const timeoutMs = aiModels.MODEL_RESPONSE_TIMEOUT_MS || 25000;
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
       try {
         const response = await fetch(OPENROUTER_API_URL, {
@@ -543,6 +550,7 @@ async function generateProject(rawPrompt, framework = "auto") {
         });
 
         if (response.status === 429) {
+          aiModels.recordModelFailure(model, 429, "Rate-limited (HTTP 429)");
           console.warn(`Model ${model} rate-limited (HTTP 429). Fast failover to next candidate...`);
           errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
           break;
@@ -550,11 +558,16 @@ async function generateProject(rawPrompt, framework = "auto") {
 
         if (!response.ok) {
           const errorBody = await response.text();
-          console.error(`OpenRouter ${model} returned ${response.status}:`, errorBody);
-          errorsReport.push(`${model}: HTTP ${response.status} (${errorBody.slice(0, 100)})`);
-          if (!aiModels.isRetryableError(response.status, errorBody)) {
-            // Non-retryable error (e.g. malformed client request)
-            throw new Error(`Non-retryable AI request error (${response.status}): ${errorBody.slice(0, 200)}`);
+          const classification = aiModels.recordModelFailure(model, response.status, errorBody);
+          console.error(`OpenRouter ${model} returned ${response.status} (${classification.code}):`, errorBody.slice(0, 150));
+          errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
+
+          if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
+            console.error("[GenerationService] Non-retryable authentication failure. Aborting external attempts.");
+            return generateAutonomousFallback(rawPrompt, framework);
+          }
+          if (!classification.retryable) {
+            break;
           }
           break;
         }
@@ -564,6 +577,7 @@ async function generateProject(rawPrompt, framework = "auto") {
           data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
 
         if (!textContent) {
+          aiModels.recordModelFailure(model, "NO_CONTENT", "No content returned");
           errorsReport.push(`${model}: No content returned`);
           break;
         }
@@ -571,22 +585,23 @@ async function generateProject(rawPrompt, framework = "auto") {
         // Parse and salvage JSON/files robustly
         const projectPayload = extractProjectPayloadRobustly(textContent, prompt, model);
         if (!projectPayload || !projectPayload.files || projectPayload.files.length === 0) {
+          aiModels.recordModelFailure(model, "INVALID_PAYLOAD", "Could not extract valid files from response");
           errorsReport.push(`${model}: Could not extract valid files from response`);
           break;
         }
 
+        // Record successful model inference
+        aiModels.recordModelSuccess(model);
         return projectPayload;
       } catch (err) {
-        errorsReport.push(`${model}: ${err.message}`);
+        const isTimeout = err.name === "AbortError";
+        aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", err.message);
+        errorsReport.push(`${model}: ${isTimeout ? "Response timed out" : err.message}`);
         console.error(`Error with model ${model}:`, err.message);
         break;
       } finally {
         clearTimeout(timeoutId);
       }
-    }
-
-    if (retries === 0 && hitRateLimit) {
-      errorsReport.push(`${model}: Rate-limited (HTTP 429) after multiple retries`);
     }
   }
 
@@ -609,14 +624,20 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
 
   const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
+  const candidateStartTime = Date.now();
+  const candidateDeadline = candidateStartTime + (aiModels.MODEL_CANDIDATE_DEADLINE_MS || 60000);
 
   for (const model of modelsToTry) {
+    if (Date.now() >= candidateDeadline) {
+      console.warn(`[generateProjectStream] Candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms). Engaging AutoGenesis Autonomous Engine...`);
+      break;
+    }
+
     let retries = 1;
-    let hitRateLimit = false;
 
     while (retries >= 0) {
       const controller = new AbortController();
-      const connectionTimeout = setTimeout(() => controller.abort(), 60000); // 60s connect timeout
+      const connectionTimeout = setTimeout(() => controller.abort(), aiModels.MODEL_RESPONSE_TIMEOUT_MS || 25000);
 
       try {
         onEvent({ type: "status", stage: "planning", message: `Connecting to AI model: ${model}...` });
@@ -646,6 +667,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
         clearTimeout(connectionTimeout);
 
         if (response.status === 429) {
+          aiModels.recordModelFailure(model, 429, "Rate-limited (HTTP 429)");
           console.warn(`Model ${model} rate-limited (HTTP 429). Fast failover to next candidate...`);
           errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
           break;
@@ -653,8 +675,14 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
 
         if (!response.ok) {
           const errorBody = await response.text();
-          console.error(`Model ${model} returned HTTP ${response.status}:`, errorBody);
-          errorsReport.push(`${model}: HTTP ${response.status}`);
+          const classification = aiModels.recordModelFailure(model, response.status, errorBody);
+          console.error(`Model ${model} returned HTTP ${response.status} (${classification.code}):`, errorBody.slice(0, 150));
+          errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
+
+          if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
+            console.error("[generateProjectStream] Non-retryable authentication failure. Aborting external attempts.");
+            return generateAutonomousFallback(rawPrompt, framework, onEvent);
+          }
           break;
         }
 
@@ -739,10 +767,14 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
           break;
         }
 
+        // Record successful model inference in circuit breaker
+        aiModels.recordModelSuccess(model);
         return projectPayload;
       } catch (err) {
         clearTimeout(connectionTimeout);
-        errorsReport.push(`${model}: ${err.message}`);
+        const isTimeout = err.name === "AbortError";
+        aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", err.message);
+        errorsReport.push(`${model}: ${isTimeout ? "Connection/response timed out" : err.message}`);
         console.error(`Error with model ${model}:`, err.message);
         break;
       }

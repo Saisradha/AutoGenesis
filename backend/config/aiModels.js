@@ -1,8 +1,10 @@
 /**
- * AutoGenesis Centralized AI Model Resolver & Fallback Strategy
+ * AutoGenesis Centralized AI Model Resolver & Resilience Strategy
  *
- * Provides a unified model configuration pool for OpenRouter integration.
- * Resolves primary and fallback model candidates dynamically.
+ * Phase 1 Reliability & Fast Failover:
+ * - Separates connection timeouts, response timeouts, candidate deadlines, and orchestration deadlines.
+ * - Categorizes failure codes (AI_TIMEOUT, AI_RATE_LIMITED, AI_AUTH_FAILURE, etc.).
+ * - Provides process-local circuit breaker tracking cooldowns per model candidate (structured for future Redis migration).
  */
 
 const DEFAULT_PRIMARY_MODEL = "openrouter/free";
@@ -12,6 +14,32 @@ const DEFAULT_FALLBACK_MODELS = [
   "google/gemma-4-31b-it:free",
   "liquid/lfm-2.5-2.6b:free",
 ];
+
+// Timeout architecture (in milliseconds)
+const MODEL_CONNECT_TIMEOUT_MS = parseInt(process.env.MODEL_CONNECT_TIMEOUT_MS, 10) || 5000;
+const MODEL_RESPONSE_TIMEOUT_MS = parseInt(process.env.MODEL_RESPONSE_TIMEOUT_MS, 10) || 25000;
+const MODEL_CANDIDATE_DEADLINE_MS = parseInt(process.env.MODEL_CANDIDATE_DEADLINE_MS, 10) || 60000;
+const ORCHESTRATION_DEADLINE_MS = parseInt(process.env.ORCHESTRATION_DEADLINE_MS, 10) || 180000;
+const DEFAULT_MODEL_TIMEOUT_MS = MODEL_RESPONSE_TIMEOUT_MS;
+
+// Standard Error Codes
+const ErrorCodes = Object.freeze({
+  AI_TIMEOUT: "AI_TIMEOUT",
+  AI_RATE_LIMITED: "AI_RATE_LIMITED",
+  AI_MODEL_UNAVAILABLE: "AI_MODEL_UNAVAILABLE",
+  AI_AUTH_FAILURE: "AI_AUTH_FAILURE",
+  AI_PROVIDER_ERROR: "AI_PROVIDER_ERROR",
+  AI_INVALID_RESPONSE: "AI_INVALID_RESPONSE",
+  ORCHESTRATION_TIMEOUT: "ORCHESTRATION_TIMEOUT",
+  BUILD_VALIDATION_FAILED: "BUILD_VALIDATION_FAILED",
+  WORKSPACE_ERROR: "WORKSPACE_ERROR",
+  DATABASE_ERROR: "DATABASE_ERROR",
+  NETWORK_ERROR: "NETWORK_ERROR",
+  UNKNOWN_ERROR: "UNKNOWN_ERROR",
+});
+
+// Circuit breaker store (modelId -> { failureCount, unhealthyUntil, lastCode, lastError })
+const modelCircuitStore = new Map();
 
 /**
  * Returns the primary configured model.
@@ -37,10 +65,12 @@ function getFallbackModels() {
 
 /**
  * Returns a deduplicated, ordered array of candidate models to try for AI requests.
+ * When filterUnhealthy is true, models currently undergoing circuit breaker cooldown are deprioritized.
  * @param {string} [overrideModel] - Optional specific model requested by user or feature.
+ * @param {boolean} [filterUnhealthy=true] - Whether to filter out models in circuit-breaker cooldown.
  * @returns {string[]} Ordered list of candidate model strings.
  */
-function getModelCandidates(overrideModel) {
+function getModelCandidates(overrideModel, filterUnhealthy = true) {
   const primary = overrideModel && overrideModel.trim() ? overrideModel.trim() : getPrimaryModel();
   const fallbacks = getFallbackModels();
 
@@ -51,56 +81,237 @@ function getModelCandidates(overrideModel) {
       unique.push(model);
     }
   }
-  return unique;
+
+  if (!filterUnhealthy) {
+    return unique;
+  }
+
+  // Check circuit breaker status
+  const now = Date.now();
+  const healthy = unique.filter((model) => {
+    const record = modelCircuitStore.get(model);
+    return !record || record.unhealthyUntil <= now;
+  });
+
+  // If all candidate models are in cooldown, return all models sorted by soonest cooldown expiry
+  if (healthy.length === 0) {
+    return unique.sort((a, b) => {
+      const recA = modelCircuitStore.get(a)?.unhealthyUntil || 0;
+      const recB = modelCircuitStore.get(b)?.unhealthyUntil || 0;
+      return recA - recB;
+    });
+  }
+
+  return healthy;
 }
 
 /**
- * Determines whether an HTTP status code or error response indicates a retryable provider condition.
+ * Classifies an AI provider HTTP status code or runtime error into a structured error classification.
  * @param {number|string} status - HTTP status code or string representation.
  * @param {string} [errorMessage] - Optional error message text.
- * @returns {boolean} True if the error is retryable (404, 429, 5xx), false for non-retryable (400, 401, 403).
+ * @returns {{ code: string, retryable: boolean, cooldownMs: number, userMessage: string }}
  */
-function isRetryableError(status, errorMessage = "") {
+function classifyAiError(status, errorMessage = "") {
   const statusCode = typeof status === "number" ? status : parseInt(status, 10);
   const msg = String(errorMessage || "").toLowerCase();
 
-  // Non-retryable client error codes (e.g. malformed request, auth failure)
-  if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
-    return false;
+  // 1. Authentication & Permission failures (Non-retryable)
+  if (statusCode === 401 || statusCode === 403 || msg.includes("unauthorized") || msg.includes("invalid api key")) {
+    return {
+      code: ErrorCodes.AI_AUTH_FAILURE,
+      retryable: false,
+      cooldownMs: 0,
+      userMessage: "AI authentication failed. Please verify API key configuration.",
+    };
   }
 
-  // Known retryable HTTP status codes: 404 (model missing), 429 (rate limit), 5xx (server errors)
-  if (statusCode === 404 || statusCode === 429 || (statusCode >= 500 && statusCode < 600)) {
-    return true;
+  // 2. Client Bad Request (Non-retryable)
+  if (statusCode === 400 && !msg.includes("rate") && !msg.includes("token limit")) {
+    return {
+      code: ErrorCodes.AI_INVALID_RESPONSE,
+      retryable: false,
+      cooldownMs: 0,
+      userMessage: "The AI request parameters were invalid or unsupported.",
+    };
   }
 
-  // Check error message strings for provider availability keywords if status is unknown/500
+  // 3. Rate Limiting (Retryable with 60s model cooldown)
+  if (statusCode === 429 || msg.includes("rate limit") || msg.includes("429") || msg.includes("quota")) {
+    return {
+      code: ErrorCodes.AI_RATE_LIMITED,
+      retryable: true,
+      cooldownMs: 60000,
+      userMessage: "AI provider rate limit reached. Failing over to next model candidate...",
+    };
+  }
+
+  // 4. Model Missing / De-listed / Deprecated (Retryable with 5min cooldown for this model)
   if (
+    statusCode === 404 ||
     msg.includes("404") ||
     msg.includes("not found") ||
     msg.includes("no endpoints found") ||
-    msg.includes("rate limit") ||
-    msg.includes("429") ||
-    msg.includes("overloaded") ||
-    msg.includes("unavailable") ||
-    msg.includes("502") ||
-    msg.includes("503") ||
-    msg.includes("504")
+    msg.includes("model unavailable")
   ) {
-    return true;
+    return {
+      code: ErrorCodes.AI_MODEL_UNAVAILABLE,
+      retryable: true,
+      cooldownMs: 300000, // 5 minutes
+      userMessage: "Requested AI model is temporarily unavailable. Selecting alternate candidate...",
+    };
   }
 
-  return false;
+  // 5. Timeouts (Retryable with 30s cooldown)
+  if (msg.includes("aborted") || msg.includes("timeout") || msg.includes("timed out") || msg.includes("deadline")) {
+    return {
+      code: ErrorCodes.AI_TIMEOUT,
+      retryable: true,
+      cooldownMs: 30000,
+      userMessage: "The AI model response timed out. Retrying with alternate model...",
+    };
+  }
+
+  // 6. Upstream 5xx Server Errors (Retryable with 45s cooldown)
+  if (statusCode >= 500 && statusCode < 600) {
+    return {
+      code: ErrorCodes.AI_PROVIDER_ERROR,
+      retryable: true,
+      cooldownMs: 45000,
+      userMessage: "AI provider service encountered a temporary error. Retrying...",
+    };
+  }
+
+  // Default fallback
+  const isGenericRetryable = (
+    msg.includes("overloaded") ||
+    msg.includes("unavailable") ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout")
+  );
+
+  return {
+    code: isGenericRetryable ? ErrorCodes.AI_PROVIDER_ERROR : ErrorCodes.UNKNOWN_ERROR,
+    retryable: isGenericRetryable,
+    cooldownMs: isGenericRetryable ? 30000 : 0,
+    userMessage: "AI generation encountered a temporary error. Engaging fallback...",
+  };
 }
 
-const DEFAULT_MODEL_TIMEOUT_MS = 60000;
+/**
+ * Backward compatible helper determining whether an error indicates a retryable provider condition.
+ * @param {number|string} status - HTTP status code or string representation.
+ * @param {string} [errorMessage] - Optional error message text.
+ * @returns {boolean}
+ */
+function isRetryableError(status, errorMessage = "") {
+  return classifyAiError(status, errorMessage).retryable;
+}
+
+/**
+ * Checks whether a specific model candidate is currently available under circuit breaker rules.
+ * @param {string} model - Model identifier.
+ * @returns {boolean} True if healthy or cooldown elapsed.
+ */
+function isModelAvailable(model) {
+  if (!model) return false;
+  const record = modelCircuitStore.get(model);
+  if (!record) return true;
+  return Date.now() >= record.unhealthyUntil;
+}
+
+/**
+ * Records a model failure and activates circuit breaker cooldown for the candidate.
+ * @param {string} model - Model identifier.
+ * @param {number|string} status - HTTP status code or error classification.
+ * @param {string} [errorMessage=""] - Error diagnostic details.
+ * @returns {{ code: string, cooldownMs: number, unhealthyUntil: number }}
+ */
+function recordModelFailure(model, status, errorMessage = "") {
+  if (!model) return { code: ErrorCodes.UNKNOWN_ERROR, cooldownMs: 0, unhealthyUntil: 0 };
+
+  const classification = classifyAiError(status, errorMessage);
+  const existing = modelCircuitStore.get(model) || { failureCount: 0 };
+  const failureCount = existing.failureCount + 1;
+  const now = Date.now();
+
+  // Exponential multiplier on repeat failures (up to 3x base cooldown)
+  const multiplier = Math.min(3, failureCount);
+  const cooldownMs = (classification.cooldownMs || 30000) * multiplier;
+  const unhealthyUntil = now + cooldownMs;
+
+  modelCircuitStore.set(model, {
+    failureCount,
+    unhealthyUntil,
+    lastCode: classification.code,
+    lastError: errorMessage ? String(errorMessage).slice(0, 200) : classification.code,
+    updatedAt: now,
+  });
+
+  console.warn(
+    `[CircuitBreaker] Model "${model}" failed (${classification.code}). Cool-down active for ${Math.round(
+      cooldownMs / 1000
+    )}s.`
+  );
+
+  return {
+    code: classification.code,
+    cooldownMs,
+    unhealthyUntil,
+  };
+}
+
+/**
+ * Records a successful model response, resetting its circuit breaker record.
+ * @param {string} model - Model identifier.
+ */
+function recordModelSuccess(model) {
+  if (!model) return;
+  modelCircuitStore.delete(model);
+}
+
+/**
+ * Resets all circuit breaker records (primarily for testing and admin recovery).
+ */
+function resetCircuitBreaker() {
+  modelCircuitStore.clear();
+}
+
+/**
+ * Returns a diagnostic snapshot of circuit breaker status.
+ */
+function getCircuitBreakerStatus() {
+  const now = Date.now();
+  const status = {};
+  for (const [model, record] of modelCircuitStore.entries()) {
+    const remainingMs = Math.max(0, record.unhealthyUntil - now);
+    status[model] = {
+      available: remainingMs === 0,
+      remainingCooldownSec: Math.ceil(remainingMs / 1000),
+      failureCount: record.failureCount,
+      lastCode: record.lastCode,
+      lastError: record.lastError,
+    };
+  }
+  return status;
+}
 
 module.exports = {
   DEFAULT_PRIMARY_MODEL,
   DEFAULT_FALLBACK_MODELS,
+  MODEL_CONNECT_TIMEOUT_MS,
+  MODEL_RESPONSE_TIMEOUT_MS,
+  MODEL_CANDIDATE_DEADLINE_MS,
+  ORCHESTRATION_DEADLINE_MS,
   DEFAULT_MODEL_TIMEOUT_MS,
+  ErrorCodes,
   getPrimaryModel,
   getFallbackModels,
   getModelCandidates,
+  classifyAiError,
   isRetryableError,
+  isModelAvailable,
+  recordModelFailure,
+  recordModelSuccess,
+  resetCircuitBreaker,
+  getCircuitBreakerStatus,
 };
