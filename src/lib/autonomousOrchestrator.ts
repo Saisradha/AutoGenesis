@@ -56,7 +56,7 @@ export async function runAutonomousOrchestration(
 
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
-          signal: AbortSignal.timeout(6000),
+          signal: AbortSignal.timeout(25000),
           headers: {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json",
@@ -93,6 +93,11 @@ Respond ONLY with valid JSON.`,
             max_tokens: 4000,
           }),
         });
+
+        if (response.status === 401 || response.status === 403) {
+          console.warn(`[OpenRouter] Non-retryable authentication error (${response.status}) on ${model}. Halting candidate loop.`);
+          break;
+        }
 
         if (response.ok) {
           const data = await response.json();

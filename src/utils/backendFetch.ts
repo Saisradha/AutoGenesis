@@ -77,10 +77,15 @@ export async function backendFetch(
   options: BackendFetchOptions = {}
 ): Promise<Response> {
   const { body, headers, ...restOptions } = options;
+  const correlationId =
+    (headers as Record<string, string>)?.[`X-Correlation-Id`] ||
+    (headers as Record<string, string>)?.[`x-correlation-id`] ||
+    `corr_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-  const fetchHeaders: HeadersInit = {
+  const fetchHeaders: Record<string, string> = {
     "Content-Type": "application/json",
-    ...headers,
+    "X-Correlation-Id": correlationId,
+    ...((headers as Record<string, string>) || {}),
   };
 
   const baseUrl = getBackendUrl();
