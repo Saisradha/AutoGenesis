@@ -54,6 +54,7 @@ const aiOrchestrator = require("./ai/orchestrator");
 const aiPatcher = require("./ai/patcher");
 const terminalService = require("./services/terminal");
 const redisService = require("./services/redisService");
+const { generationRepository } = require("./services/generationStateRepository");
 
 // Phase 7 Company Modules
 const companyOrchestrator = require("./ai/company/orchestrator");
@@ -1354,29 +1355,49 @@ function broadcastOrchEvent(record, payload) {
   }
 }
 
-// ── REST API: GET /api/ai/orchestrate/active (Query ongoing task for project) ──
-app.get("/api/ai/orchestrate/active", (req, res) => {
+// ── REST API: GET /api/ai/orchestrate/active (Query ongoing task for project via Redis & Memory) ──
+app.get("/api/ai/orchestrate/active", async (req, res) => {
   try {
     const { projectId } = req.query;
     if (!projectId) {
       return res.status(400).json({ error: "projectId is required" });
     }
-    const record = getActiveOrchestrationForProject(projectId);
-    if (record) {
+    // 1. Check local process memory first
+    const localRecord = getActiveOrchestrationForProject(projectId);
+    if (localRecord && localRecord.status === "running") {
       return res.json({
-        active: record.status === "running",
-        executionId: record.executionId,
-        correlationId: record.correlationId,
-        status: record.status,
-        currentStep: record.currentStep,
-        currentMessage: record.currentMessage,
-        prompt: record.prompt,
-        agentMode: record.agentMode,
-        startTime: record.startTime,
-        result: record.result,
-        error: record.error,
+        active: true,
+        executionId: localRecord.executionId,
+        correlationId: localRecord.correlationId,
+        status: localRecord.status,
+        currentStep: localRecord.currentStep,
+        currentMessage: localRecord.currentMessage,
+        prompt: localRecord.prompt,
+        agentMode: localRecord.agentMode,
+        startTime: localRecord.startTime,
+        result: localRecord.result,
+        error: localRecord.error,
       });
     }
+
+    // 2. Check distributed Redis state repository for multi-node / reconnect queries
+    const redisRecord = await generationRepository.getActiveGenerationForProject(projectId);
+    if (redisRecord && redisRecord.status === "running") {
+      return res.json({
+        active: true,
+        executionId: redisRecord.executionId,
+        correlationId: redisRecord.correlationId,
+        status: redisRecord.status,
+        currentStep: redisRecord.currentStep,
+        currentMessage: redisRecord.currentMessage,
+        prompt: redisRecord.prompt,
+        agentMode: redisRecord.agentMode,
+        startTime: redisRecord.startTime,
+        result: redisRecord.result,
+        error: redisRecord.error,
+      });
+    }
+
     return res.json({ active: false });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1511,6 +1532,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       projectId,
       prompt,
       agentMode,
+      correlationId,
       startTime: Date.now(),
       status: "running",
       currentStep: "analyzing",
@@ -1521,6 +1543,15 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       error: null,
     };
     activeOrchestrations.set(executionId, newRecord);
+
+    // Persist generation creation in Redis distributed store
+    await generationRepository.createGeneration({
+      executionId,
+      projectId,
+      prompt,
+      correlationId,
+      agentMode,
+    });
 
     // Announce initialization with executionId
     broadcastOrchEvent(newRecord, { type: "init", executionId, projectId, status: "running" });
@@ -1544,6 +1575,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       newRecord.currentStep = step;
       newRecord.currentMessage = message;
       broadcastOrchEvent(newRecord, { type: "progress", step, message, executionId });
+      generationRepository.updateProgress(executionId, { step, message }).catch(() => {});
     };
 
     // Execute in background so client disconnect does not terminate task
@@ -1555,11 +1587,13 @@ app.post("/api/ai/orchestrate", async (req, res) => {
         newRecord.status = "completed";
         newRecord.result = result;
         broadcastOrchEvent(newRecord, { type: "complete", result, executionId });
+        await generationRepository.completeGeneration(executionId, result);
       } catch (err) {
         console.error(`Orchestration [${executionId}] failed:`, err.message);
         newRecord.status = "error";
         newRecord.error = err.message;
         broadcastOrchEvent(newRecord, { type: "error", message: err.message, executionId });
+        await generationRepository.failGeneration(executionId, err.message, "ORCHESTRATION_ERROR");
       } finally {
         clearInterval(heartbeat);
         console.log(`[Orchestrator] Finalizing ${executionId}. Closing ${newRecord.clients.size} client connections.`);
