@@ -149,16 +149,25 @@ app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(httpLoggerMiddleware);
 
 // Health check endpoints for internal diagnostics & Next.js proxy
-const healthHandler = (req, res) => {
+const healthHandler = async (req, res) => {
+  const redisHealth = await redisService.checkRedisHealth();
   res.json({
     status: "ok",
     mode: "express-service",
     uptime: Math.floor(process.uptime()),
+    redis: redisHealth,
     timestamp: new Date().toISOString(),
   });
 };
 app.get("/health", healthHandler);
 app.get("/api/health", healthHandler);
+
+// Dedicated Redis health diagnostic endpoint
+app.get("/api/health/redis", async (req, res) => {
+  const health = await redisService.checkRedisHealth();
+  const statusCode = health.status === "down" ? 503 : 200;
+  res.status(statusCode).json(health);
+});
 
 // Metrics middleware
 app.use((req, res, next) => {

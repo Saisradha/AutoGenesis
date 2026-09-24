@@ -270,11 +270,41 @@ function getRedisStatus() {
   };
 }
 
+/**
+ * Verifies Redis health via active PING and measures roundtrip latency.
+ */
+async function checkRedisHealth() {
+  const start = Date.now();
+  try {
+    const client = getRedisClient();
+    const pong = await client.ping();
+    const latencyMs = Date.now() - start;
+    const isFallback = Boolean(client.isFallback || clientStatus === "fallback");
+    return {
+      status: pong === "PONG" ? "ok" : "degraded",
+      connected: !isFallback && clientStatus === "ready",
+      isFallback,
+      latencyMs,
+      timestamp: new Date().toISOString(),
+    };
+  } catch (err) {
+    return {
+      status: "down",
+      connected: false,
+      isFallback: true,
+      error: err.message,
+      latencyMs: Date.now() - start,
+      timestamp: new Date().toISOString(),
+    };
+  }
+}
+
 module.exports = {
   initRedisClient,
   getRedisClient,
   getRedisStatus,
   connectRedis,
   disconnectRedis,
+  checkRedisHealth,
   InMemoryRedisFallback,
 };
