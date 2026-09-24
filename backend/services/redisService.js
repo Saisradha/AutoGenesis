@@ -265,7 +265,32 @@ function getRedisClient() {
   if (!redisClient && !inMemoryFallback) {
     return initRedisClient();
   }
+  if (clientStatus === "fallback" || clientStatus === "closed") {
+    if (!inMemoryFallback) {
+      inMemoryFallback = new InMemoryRedisFallback();
+    }
+    return inMemoryFallback;
+  }
   return redisClient || inMemoryFallback;
+}
+
+/**
+ * Checks if the service is currently operating in degraded mode.
+ */
+function isDegradedMode() {
+  return Boolean(clientStatus === "fallback" || clientStatus === "closed" || inMemoryFallback !== null);
+}
+
+/**
+ * Manually forces degraded in-memory mode (e.g. during detected upstream outage).
+ */
+function forceDegradedMode() {
+  clientStatus = "fallback";
+  if (!inMemoryFallback) {
+    inMemoryFallback = new InMemoryRedisFallback();
+  }
+  structuredLogger.warn("[Redis] Forced transition to degraded in-memory mode");
+  return inMemoryFallback;
 }
 
 /**
@@ -334,5 +359,7 @@ module.exports = {
   disconnectRedis,
   checkRedisHealth,
   createPubSubClients,
+  isDegradedMode,
+  forceDegradedMode,
   InMemoryRedisFallback,
 };
