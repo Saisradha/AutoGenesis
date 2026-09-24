@@ -167,6 +167,41 @@ function initRedisClient() {
       },
     });
 
+    redisClient.on("connect", () => {
+      clientStatus = "connecting";
+      structuredLogger.info("[Redis] Socket connection established");
+    });
+
+    redisClient.on("ready", () => {
+      clientStatus = "ready";
+      structuredLogger.info("[Redis] Client ready to receive commands");
+    });
+
+    redisClient.on("error", (err) => {
+      clientStatus = "error";
+      structuredLogger.warn("[Redis] Client error observed", {
+        extra: { error: err.message },
+      });
+    });
+
+    redisClient.on("close", () => {
+      clientStatus = "closed";
+      structuredLogger.warn("[Redis] Connection closed");
+    });
+
+    redisClient.on("reconnecting", (delay) => {
+      clientStatus = "reconnecting";
+      structuredLogger.info("[Redis] Reconnecting to server", { delay });
+    });
+
+    redisClient.on("end", () => {
+      clientStatus = "closed";
+      structuredLogger.warn("[Redis] Connection ended. Activating in-memory fallback.");
+      if (!inMemoryFallback) {
+        inMemoryFallback = new InMemoryRedisFallback();
+      }
+    });
+
     return redisClient;
   } catch (err) {
     structuredLogger.error("[Redis] Initialization error, falling back to in-memory store", {
@@ -177,6 +212,40 @@ function initRedisClient() {
     }
     clientStatus = "fallback";
     return inMemoryFallback;
+  }
+}
+
+/**
+ * Explicitly connects to Redis if configured.
+ */
+async function connectRedis() {
+  const client = getRedisClient();
+  if (client.isFallback) return client;
+  if (clientStatus === "ready") return client;
+  try {
+    await client.connect?.();
+  } catch (_) {}
+  return client;
+}
+
+/**
+ * Gracefully disconnects the Redis client.
+ */
+async function disconnectRedis() {
+  if (redisClient) {
+    try {
+      await redisClient.quit();
+    } catch (_) {
+      try {
+        redisClient.disconnect();
+      } catch (_) {}
+    }
+    redisClient = null;
+    clientStatus = "closed";
+  }
+  if (inMemoryFallback) {
+    await inMemoryFallback.quit();
+    inMemoryFallback = null;
   }
 }
 
@@ -205,5 +274,7 @@ module.exports = {
   initRedisClient,
   getRedisClient,
   getRedisStatus,
+  connectRedis,
+  disconnectRedis,
   InMemoryRedisFallback,
 };
