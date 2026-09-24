@@ -3,10 +3,35 @@
  * Coordinates mutual exclusion across distributed instances for project file mutations.
  */
 
+const crypto = require("crypto");
 const { getRedisClient } = require("./redisService");
 const { RedisKeys } = require("./redisKeys");
 const { TTLS } = require("./redisTtl");
 const structuredLogger = require("../middleware/structuredLogger");
+
+function generateOwnerToken() {
+  return `${Date.now()}_${crypto.randomUUID()}`;
+}
+
+function serializeLockValue(ownerToken, metadata = {}) {
+  return JSON.stringify({
+    ownerToken,
+    acquiredAt: Date.now(),
+    ...metadata,
+  });
+}
+
+function parseLockValue(rawVal) {
+  if (!rawVal) return null;
+  try {
+    const parsed = JSON.parse(rawVal);
+    if (parsed && typeof parsed === "object" && parsed.ownerToken) {
+      return parsed;
+    }
+  } catch (_) {}
+  // Backward compatibility with raw token strings
+  return { ownerToken: String(rawVal), acquiredAt: Date.now() };
+}
 
 class ProjectLockService {
   constructor(clientProvider = getRedisClient) {
@@ -37,4 +62,7 @@ const defaultProjectLockService = new ProjectLockService();
 module.exports = {
   ProjectLockService,
   projectLockService: defaultProjectLockService,
+  generateOwnerToken,
+  serializeLockValue,
+  parseLockValue,
 };
