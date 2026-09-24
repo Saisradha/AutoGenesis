@@ -1407,32 +1407,15 @@ function broadcastOrchEvent(record, payload) {
   }
 }
 
-// ── REST API: GET /api/ai/orchestrate/active (Query ongoing task for project via Redis & Memory) ──
+// ── REST API: GET /api/ai/orchestrate/active (Query ongoing task for project via Distributed Redis) ──
 app.get("/api/ai/orchestrate/active", async (req, res) => {
   try {
     const { projectId } = req.query;
     if (!projectId) {
       return res.status(400).json({ error: "projectId is required" });
     }
-    // 1. Check local process memory first
-    const localRecord = getActiveOrchestrationForProject(projectId);
-    if (localRecord && localRecord.status === "running") {
-      return res.json({
-        active: true,
-        executionId: localRecord.executionId,
-        correlationId: localRecord.correlationId,
-        status: localRecord.status,
-        currentStep: localRecord.currentStep,
-        currentMessage: localRecord.currentMessage,
-        prompt: localRecord.prompt,
-        agentMode: localRecord.agentMode,
-        startTime: localRecord.startTime,
-        result: localRecord.result,
-        error: localRecord.error,
-      });
-    }
 
-    // 2. Check distributed Redis state repository for multi-node / reconnect queries
+    // 1. Query distributed Redis state repository as cluster primary
     const redisRecord = await generationRepository.getActiveGenerationForProject(projectId);
     if (redisRecord && redisRecord.status === "running") {
       return res.json({
@@ -1447,6 +1430,24 @@ app.get("/api/ai/orchestrate/active", async (req, res) => {
         startTime: redisRecord.startTime,
         result: redisRecord.result,
         error: redisRecord.error,
+      });
+    }
+
+    // 2. Local fallback if Redis query returns no record or in degraded mode
+    const localRecord = getActiveOrchestrationForProject(projectId);
+    if (localRecord && localRecord.status === "running") {
+      return res.json({
+        active: true,
+        executionId: localRecord.executionId,
+        correlationId: localRecord.correlationId,
+        status: localRecord.status,
+        currentStep: localRecord.currentStep,
+        currentMessage: localRecord.currentMessage,
+        prompt: localRecord.prompt,
+        agentMode: localRecord.agentMode,
+        startTime: localRecord.startTime,
+        result: localRecord.result,
+        error: localRecord.error,
       });
     }
 
