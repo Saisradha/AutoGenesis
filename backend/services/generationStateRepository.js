@@ -151,6 +151,56 @@ class GenerationStateRepository {
       return record;
     }
   }
+
+  /**
+   * Appends a progress log event and updates the active step/message.
+   */
+  async updateProgress(executionId, { step, message, plan = null, files = null }) {
+    if (!executionId) return null;
+    const client = this.getClient();
+    const key = RedisKeys.generation(executionId);
+    const now = Date.now();
+
+    try {
+      const existing = await this.getGeneration(executionId);
+      if (!existing) return null;
+
+      const logs = existing.logs || [];
+      logs.push({
+        step: step || "progress",
+        message: message || "",
+        timestamp: now,
+      });
+
+      const updates = {
+        updatedAt: now,
+        currentStep: step || existing.currentStep || "",
+        currentMessage: message || existing.currentMessage || "",
+        logs: JSON.stringify(logs),
+      };
+
+      if (plan) {
+        updates.plan = typeof plan === "object" ? JSON.stringify(plan) : String(plan);
+      }
+      if (files) {
+        updates.files = typeof files === "object" ? JSON.stringify(files) : String(files);
+      }
+
+      await client.hset(key, updates);
+      await extendTtl(client, key, TTLS.GENERATION);
+
+      return {
+        ...existing,
+        ...updates,
+        logs,
+      };
+    } catch (err) {
+      structuredLogger.warn("[GenerationRepo] Error updating generation progress", {
+        extra: { executionId, step, error: err.message },
+      });
+      return null;
+    }
+  }
 }
 
 const defaultGenerationRepository = new GenerationStateRepository();
