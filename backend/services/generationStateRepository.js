@@ -201,6 +201,60 @@ class GenerationStateRepository {
       return null;
     }
   }
+
+  /**
+   * Finalizes a generation run with completed status and output result.
+   */
+  async completeGeneration(executionId, result = {}) {
+    if (!executionId) return null;
+    const client = this.getClient();
+    const key = RedisKeys.generation(executionId);
+    const now = Date.now();
+
+    try {
+      const existing = await this.getGeneration(executionId);
+      if (!existing) return null;
+
+      const durationMs = existing.startTime ? now - existing.startTime : undefined;
+      const updates = {
+        status: "completed",
+        updatedAt: now,
+        completedAt: now,
+        durationMs: durationMs || 0,
+        result: typeof result === "object" ? JSON.stringify(result) : String(result),
+      };
+
+      await client.hset(key, updates);
+      await safeExpire(client, key, TTLS.GENERATION);
+
+      // Clean up active pointer for this project so subsequent runs are unblocked
+      if (existing.projectId) {
+        const activeKey = RedisKeys.activeGeneration(existing.projectId);
+        const currentActive = await client.get(activeKey);
+        if (currentActive === executionId) {
+          await client.del(activeKey);
+        }
+      }
+
+      structuredLogger.info("[GenerationRepo] Generation completed successfully", {
+        correlationId: existing.correlationId,
+        generationId: executionId,
+        projectId: existing.projectId,
+        executionTimeMs: durationMs,
+      });
+
+      return {
+        ...existing,
+        ...updates,
+        result,
+      };
+    } catch (err) {
+      structuredLogger.error("[GenerationRepo] Error marking generation as completed", {
+        extra: { executionId, error: err.message },
+      });
+      return null;
+    }
+  }
 }
 
 const defaultGenerationRepository = new GenerationStateRepository();
