@@ -246,6 +246,7 @@ async function disconnectRedis() {
   if (inMemoryFallback) {
     await inMemoryFallback.quit();
     inMemoryFallback = null;
+    clientStatus = "closed";
   }
 }
 
