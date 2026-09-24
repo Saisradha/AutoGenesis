@@ -130,6 +130,60 @@ class ProjectLockService {
       return false;
     }
   }
+
+  /**
+   * Safely releases the project lock ONLY if the held lock ownerToken matches.
+   */
+  async releaseLock(projectId, ownerToken) {
+    if (!projectId || !ownerToken) return { released: false };
+    const client = this.getClient();
+    const lockKey = RedisKeys.projectLock(projectId);
+
+    try {
+      const currentRaw = await client.get(lockKey);
+      if (!currentRaw) {
+        return { released: false, reason: "lock_not_held" };
+      }
+      const parsed = parseLockValue(currentRaw);
+      if (!parsed || parsed.ownerToken !== ownerToken) {
+        structuredLogger.warn("[ProjectLock] Unauthorized lock release attempt ignored", {
+          projectId,
+          extra: { expectedToken: parsed?.ownerToken, attemptedToken: ownerToken },
+        });
+        return { released: false, reason: "ownership_mismatch" };
+      }
+
+      await client.del(lockKey);
+      structuredLogger.info("[ProjectLock] Lock released safely", {
+        projectId,
+        extra: { ownerToken },
+      });
+      return { released: true };
+    } catch (err) {
+      structuredLogger.error("[ProjectLock] Error releasing lock", {
+        extra: { projectId, error: err.message },
+      });
+      return { released: false, error: err.message };
+    }
+  }
+
+  /**
+   * Executes an async operation with automatic lock acquisition, safe release, and error handling.
+   */
+  async withProjectLock(projectId, fn, options = {}) {
+    const lock = await this.acquireLock(projectId, options);
+    if (!lock.acquired) {
+      const err = new Error(`Failed to acquire exclusive lock for project ${projectId}. Another operation is currently in progress.`);
+      err.code = "LOCK_CONTENTION";
+      throw err;
+    }
+
+    try {
+      return await fn(lock);
+    } finally {
+      await this.releaseLock(projectId, lock.token);
+    }
+  }
 }
 
 const defaultProjectLockService = new ProjectLockService();
