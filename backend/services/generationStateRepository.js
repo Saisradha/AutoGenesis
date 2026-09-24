@@ -255,6 +255,64 @@ class GenerationStateRepository {
       return null;
     }
   }
+
+  /**
+   * Finalizes a generation run with error or timeout status and cleans up active pointer.
+   */
+  async failGeneration(executionId, error, errorCode = "UNKNOWN_ERROR") {
+    if (!executionId) return null;
+    const client = this.getClient();
+    const key = RedisKeys.generation(executionId);
+    const now = Date.now();
+    const errorMsg = error instanceof Error ? error.message : String(error || "Generation failed");
+    const isTimeout = errorCode === "ORCHESTRATION_TIMEOUT" || errorCode === "AI_TIMEOUT";
+    const status = isTimeout ? "timeout" : "error";
+
+    try {
+      const existing = await this.getGeneration(executionId);
+      if (!existing) return null;
+
+      const durationMs = existing.startTime ? now - existing.startTime : undefined;
+      const updates = {
+        status,
+        updatedAt: now,
+        failedAt: now,
+        durationMs: durationMs || 0,
+        error: errorMsg,
+        errorCode,
+      };
+
+      await client.hset(key, updates);
+      await safeExpire(client, key, 1800); // Retain failure diagnostics for 30 minutes
+
+      // Clean up active pointer so project is not blocked
+      if (existing.projectId) {
+        const activeKey = RedisKeys.activeGeneration(existing.projectId);
+        const currentActive = await client.get(activeKey);
+        if (currentActive === executionId) {
+          await client.del(activeKey);
+        }
+      }
+
+      structuredLogger.warn("[GenerationRepo] Generation run failed", {
+        correlationId: existing.correlationId,
+        generationId: executionId,
+        projectId: existing.projectId,
+        executionTimeMs: durationMs,
+        extra: { error: errorMsg, errorCode, status },
+      });
+
+      return {
+        ...existing,
+        ...updates,
+      };
+    } catch (err) {
+      structuredLogger.error("[GenerationRepo] Error marking generation as failed", {
+        extra: { executionId, error: err.message },
+      });
+      return null;
+    }
+  }
 }
 
 const defaultGenerationRepository = new GenerationStateRepository();
