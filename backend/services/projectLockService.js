@@ -39,6 +39,81 @@ class ProjectLockService {
   }
 
   /**
+   * Acquires an exclusive distributed lock on a project with atomic NX EX expiration.
+   */
+  async acquireLock(projectId, options = {}) {
+    if (!projectId) {
+      throw new Error("projectId is required to acquire lock");
+    }
+    const client = this.getClient();
+    const lockKey = RedisKeys.projectLock(projectId);
+    const ttlSeconds = options.ttlSeconds || TTLS.PROJECT_LOCK || 120;
+    const ownerToken = options.ownerToken || generateOwnerToken();
+    const lockValue = serializeLockValue(ownerToken, options.metadata || {});
+    const retryCount = options.retryCount || 0;
+    const retryDelayMs = options.retryDelayMs || 150;
+
+    for (let attempt = 0; attempt <= retryCount; attempt++) {
+      try {
+        const result = await client.set(lockKey, lockValue, "EX", ttlSeconds, "NX");
+        if (result === "OK") {
+          structuredLogger.info("[ProjectLock] Acquired exclusive project lock", {
+            projectId,
+            extra: { ownerToken, ttlSeconds, attempt },
+          });
+          return {
+            acquired: true,
+            token: ownerToken,
+            lockKey,
+            ttlSeconds,
+            expiresAt: Date.now() + ttlSeconds * 1000,
+          };
+        }
+      } catch (err) {
+        structuredLogger.warn("[ProjectLock] Error during lock acquisition attempt", {
+          extra: { projectId, attempt, error: err.message },
+        });
+      }
+
+      if (attempt < retryCount) {
+        await new Promise((r) => setTimeout(r, retryDelayMs + Math.random() * 50));
+      }
+    }
+
+    return {
+      acquired: false,
+      token: null,
+      lockKey,
+      ttlSeconds,
+      expiresAt: 0,
+    };
+  }
+
+  /**
+   * Extends the TTL of a held lock if token ownership matches.
+   */
+  async extendLock(projectId, ownerToken, additionalSeconds = TTLS.PROJECT_LOCK) {
+    if (!projectId || !ownerToken) return false;
+    const client = this.getClient();
+    const lockKey = RedisKeys.projectLock(projectId);
+
+    try {
+      const currentRaw = await client.get(lockKey);
+      const parsed = parseLockValue(currentRaw);
+      if (!parsed || parsed.ownerToken !== ownerToken) {
+        return false;
+      }
+      const expRes = await client.expire(lockKey, additionalSeconds);
+      return expRes === 1 || expRes === true;
+    } catch (err) {
+      structuredLogger.warn("[ProjectLock] Error extending lock TTL", {
+        extra: { projectId, error: err.message },
+      });
+      return false;
+    }
+  }
+
+  /**
    * Checks if a project currently has an active lock.
    */
   async isLocked(projectId) {

@@ -36,9 +36,14 @@ class InMemoryRedisFallback {
   }
 
   async set(key, value, ...args) {
+    const isNx = args.some((a) => String(a).toUpperCase() === "NX");
+    if (isNx && !this._isExpired(key) && this.store.has(key)) {
+      return null;
+    }
     this.store.set(key, value);
-    if (args.length >= 2 && String(args[0]).toUpperCase() === "EX") {
-      const seconds = parseInt(args[1], 10);
+    const exIdx = args.findIndex((a) => String(a).toUpperCase() === "EX");
+    if (exIdx !== -1 && exIdx + 1 < args.length) {
+      const seconds = parseInt(args[exIdx + 1], 10);
       if (!isNaN(seconds)) {
         this.ttls.set(key, Date.now() + seconds * 1000);
       }
