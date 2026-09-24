@@ -294,6 +294,41 @@ function forceDegradedMode() {
 }
 
 /**
+ * Attempts to restore connection to primary Redis server after degraded mode.
+ */
+async function resumeRedisMode() {
+  const config = getRedisConfig();
+  if (!config.enabled) {
+    return { reconnected: false, status: "fallback", message: "REDIS_URL not configured" };
+  }
+
+  const start = Date.now();
+  try {
+    if (redisClient) {
+      if (typeof redisClient.connect === "function" && (redisClient.status === "wait" || redisClient.status === "close")) {
+        await redisClient.connect();
+      }
+      const pong = await redisClient.ping();
+      if (pong === "PONG") {
+        clientStatus = "ready";
+        structuredLogger.info("[Redis] Reconnected successfully to primary Redis cluster", {
+          latencyMs: Date.now() - start,
+        });
+        return { reconnected: true, status: "ready", latencyMs: Date.now() - start };
+      }
+    } else {
+      initRedisClient();
+      return { reconnected: true, status: clientStatus, latencyMs: Date.now() - start };
+    }
+  } catch (err) {
+    structuredLogger.warn("[Redis] Failed to resume primary Redis mode, maintaining degraded state", {
+      extra: { error: err.message },
+    });
+    return { reconnected: false, status: clientStatus, error: err.message };
+  }
+}
+
+/**
  * Returns current status of Redis connection.
  */
 function getRedisStatus() {
@@ -361,5 +396,6 @@ module.exports = {
   createPubSubClients,
   isDegradedMode,
   forceDegradedMode,
+  resumeRedisMode,
   InMemoryRedisFallback,
 };
