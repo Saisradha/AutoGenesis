@@ -92,6 +92,65 @@ class GenerationStateRepository {
       return null;
     }
   }
+
+  /**
+   * Initializes and persists a new generation run in Redis.
+   */
+  async createGeneration({
+    executionId,
+    projectId,
+    prompt,
+    correlationId = null,
+    agentMode = "software-engineer",
+    userId = "anonymous",
+  }) {
+    if (!executionId || !projectId) {
+      throw new Error("executionId and projectId are required to create generation state");
+    }
+
+    const client = this.getClient();
+    const key = RedisKeys.generation(executionId);
+    const activeKey = RedisKeys.activeGeneration(projectId);
+    const now = Date.now();
+
+    const record = {
+      executionId,
+      projectId,
+      prompt: prompt || "",
+      correlationId: correlationId || `corr_${now}`,
+      agentMode,
+      userId,
+      status: "running",
+      startTime: now,
+      updatedAt: now,
+      logs: [],
+      plan: null,
+      result: null,
+      error: null,
+    };
+
+    try {
+      const serialized = this._serialize(record);
+      await client.hset(key, serialized);
+      await safeExpire(client, key, TTLS.GENERATION);
+
+      // Set active pointer mapping projectId -> executionId
+      await client.set(activeKey, executionId, "EX", TTLS.GENERATION);
+
+      structuredLogger.info("[GenerationRepo] Generation state persisted in Redis", {
+        correlationId: record.correlationId,
+        generationId: executionId,
+        projectId,
+      });
+
+      return record;
+    } catch (err) {
+      structuredLogger.error("[GenerationRepo] Failed to persist generation creation in Redis", {
+        extra: { executionId, projectId, error: err.message },
+      });
+      return record;
+    }
+  }
 }
 
 const defaultGenerationRepository = new GenerationStateRepository();
