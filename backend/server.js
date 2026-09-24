@@ -55,6 +55,7 @@ const aiPatcher = require("./ai/patcher");
 const terminalService = require("./services/terminal");
 const redisService = require("./services/redisService");
 const { generationRepository } = require("./services/generationStateRepository");
+const { projectLockService } = require("./services/projectLockService");
 
 // Phase 7 Company Modules
 const companyOrchestrator = require("./ai/company/orchestrator");
@@ -1647,87 +1648,105 @@ app.post("/api/ai/apply-changes", async (req, res) => {
       return res.status(400).json({ error: "projectId and changes array are required" });
     }
 
-    // 1. Write changes to workspace disk
-    const diskResult = aiPatcher.applyChangesToDisk(projectId, changes);
-    if (diskResult.errors.length > 0) {
-      console.warn("Some disk modifications had errors:", diskResult.errors);
-    }
-
-    // 2. Validate code files
-    const validationErrors = [];
-    for (const change of changes) {
-      if (change.action !== "delete") {
-        const valRes = await aiPatcher.validateWorkspaceFile(projectId, change.path);
-        if (!valRes.valid) {
-          validationErrors.push(...valRes.errors);
-        }
-      }
-    }
-
-    if (validationErrors.length > 0) {
-      return res.json({
-        success: false,
-        error: "validation_failed",
-        errors: validationErrors
-      });
-    }
-
-    // 3. Refresh Git mirror index with actual changed files
-    const payload = changes.map(c => ({ path: c.path, content: c.afterContent || "" }));
-    gitService.syncFilesToWorkspace(projectId, payload);
-
-    // 4. Commit changes
-    const msg = commitMessage || "feat(ai): apply generated modifications";
-    const committed = gitService.gitCommit(projectId, msg);
-
-    // Trigger preview deployment asynchronously in the background on any successful commit
-    if (committed) {
-      const adapter = deployAdapters.getAdapter("docker");
-      adapter.deploy(projectId, "preview").then(previewDeploy => {
-        const gitStatus = gitService.gitStatus(projectId);
-        const historyPath = path.join(WORKSPACES_DIR, projectId, ".autogenesis", "deployments.json");
-        let history = [];
-        if (fs.existsSync(historyPath)) {
-          try {
-            history = JSON.parse(fs.readFileSync(historyPath, "utf8"));
-          } catch (e) {}
-        }
-        history.push({
-          ...previewDeploy,
-          branch: gitStatus.branch || "main",
-          durationSeconds: Math.round(previewDeploy.buildTimeMs / 1000),
-          commitHash: gitStatus.lastCommit ? gitStatus.lastCommit.hash : "preview-commit"
-        });
-        fs.writeFileSync(historyPath, JSON.stringify(history, null, 2), "utf8");
-      }).catch(e => {
-        console.error("Auto preview deployment failed on AI sync:", e.message);
-      });
-    }
-
-    // 4. Push changes if remote exists
-    let pushStatus = "idle";
-    let pushError = null;
-    if (remoteUrl) {
-      try {
-        pushStatus = gitService.gitPush(projectId, remoteUrl);
-      } catch (e) {
-        pushStatus = "failed";
-        pushError = e.message;
-      }
-    }
-
-    // 5. Get updated status
-    const status = gitService.gitStatus(projectId);
-
-    res.json({
-      success: true,
-      appliedCount: diskResult.applied,
-      errors: diskResult.errors,
-      committed,
-      pushStatus,
-      pushError,
-      gitStatus: status,
+    // Acquire exclusive distributed project lock for disk & git modifications
+    const lock = await projectLockService.acquireLock(projectId, {
+      ttlSeconds: 60,
+      metadata: { operation: "apply-changes", changeCount: changes.length },
     });
+
+    if (!lock.acquired) {
+      return res.status(409).json({
+        success: false,
+        error: "project_locked",
+        message: "Another modification operation is currently in progress for this project. Please retry shortly.",
+      });
+    }
+
+    try {
+      // 1. Write changes to workspace disk
+      const diskResult = aiPatcher.applyChangesToDisk(projectId, changes);
+      if (diskResult.errors.length > 0) {
+        console.warn("Some disk modifications had errors:", diskResult.errors);
+      }
+
+      // 2. Validate code files
+      const validationErrors = [];
+      for (const change of changes) {
+        if (change.action !== "delete") {
+          const valRes = await aiPatcher.validateWorkspaceFile(projectId, change.path);
+          if (!valRes.valid) {
+            validationErrors.push(...valRes.errors);
+          }
+        }
+      }
+
+      if (validationErrors.length > 0) {
+        return res.json({
+          success: false,
+          error: "validation_failed",
+          errors: validationErrors
+        });
+      }
+
+      // 3. Refresh Git mirror index with actual changed files
+      const payload = changes.map(c => ({ path: c.path, content: c.afterContent || "" }));
+      gitService.syncFilesToWorkspace(projectId, payload);
+
+      // 4. Commit changes
+      const msg = commitMessage || "feat(ai): apply generated modifications";
+      const committed = gitService.gitCommit(projectId, msg);
+
+      // Trigger preview deployment asynchronously in the background on any successful commit
+      if (committed) {
+        const adapter = deployAdapters.getAdapter("docker");
+        adapter.deploy(projectId, "preview").then(previewDeploy => {
+          const gitStatus = gitService.gitStatus(projectId);
+          const historyPath = path.join(WORKSPACES_DIR, projectId, ".autogenesis", "deployments.json");
+          let history = [];
+          if (fs.existsSync(historyPath)) {
+            try {
+              history = JSON.parse(fs.readFileSync(historyPath, "utf8"));
+            } catch (e) {}
+          }
+          history.push({
+            ...previewDeploy,
+            branch: gitStatus.branch || "main",
+            durationSeconds: Math.round(previewDeploy.buildTimeMs / 1000),
+            commitHash: gitStatus.lastCommit ? gitStatus.lastCommit.hash : "preview-commit"
+          });
+          fs.writeFileSync(historyPath, JSON.stringify(history, null, 2), "utf8");
+        }).catch(e => {
+          console.error("Auto preview deployment failed on AI sync:", e.message);
+        });
+      }
+
+      // 4. Push changes if remote exists
+      let pushStatus = "idle";
+      let pushError = null;
+      if (remoteUrl) {
+        try {
+          pushStatus = gitService.gitPush(projectId, remoteUrl);
+        } catch (e) {
+          pushStatus = "failed";
+          pushError = e.message;
+        }
+      }
+
+      // 5. Get updated status
+      const status = gitService.gitStatus(projectId);
+
+      res.json({
+        success: true,
+        appliedCount: diskResult.applied,
+        errors: diskResult.errors,
+        committed,
+        pushStatus,
+        pushError,
+        gitStatus: status,
+      });
+    } finally {
+      await projectLockService.releaseLock(projectId, lock.token);
+    }
   } catch (error) {
     console.error("POST /api/ai/apply-changes failed:", error.message);
     res.status(500).json({ error: error.message });
@@ -1742,47 +1761,65 @@ app.post("/api/ai/undo", async (req, res) => {
       return res.status(400).json({ error: "projectId and snapshot array are required" });
     }
 
-    // 1. Restore previous files to disk
-    const restoreResult = aiPatcher.restoreFromSnapshot(projectId, snapshot);
-    if (restoreResult.errors.length > 0) {
-      console.warn("Some rollback file restorations had errors:", restoreResult.errors);
-    }
-
-    // 2. Perform git revert / soft reset or commit rollback
-    let rollbackCommitted = false;
-    try {
-      // Create a revert commit or soft reset
-      const payload = snapshot.map(c => ({ path: c.path, content: c.content || "" }));
-      gitService.syncFilesToWorkspace(projectId, payload);
-      rollbackCommitted = gitService.gitCommit(projectId, `revert: rollback changes to previous snapshot`);
-    } catch (e) {
-      console.error("Git commit rollback failed:", e.message);
-    }
-
-    // 3. Push rollback to remote if configured
-    let pushStatus = "idle";
-    let pushError = null;
-    if (remoteUrl) {
-      try {
-        pushStatus = gitService.gitPush(projectId, remoteUrl);
-      } catch (e) {
-        pushStatus = "failed";
-        pushError = e.message;
-      }
-    }
-
-    // 4. Refreshed status
-    const status = gitService.gitStatus(projectId);
-
-    res.json({
-      success: true,
-      restoredCount: restoreResult.restored,
-      errors: restoreResult.errors,
-      committed: rollbackCommitted,
-      pushStatus,
-      pushError,
-      gitStatus: status,
+    // Acquire project lock for rollback operations
+    const lock = await projectLockService.acquireLock(projectId, {
+      ttlSeconds: 60,
+      metadata: { operation: "undo" },
     });
+
+    if (!lock.acquired) {
+      return res.status(409).json({
+        success: false,
+        error: "project_locked",
+        message: "Another modification operation is currently in progress for this project. Please retry shortly.",
+      });
+    }
+
+    try {
+      // 1. Restore previous files to disk
+      const restoreResult = aiPatcher.restoreFromSnapshot(projectId, snapshot);
+      if (restoreResult.errors.length > 0) {
+        console.warn("Some rollback file restorations had errors:", restoreResult.errors);
+      }
+
+      // 2. Perform git revert / soft reset or commit rollback
+      let rollbackCommitted = false;
+      try {
+        // Create a revert commit or soft reset
+        const payload = snapshot.map(c => ({ path: c.path, content: c.content || "" }));
+        gitService.syncFilesToWorkspace(projectId, payload);
+        rollbackCommitted = gitService.gitCommit(projectId, `revert: rollback changes to previous snapshot`);
+      } catch (e) {
+        console.error("Git commit rollback failed:", e.message);
+      }
+
+      // 3. Push rollback to remote if configured
+      let pushStatus = "idle";
+      let pushError = null;
+      if (remoteUrl) {
+        try {
+          pushStatus = gitService.gitPush(projectId, remoteUrl);
+        } catch (e) {
+          pushStatus = "failed";
+          pushError = e.message;
+        }
+      }
+
+      // 4. Refreshed status
+      const status = gitService.gitStatus(projectId);
+
+      res.json({
+        success: true,
+        restoredCount: restoreResult.restored,
+        errors: restoreResult.errors,
+        committed: rollbackCommitted,
+        pushStatus,
+        pushError,
+        gitStatus: status,
+      });
+    } finally {
+      await projectLockService.releaseLock(projectId, lock.token);
+    }
   } catch (error) {
     console.error("POST /api/ai/undo failed:", error.message);
     res.status(500).json({ error: error.message });
