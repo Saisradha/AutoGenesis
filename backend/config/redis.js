@@ -21,11 +21,26 @@ const REDIS_CONFIG = Object.freeze({
   }),
 });
 
+// Strict Server-Only Runtime Boundary Guard
+if (typeof window !== "undefined") {
+  throw new Error("SECURITY VIOLATION: Redis configuration must never be imported or executed in a client-side environment.");
+}
+
+function assertServerOnlyEnvironment() {
+  if (typeof window !== "undefined") {
+    throw new Error("SECURITY VIOLATION: Redis configuration must never be accessed from the browser.");
+  }
+  if (process.env.NEXT_PUBLIC_REDIS_URL) {
+    throw new Error("SECURITY VIOLATION: NEXT_PUBLIC_REDIS_URL is strictly prohibited. Redis credentials must not be client-exposed.");
+  }
+}
+
 /**
  * Returns sanitized Redis connection parameters.
  * Validates that credentials remain server-side only.
  */
 function getRedisConfig() {
+  assertServerOnlyEnvironment();
   const url = process.env.REDIS_URL || null;
   return {
     url,
