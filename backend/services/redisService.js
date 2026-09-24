@@ -188,7 +188,7 @@ function initRedisClient() {
     redisClient.on("error", (err) => {
       clientStatus = "error";
       structuredLogger.warn("[Redis] Client error observed", {
-        extra: { error: err.message },
+        extra: { error: sanitizeRedisError(err.message) },
       });
     });
 
@@ -361,11 +361,22 @@ async function checkRedisHealth() {
       status: "down",
       connected: false,
       isFallback: true,
-      error: err.message,
+      error: sanitizeRedisError(err.message),
       latencyMs: Date.now() - start,
       timestamp: new Date().toISOString(),
     };
   }
+}
+
+/**
+ * Redacts passwords and sensitive tokens from Redis connection and command errors.
+ */
+function sanitizeRedisError(errOrMessage) {
+  if (!errOrMessage) return "";
+  const str = typeof errOrMessage === "object" ? errOrMessage.message || "" : String(errOrMessage);
+  return str
+    .replace(/(redis[s]?:\/\/[^:]*:)([^@]+)(@)/gi, "$1[REDACTED]$3")
+    .replace(/AUTH\s+[^\s]+/gi, "AUTH [REDACTED]");
 }
 
 /**
@@ -397,5 +408,6 @@ module.exports = {
   isDegradedMode,
   forceDegradedMode,
   resumeRedisMode,
+  sanitizeRedisError,
   InMemoryRedisFallback,
 };
