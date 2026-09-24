@@ -33,6 +33,64 @@ class RateLimitRepository {
   }
 
   /**
+   * Atomically consumes quota using Redis INCR and window TTL.
+   * @param {string} identifier - Client IP, user ID, or token
+   * @param {Object} options - { windowMs, max, scope, cost }
+   * @returns {Promise<{ allowed: boolean, count: number, remaining: number, resetTimeMs: number, retryAfterSeconds: number, limit: number }>}
+   */
+  async consume(identifier, options = {}) {
+    const windowMs = options.windowMs || 60 * 1000;
+    const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
+    const max = options.max !== undefined ? options.max : 100;
+    const scope = options.scope || "global";
+    const cost = options.cost || 1;
+
+    const client = this.getClient();
+    const key = this.getKey(identifier, scope);
+
+    try {
+      const currentCount = await client.incr(key);
+
+      // If initial increment, set window expiration
+      if (currentCount <= cost) {
+        await client.expire(key, windowSeconds);
+      }
+
+      let ttlRemaining = await client.ttl(key);
+      if (ttlRemaining <= 0) {
+        await client.expire(key, windowSeconds);
+        ttlRemaining = windowSeconds;
+      }
+
+      const allowed = currentCount <= max;
+      const remaining = Math.max(0, max - currentCount);
+      const resetTimeMs = Date.now() + ttlRemaining * 1000;
+
+      return {
+        allowed,
+        count: currentCount,
+        remaining,
+        resetTimeMs,
+        retryAfterSeconds: ttlRemaining,
+        limit: max,
+      };
+    } catch (err) {
+      structuredLogger.warn("[RateLimitRepository] Error executing atomic counter increment, failing open", {
+        extra: { identifier, scope, error: err.message },
+      });
+      return {
+        allowed: true,
+        count: 1,
+        remaining: Math.max(0, max - 1),
+        resetTimeMs: Date.now() + windowMs,
+        retryAfterSeconds: windowSeconds,
+        limit: max,
+        degraded: true,
+      };
+    }
+  }
+
+  /**
    * Fetches the current usage count and TTL without incrementing.
    */
   async getStatus(identifier, scope = "global") {

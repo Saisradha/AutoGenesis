@@ -79,7 +79,10 @@ class InMemoryRedisFallback {
   }
 
   async incr(key) {
-    if (this._isExpired(key)) this.store.delete(key);
+    if (this._isExpired(key)) {
+      this.store.delete(key);
+      this.ttls.delete(key);
+    }
     const curr = parseInt(this.store.get(key) || 0, 10);
     const next = isNaN(curr) ? 1 : curr + 1;
     this.store.set(key, next);
