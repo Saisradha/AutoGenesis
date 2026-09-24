@@ -1,0 +1,209 @@
+/**
+ * AutoGenesis Centralized Redis Service
+ * Manages singleton Redis client instance, connection state, and transparent in-memory fallback.
+ */
+
+const Redis = require("ioredis");
+const { getRedisConfig } = require("../config/redis");
+const structuredLogger = require("../middleware/structuredLogger");
+
+// In-Memory fallback implementation for degraded mode & environments without Redis
+class InMemoryRedisFallback {
+  constructor() {
+    this.store = new Map();
+    this.ttls = new Map();
+    this.isFallback = true;
+  }
+
+  _isExpired(key) {
+    const expiry = this.ttls.get(key);
+    if (expiry && expiry <= Date.now()) {
+      this.store.delete(key);
+      this.ttls.delete(key);
+      return true;
+    }
+    return false;
+  }
+
+  async ping() {
+    return "PONG";
+  }
+
+  async get(key) {
+    if (this._isExpired(key)) return null;
+    const val = this.store.get(key);
+    return val !== undefined ? String(val) : null;
+  }
+
+  async set(key, value, ...args) {
+    this.store.set(key, value);
+    if (args.length >= 2 && String(args[0]).toUpperCase() === "EX") {
+      const seconds = parseInt(args[1], 10);
+      if (!isNaN(seconds)) {
+        this.ttls.set(key, Date.now() + seconds * 1000);
+      }
+    }
+    return "OK";
+  }
+
+  async setex(key, seconds, value) {
+    this.store.set(key, value);
+    this.ttls.set(key, Date.now() + seconds * 1000);
+    return "OK";
+  }
+
+  async del(key) {
+    const existed = this.store.has(key);
+    this.store.delete(key);
+    this.ttls.delete(key);
+    return existed ? 1 : 0;
+  }
+
+  async expire(key, seconds) {
+    if (!this.store.has(key) || this._isExpired(key)) return 0;
+    this.ttls.set(key, Date.now() + seconds * 1000);
+    return 1;
+  }
+
+  async ttl(key) {
+    if (!this.store.has(key) || this._isExpired(key)) return -2;
+    const expiry = this.ttls.get(key);
+    if (!expiry) return -1;
+    const remainingMs = expiry - Date.now();
+    return remainingMs > 0 ? Math.ceil(remainingMs / 1000) : -2;
+  }
+
+  async incr(key) {
+    if (this._isExpired(key)) this.store.delete(key);
+    const curr = parseInt(this.store.get(key) || 0, 10);
+    const next = isNaN(curr) ? 1 : curr + 1;
+    this.store.set(key, next);
+    return next;
+  }
+
+  async hset(key, fieldOrObj, maybeValue) {
+    if (this._isExpired(key)) this.store.delete(key);
+    let hash = this.store.get(key);
+    if (!hash || typeof hash !== "object") {
+      hash = {};
+      this.store.set(key, hash);
+    }
+
+    if (typeof fieldOrObj === "object") {
+      Object.assign(hash, fieldOrObj);
+    } else {
+      hash[fieldOrObj] = maybeValue;
+    }
+    return 1;
+  }
+
+  async hget(key, field) {
+    if (this._isExpired(key)) return null;
+    const hash = this.store.get(key);
+    if (!hash || typeof hash !== "object") return null;
+    const val = hash[field];
+    return val !== undefined ? String(val) : null;
+  }
+
+  async hgetall(key) {
+    if (this._isExpired(key)) return {};
+    const hash = this.store.get(key);
+    if (!hash || typeof hash !== "object") return {};
+    return { ...hash };
+  }
+
+  async quit() {
+    this.store.clear();
+    this.ttls.clear();
+    return "OK";
+  }
+
+  async disconnect() {
+    return this.quit();
+  }
+}
+
+let redisClient = null;
+let inMemoryFallback = null;
+let clientStatus = "uninitialized"; // uninitialized | connecting | ready | error | closed | fallback
+
+/**
+ * Initializes and returns the primary Redis client or in-memory fallback.
+ */
+function initRedisClient() {
+  const config = getRedisConfig();
+
+  if (!config.enabled) {
+    if (!inMemoryFallback) {
+      inMemoryFallback = new InMemoryRedisFallback();
+    }
+    clientStatus = "fallback";
+    return inMemoryFallback;
+  }
+
+  if (redisClient) {
+    return redisClient;
+  }
+
+  try {
+    clientStatus = "connecting";
+    redisClient = new Redis(config.url, {
+      connectTimeout: config.CONNECT_TIMEOUT_MS,
+      commandTimeout: config.COMMAND_TIMEOUT_MS,
+      maxRetriesPerRequest: 3,
+      enableOfflineQueue: true,
+      retryStrategy(times) {
+        if (times > config.MAX_RECONNECT_RETRIES) {
+          structuredLogger.warn("[Redis] Maximum reconnection retries reached. Engaging fallback mode.", {
+            retries: times,
+          });
+          return null; // Stop reconnecting, engage fallback
+        }
+        const delay = Math.min(
+          config.RECONNECT_BASE_DELAY_MS * Math.pow(2, times - 1),
+          config.RECONNECT_MAX_DELAY_MS
+        );
+        return delay;
+      },
+    });
+
+    return redisClient;
+  } catch (err) {
+    structuredLogger.error("[Redis] Initialization error, falling back to in-memory store", {
+      extra: { error: err.message },
+    });
+    if (!inMemoryFallback) {
+      inMemoryFallback = new InMemoryRedisFallback();
+    }
+    clientStatus = "fallback";
+    return inMemoryFallback;
+  }
+}
+
+/**
+ * Returns the active Redis client or in-memory fallback.
+ */
+function getRedisClient() {
+  if (!redisClient && !inMemoryFallback) {
+    return initRedisClient();
+  }
+  return redisClient || inMemoryFallback;
+}
+
+/**
+ * Returns current status of Redis connection.
+ */
+function getRedisStatus() {
+  return {
+    status: clientStatus,
+    isFallback: Boolean(!redisClient || clientStatus === "fallback"),
+    isReady: clientStatus === "ready" || clientStatus === "fallback",
+  };
+}
+
+module.exports = {
+  initRedisClient,
+  getRedisClient,
+  getRedisStatus,
+  InMemoryRedisFallback,
+};
