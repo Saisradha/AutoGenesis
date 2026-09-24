@@ -313,6 +313,32 @@ class GenerationStateRepository {
       return null;
     }
   }
+
+  /**
+   * Refreshes the TTL of an active generation run and its project active pointer.
+   */
+  async refreshGenerationTtl(executionId, additionalSeconds = TTLS.GENERATION) {
+    if (!executionId) return false;
+    const client = this.getClient();
+    const key = RedisKeys.generation(executionId);
+
+    try {
+      const refreshed = await extendTtl(client, key, additionalSeconds);
+      if (!refreshed) return false;
+
+      const existing = await this.getGeneration(executionId);
+      if (existing && existing.status === "running" && existing.projectId) {
+        const activeKey = RedisKeys.activeGeneration(existing.projectId);
+        await extendTtl(client, activeKey, additionalSeconds);
+      }
+      return true;
+    } catch (err) {
+      structuredLogger.warn("[GenerationRepo] Failed to refresh generation TTL", {
+        extra: { executionId, error: err.message },
+      });
+      return false;
+    }
+  }
 }
 
 const defaultGenerationRepository = new GenerationStateRepository();
