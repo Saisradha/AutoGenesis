@@ -57,6 +57,7 @@ const terminalService = require("./services/terminal");
 const redisService = require("./services/redisService");
 const { generationRepository } = require("./services/generationStateRepository");
 const { projectLockService } = require("./services/projectLockService");
+const { rateLimitRepository } = require("./services/rateLimitRepository");
 
 // Phase 7 Company Modules
 const companyOrchestrator = require("./ai/company/orchestrator");
@@ -959,24 +960,28 @@ function broadcastGenerationError(generationId, data) {
   }
 }
 
-// ── Rate limiter ───────────────────────────────────────────────────
-const COOLDOWN_MS = 8_000;
-const lastRequestAt = new Map();
+// ── Distributed REST Rate limiter (Phase 2 Redis) ───────────────────
+const REST_GENERATE_COOLDOWN_MS = 8_000;
 
-function isRateLimited(key) {
-  const last = lastRequestAt.get(key);
-  const now = Date.now();
-  if (last && now - last < COOLDOWN_MS) return true;
-  lastRequestAt.set(key, now);
-  return false;
+async function isGenerateRateLimited(clientIp) {
+  try {
+    const res = await rateLimitRepository.consume(clientIp, {
+      windowMs: REST_GENERATE_COOLDOWN_MS,
+      max: 1,
+      scope: "rest_generate",
+    });
+    return !res.allowed;
+  } catch (_) {
+    return false;
+  }
 }
 
 // ── REST API: POST /api/generate ──────────────────────────────────
 // Streaming SSE endpoint for project generation.
 app.post("/api/generate", async (req, res) => {
   try {
-    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
-    if (isRateLimited(`rest-${clientIp}`)) {
+    const clientIp = req.ip || req.socket?.remoteAddress || "unknown";
+    if (await isGenerateRateLimited(clientIp)) {
       return res.status(429).json({
         error: "Please wait a few seconds before generating again.",
       });

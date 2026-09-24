@@ -33,8 +33,6 @@ function setRateLimitHeaders(res, { limit, remaining, resetTimeMs }) {
 
 const { rateLimitRepository } = require("../services/rateLimitRepository");
 
-const rateLimitStore = new Map();
-
 /**
  * Creates a rate limiting middleware function backed by Redis / distributed state
  * @param {Object} options - { windowMs: number, max: number, message: string, scope: string, repository: Object }
