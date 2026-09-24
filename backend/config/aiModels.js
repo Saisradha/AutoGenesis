@@ -7,6 +7,8 @@
  * - Provides process-local circuit breaker tracking cooldowns per model candidate (structured for future Redis migration).
  */
 
+const { modelHealthRepository } = require("../services/modelHealthRepository");
+
 const DEFAULT_PRIMARY_MODEL = "openrouter/free";
 const DEFAULT_FALLBACK_MODELS = [
   "cohere/north-mini-code:free",
@@ -296,6 +298,9 @@ function recordModelFailure(model, status, errorMessage = "") {
     )}s.`
   );
 
+  // Synchronize 429 rate limits and model cooldowns across instances via Redis
+  modelHealthRepository.recordFailure(model, classification, errorMessage).catch(() => {});
+
   return {
     code: classification.code,
     cooldownMs,
@@ -310,6 +315,7 @@ function recordModelFailure(model, status, errorMessage = "") {
 function recordModelSuccess(model) {
   if (!model) return;
   modelCircuitStore.delete(model);
+  modelHealthRepository.resetModelHealth(model).catch(() => {});
 }
 
 /**
@@ -338,6 +344,16 @@ function getCircuitBreakerStatus() {
   return status;
 }
 
+async function isModelAvailableAsync(model) {
+  if (!model) return false;
+  if (!isModelAvailable(model)) return false;
+  try {
+    return await modelHealthRepository.isModelAvailable(model);
+  } catch (_) {
+    return isModelAvailable(model);
+  }
+}
+
 module.exports = {
   DEFAULT_PRIMARY_MODEL,
   DEFAULT_FALLBACK_MODELS,
@@ -353,8 +369,11 @@ module.exports = {
   classifyAiError,
   isRetryableError,
   isModelAvailable,
+  isModelAvailableAsync,
   recordModelFailure,
   recordModelSuccess,
   resetCircuitBreaker,
   getCircuitBreakerStatus,
+  modelCircuitStore,
+  modelHealthRepository,
 };
