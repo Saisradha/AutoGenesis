@@ -308,6 +308,24 @@ async function checkRedisHealth() {
   }
 }
 
+/**
+ * Creates dedicated Pub and Sub clients for Socket.IO Redis adapter.
+ */
+function createPubSubClients() {
+  const config = getRedisConfig();
+  if (!config.enabled) {
+    return null;
+  }
+  const pubClient = new Redis(config.url, {
+    connectTimeout: config.CONNECT_TIMEOUT_MS,
+    commandTimeout: config.COMMAND_TIMEOUT_MS,
+    maxRetriesPerRequest: 3,
+    lazyConnect: true,
+  });
+  const subClient = pubClient.duplicate();
+  return { pubClient, subClient };
+}
+
 module.exports = {
   initRedisClient,
   getRedisClient,
@@ -315,5 +333,6 @@ module.exports = {
   connectRedis,
   disconnectRedis,
   checkRedisHealth,
+  createPubSubClients,
   InMemoryRedisFallback,
 };

@@ -29,6 +29,7 @@ const express = require("express");
 const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
+const { createAdapter } = require("@socket.io/redis-adapter");
 const sucrase = require("sucrase");
 
 const {
@@ -907,6 +908,23 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: ALLOWED_ORIGINS },
 });
+
+// Configure Socket.IO Redis Adapter for horizontal multi-instance synchronization
+try {
+  const pubSub = redisService.createPubSubClients();
+  if (pubSub) {
+    Promise.all([pubSub.pubClient.connect(), pubSub.subClient.connect()])
+      .then(() => {
+        io.adapter(createAdapter(pubSub.pubClient, pubSub.subClient));
+        console.log("[Socket.IO] Configured Redis Pub/Sub adapter for distributed room broadcasts");
+      })
+      .catch((err) => {
+        console.warn("[Socket.IO] Redis adapter connection deferred, operating on local adapter:", err.message);
+      });
+  }
+} catch (adapterErr) {
+  console.warn("[Socket.IO] Redis adapter initialization bypassed, using default memory adapter");
+}
 
 // ── Rate limiter ───────────────────────────────────────────────────
 const COOLDOWN_MS = 8_000;
