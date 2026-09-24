@@ -108,6 +108,35 @@ function getModelCandidates(overrideModel, filterUnhealthy = true) {
 }
 
 /**
+ * Asynchronously retrieves candidate models, filtering out candidates that have an active
+ * cluster-wide cooldown in Redis (e.g. 429 rate limit or 404 unavailable).
+ */
+async function getModelCandidatesAsync(preferredModel = null, filterUnhealthy = true) {
+  const candidates = getModelCandidates(preferredModel, false);
+  if (!filterUnhealthy) return candidates;
+
+  const healthy = [];
+  const cooldowns = [];
+
+  for (const model of candidates) {
+    const isAvailable = await isModelAvailableAsync(model);
+    if (isAvailable) {
+      healthy.push(model);
+    } else {
+      const health = await modelHealthRepository.getModelHealth(model);
+      cooldowns.push({ model, unhealthyUntil: health.unhealthyUntil });
+    }
+  }
+
+  if (healthy.length === 0) {
+    cooldowns.sort((a, b) => a.unhealthyUntil - b.unhealthyUntil);
+    return cooldowns.map((c) => c.model);
+  }
+
+  return healthy;
+}
+
+/**
  * Classifies an AI provider HTTP status code or runtime error into a structured error classification.
  * @param {number|string} status - HTTP status code or string representation.
  * @param {string} [errorMessage] - Optional error message text.
@@ -366,6 +395,7 @@ module.exports = {
   getPrimaryModel,
   getFallbackModels,
   getModelCandidates,
+  getModelCandidatesAsync,
   classifyAiError,
   isRetryableError,
   isModelAvailable,
