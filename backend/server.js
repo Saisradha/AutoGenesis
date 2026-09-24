@@ -926,6 +926,39 @@ try {
   console.warn("[Socket.IO] Redis adapter initialization bypassed, using default memory adapter");
 }
 
+// ── Generation Room Event Management (Distributed across instances via Redis) ──
+io.on("connection", (socket) => {
+  socket.on("join:generation", (generationId) => {
+    if (generationId) {
+      socket.join(`generation:${generationId}`);
+    }
+  });
+
+  socket.on("leave:generation", (generationId) => {
+    if (generationId) {
+      socket.leave(`generation:${generationId}`);
+    }
+  });
+});
+
+function broadcastGenerationProgress(generationId, data) {
+  if (io && generationId) {
+    io.to(`generation:${generationId}`).emit("generation:progress", data);
+  }
+}
+
+function broadcastGenerationComplete(generationId, data) {
+  if (io && generationId) {
+    io.to(`generation:${generationId}`).emit("generation:complete", data);
+  }
+}
+
+function broadcastGenerationError(generationId, data) {
+  if (io && generationId) {
+    io.to(`generation:${generationId}`).emit("generation:error", data);
+  }
+}
+
 // ── Rate limiter ───────────────────────────────────────────────────
 const COOLDOWN_MS = 8_000;
 const lastRequestAt = new Map();
