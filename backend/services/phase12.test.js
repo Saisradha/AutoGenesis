@@ -75,8 +75,8 @@ test("Phase 12 Enterprise - Observability & Telemetry", () => {
   assert.equal(audit[0].action, "DESTRUCTIVE_ACTION_TEST");
 });
 
-test("Phase 12 Enterprise - Rate Limiter Middleware", () => {
-  const limiter = createRateLimiter({ windowMs: 1000, max: 2 });
+test("Phase 12 Enterprise - Rate Limiter Middleware", async () => {
+  const limiter = createRateLimiter({ windowMs: 1000, max: 2, scope: "phase12_test" });
   const req = { ip: "127.0.0.1", headers: {} };
   let statusCode = 200;
   let jsonBody = null;
@@ -87,15 +87,15 @@ test("Phase 12 Enterprise - Rate Limiter Middleware", () => {
   };
   let calledNext = false;
 
-  limiter(req, res, () => { calledNext = true; });
+  await limiter(req, res, () => { calledNext = true; });
   assert.equal(calledNext, true);
 
   calledNext = false;
-  limiter(req, res, () => { calledNext = true; });
+  await limiter(req, res, () => { calledNext = true; });
   assert.equal(calledNext, true);
 
   calledNext = false;
-  limiter(req, res, () => { calledNext = true; });
+  await limiter(req, res, () => { calledNext = true; });
   assert.equal(calledNext, false);
   assert.equal(statusCode, 429);
 });

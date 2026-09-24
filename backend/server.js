@@ -29,6 +29,7 @@ const express = require("express");
 const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
+const { createAdapter } = require("@socket.io/redis-adapter");
 const sucrase = require("sucrase");
 
 const {
@@ -53,6 +54,10 @@ const aiContext = require("./ai/context");
 const aiOrchestrator = require("./ai/orchestrator");
 const aiPatcher = require("./ai/patcher");
 const terminalService = require("./services/terminal");
+const redisService = require("./services/redisService");
+const { generationRepository } = require("./services/generationStateRepository");
+const { projectLockService } = require("./services/projectLockService");
+const { rateLimitRepository } = require("./services/rateLimitRepository");
 
 // Phase 7 Company Modules
 const companyOrchestrator = require("./ai/company/orchestrator");
@@ -129,7 +134,15 @@ const corsOptions = {
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "X-Requested-With",
+    "X-Correlation-Id",
+    "X-Request-Id",
+    "X-Generation-Id",
+    "Idempotency-Key",
+  ],
 };
 
 const app = express();
@@ -140,16 +153,25 @@ app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(httpLoggerMiddleware);
 
 // Health check endpoints for internal diagnostics & Next.js proxy
-const healthHandler = (req, res) => {
+const healthHandler = async (req, res) => {
+  const redisHealth = await redisService.checkRedisHealth();
   res.json({
     status: "ok",
     mode: "express-service",
     uptime: Math.floor(process.uptime()),
+    redis: redisHealth,
     timestamp: new Date().toISOString(),
   });
 };
 app.get("/health", healthHandler);
 app.get("/api/health", healthHandler);
+
+// Dedicated Redis health diagnostic endpoint
+app.get("/api/health/redis", async (req, res) => {
+  const health = await redisService.checkRedisHealth();
+  const statusCode = health.status === "down" ? 503 : 200;
+  res.status(statusCode).json(health);
+});
 
 // Metrics middleware
 app.use((req, res, next) => {
@@ -888,24 +910,78 @@ const io = new Server(server, {
   cors: { origin: ALLOWED_ORIGINS },
 });
 
-// ── Rate limiter ───────────────────────────────────────────────────
-const COOLDOWN_MS = 8_000;
-const lastRequestAt = new Map();
+// Configure Socket.IO Redis Adapter for horizontal multi-instance synchronization
+try {
+  const pubSub = redisService.createPubSubClients();
+  if (pubSub) {
+    Promise.all([pubSub.pubClient.connect(), pubSub.subClient.connect()])
+      .then(() => {
+        io.adapter(createAdapter(pubSub.pubClient, pubSub.subClient));
+        console.log("[Socket.IO] Configured Redis Pub/Sub adapter for distributed room broadcasts");
+      })
+      .catch((err) => {
+        console.warn("[Socket.IO] Redis adapter connection deferred, operating on local adapter:", err.message);
+      });
+  }
+} catch (adapterErr) {
+  console.warn("[Socket.IO] Redis adapter initialization bypassed, using default memory adapter");
+}
 
-function isRateLimited(key) {
-  const last = lastRequestAt.get(key);
-  const now = Date.now();
-  if (last && now - last < COOLDOWN_MS) return true;
-  lastRequestAt.set(key, now);
-  return false;
+// ── Generation Room Event Management (Distributed across instances via Redis) ──
+io.on("connection", (socket) => {
+  socket.on("join:generation", (generationId) => {
+    if (generationId) {
+      socket.join(`generation:${generationId}`);
+    }
+  });
+
+  socket.on("leave:generation", (generationId) => {
+    if (generationId) {
+      socket.leave(`generation:${generationId}`);
+    }
+  });
+});
+
+function broadcastGenerationProgress(generationId, data) {
+  if (io && generationId) {
+    io.to(`generation:${generationId}`).emit("generation:progress", data);
+  }
+}
+
+function broadcastGenerationComplete(generationId, data) {
+  if (io && generationId) {
+    io.to(`generation:${generationId}`).emit("generation:complete", data);
+  }
+}
+
+function broadcastGenerationError(generationId, data) {
+  if (io && generationId) {
+    io.to(`generation:${generationId}`).emit("generation:error", data);
+  }
+}
+
+// ── Distributed REST Rate limiter (Phase 2 Redis) ───────────────────
+const REST_GENERATE_COOLDOWN_MS = 8_000;
+
+async function isGenerateRateLimited(clientIp) {
+  try {
+    const res = await rateLimitRepository.consume(clientIp, {
+      windowMs: REST_GENERATE_COOLDOWN_MS,
+      max: 1,
+      scope: "rest_generate",
+    });
+    return !res.allowed;
+  } catch (_) {
+    return false;
+  }
 }
 
 // ── REST API: POST /api/generate ──────────────────────────────────
 // Streaming SSE endpoint for project generation.
 app.post("/api/generate", async (req, res) => {
   try {
-    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
-    if (isRateLimited(`rest-${clientIp}`)) {
+    const clientIp = req.ip || req.socket?.remoteAddress || "unknown";
+    if (await isGenerateRateLimited(clientIp)) {
       return res.status(429).json({
         error: "Please wait a few seconds before generating again.",
       });
@@ -1267,17 +1343,39 @@ app.post("/api/terminal/kill", (req, res) => {
 });
 
 // ── Phase 5 Active SSE Orchestrations Registry (Resilient Reconnect) ───────────────
+// ── Phase 5 Active SSE Orchestrations Registry (Resilient Reconnect) ───────────────
 const activeOrchestrations = new Map();
 
 function getActiveOrchestrationForProject(projectId) {
   const now = Date.now();
+  const deadlineMs = aiModels.ORCHESTRATION_DEADLINE_MS || 180000;
+
   for (const [id, record] of activeOrchestrations.entries()) {
     if (record.projectId === projectId) {
-      // Auto-prune tasks older than 3 minutes (180s) to prevent zombie states
-      if (now - record.startTime > 180 * 1000) {
-        console.log(`[Orchestrator Registry] Pruning expired task ${id} for project ${projectId} (ran >180s)`);
-        record.status = "error";
-        record.error = "Orchestration timed out after 180 seconds";
+      // Auto-prune tasks older than orchestration deadline to prevent zombie states
+      if (now - record.startTime > deadlineMs) {
+        console.log(`[Orchestrator Registry] Expiring timed-out task ${id} for project ${projectId} (ran >${deadlineMs / 1000}s)`);
+        record.status = "timeout";
+        record.error = "Generation reached the maximum execution deadline (180s). Partial progress has been saved to your workspace.";
+        
+        // Clean up any child processes for this project
+        terminalService.killAllProjectProcesses(projectId);
+
+        // Notify attached clients cleanly
+        for (const c of record.clients) {
+          try {
+            c.write(`data: ${JSON.stringify({
+              type: "timeout",
+              code: aiModels.ErrorCodes.ORCHESTRATION_TIMEOUT,
+              message: record.error,
+              executionId: id,
+              correlationId: record.correlationId,
+            })}\n\n`);
+            c.write("data: [DONE]\n\n");
+            c.end();
+          } catch (_) {}
+        }
+        record.clients.clear();
         activeOrchestrations.delete(id);
         continue;
       }
@@ -1290,11 +1388,14 @@ function getActiveOrchestrationForProject(projectId) {
 }
 
 function broadcastOrchEvent(record, payload) {
-  record.events.push(payload);
+  const eventPayload = {
+    ...payload,
+    correlationId: record.correlationId || payload.correlationId,
+  };
+  record.events.push(eventPayload);
   try {
-    const dataStr = `data: ${JSON.stringify(payload)}\n\n`;
+    const dataStr = `data: ${JSON.stringify(eventPayload)}\n\n`;
     const clientCount = record.clients.size;
-    console.log(`[SSE Broadcast] type=${payload.type}, clients=${clientCount}, dataLen=${dataStr.length}`);
     let writeSuccess = 0;
     let writeFail = 0;
     for (const clientRes of record.clients) {
@@ -1306,44 +1407,79 @@ function broadcastOrchEvent(record, payload) {
         console.error(`[SSE Broadcast] Write failed for client:`, err.message);
       }
     }
-    console.log(`[SSE Broadcast] Wrote to ${writeSuccess}/${clientCount} clients (${writeFail} failed)`);
   } catch (serializeErr) {
     console.error(`[SSE Broadcast] JSON.stringify FAILED for type=${payload.type}:`, serializeErr.message);
   }
 }
 
-// ── REST API: GET /api/ai/orchestrate/active (Query ongoing task for project) ──
-app.get("/api/ai/orchestrate/active", (req, res) => {
+// ── REST API: GET /api/ai/orchestrate/active (Query ongoing task for project via Distributed Redis) ──
+app.get("/api/ai/orchestrate/active", async (req, res) => {
   try {
     const { projectId } = req.query;
     if (!projectId) {
       return res.status(400).json({ error: "projectId is required" });
     }
-    const record = getActiveOrchestrationForProject(projectId);
-    if (record) {
+
+    // 1. Query distributed Redis state repository as cluster primary
+    const redisRecord = await generationRepository.getActiveGenerationForProject(projectId);
+    if (redisRecord && redisRecord.status === "running") {
       return res.json({
-        active: record.status === "running",
-        executionId: record.executionId,
-        status: record.status,
-        currentStep: record.currentStep,
-        currentMessage: record.currentMessage,
-        prompt: record.prompt,
-        agentMode: record.agentMode,
-        startTime: record.startTime,
-        result: record.result,
-        error: record.error,
+        active: true,
+        executionId: redisRecord.executionId,
+        correlationId: redisRecord.correlationId,
+        status: redisRecord.status,
+        currentStep: redisRecord.currentStep,
+        currentMessage: redisRecord.currentMessage,
+        prompt: redisRecord.prompt,
+        agentMode: redisRecord.agentMode,
+        startTime: redisRecord.startTime,
+        result: redisRecord.result,
+        error: redisRecord.error,
       });
     }
+
+    // 2. Local fallback if Redis query returns no record or in degraded mode
+    const localRecord = getActiveOrchestrationForProject(projectId);
+    if (localRecord && localRecord.status === "running") {
+      return res.json({
+        active: true,
+        executionId: localRecord.executionId,
+        correlationId: localRecord.correlationId,
+        status: localRecord.status,
+        currentStep: localRecord.currentStep,
+        currentMessage: localRecord.currentMessage,
+        prompt: localRecord.prompt,
+        agentMode: localRecord.agentMode,
+        startTime: localRecord.startTime,
+        result: localRecord.result,
+        error: localRecord.error,
+      });
+    }
+
     return res.json({ active: false });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// ── REST API: POST /api/ai/orchestrate (Phase 5 SSE with Reconnect Support) ──
+// ── REST API: POST /api/ai/orchestrate (Phase 5 SSE with Reconnect Support & Idempotency) ──
 app.post("/api/ai/orchestrate", async (req, res) => {
   try {
-    const { projectId, prompt, memoryItems, agentMode, executionId: requestedExecutionId } = req.body;
+    const correlationId =
+      req.headers["x-correlation-id"] ||
+      req.body?.correlationId ||
+      `corr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    res.setHeader("X-Correlation-Id", correlationId);
+
+    const {
+      projectId,
+      prompt,
+      memoryItems,
+      agentMode,
+      executionId: requestedExecutionId,
+      idempotencyKey,
+    } = req.body;
+
     if (!projectId && !requestedExecutionId) {
       return res.status(400).json({ error: "projectId or executionId is required" });
     }
@@ -1354,14 +1490,32 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
+      "X-Correlation-Id": correlationId,
     });
     res.flushHeaders();
 
-    // Check if re-attaching to existing active orchestration:
-    // Only re-attach if explicitly requested via executionId OR if no new prompt was sent (e.g. passive reconnection polling)
+    // 1. Idempotency & Re-attachment check:
+    // If client provides executionId, or an identical request is already running, re-attach instead of duplicating work.
     let record = requestedExecutionId ? activeOrchestrations.get(requestedExecutionId) : null;
     if (!record && projectId && !prompt) {
       record = getActiveOrchestrationForProject(projectId);
+    }
+
+    // Idempotency: Deduplicate identical rapid clicks or matching idempotencyKey
+    if (!record && projectId && prompt) {
+      const priorRunning = getActiveOrchestrationForProject(projectId);
+      if (
+        priorRunning &&
+        ((idempotencyKey && priorRunning.idempotencyKey === idempotencyKey) ||
+          (priorRunning.prompt &&
+            priorRunning.prompt.trim() === prompt.trim() &&
+            Date.now() - priorRunning.startTime < 15000))
+      ) {
+        console.log(
+          `[Orchestrator] Duplicate request detected for project ${projectId} (idempotency key / identical prompt). Attaching to active execution ${priorRunning.executionId} [${correlationId}]`
+        );
+        record = priorRunning;
+      }
     }
 
     if (record) {
@@ -1389,7 +1543,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       }
 
       // If execution finished while client was disconnected, close stream
-      if (record.status === "completed" || record.status === "error") {
+      if (record.status === "completed" || record.status === "error" || record.status === "timeout") {
         clearInterval(heartbeat);
         record.clients.delete(res);
         res.write("data: [DONE]\n\n");
@@ -1398,16 +1552,17 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       return;
     }
 
-    // If a new prompt is submitted while an earlier task is running, cancel/supersede the old task
+    // If a fundamentally different prompt is submitted while an earlier task is running, supersede the old task
     if (projectId && prompt) {
       const priorRunning = getActiveOrchestrationForProject(projectId);
       if (priorRunning) {
         console.log(`[Orchestrator] Superseding prior task ${priorRunning.executionId} with new user instruction: "${prompt.slice(0, 60)}"`);
         priorRunning.status = "error";
         priorRunning.error = "Superseded by new user instruction";
+        terminalService.killAllProjectProcesses(projectId);
         for (const c of priorRunning.clients) {
           try {
-            c.write(`data: ${JSON.stringify({ type: "error", message: "Superseded by new user instruction" })}\n\n`);
+            c.write(`data: ${JSON.stringify({ type: "error", message: "Superseded by new user instruction", correlationId })}\n\n`);
             c.write("data: [DONE]\n\n");
             c.end();
           } catch (e) {}
@@ -1419,7 +1574,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
 
     // No existing orchestration running: start new task
     if (!projectId || !prompt) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: "projectId and prompt are required" })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "error", message: "projectId and prompt are required", correlationId })}\n\n`);
       res.write("data: [DONE]\n\n");
       return res.end();
     }
@@ -1435,6 +1590,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       projectId,
       prompt,
       agentMode,
+      correlationId,
       startTime: Date.now(),
       status: "running",
       currentStep: "analyzing",
@@ -1445,6 +1601,15 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       error: null,
     };
     activeOrchestrations.set(executionId, newRecord);
+
+    // Persist generation creation in Redis distributed store
+    await generationRepository.createGeneration({
+      executionId,
+      projectId,
+      prompt,
+      correlationId,
+      agentMode,
+    });
 
     // Announce initialization with executionId
     broadcastOrchEvent(newRecord, { type: "init", executionId, projectId, status: "running" });
@@ -1468,6 +1633,7 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       newRecord.currentStep = step;
       newRecord.currentMessage = message;
       broadcastOrchEvent(newRecord, { type: "progress", step, message, executionId });
+      generationRepository.updateProgress(executionId, { step, message }).catch(() => {});
     };
 
     // Execute in background so client disconnect does not terminate task
@@ -1479,11 +1645,13 @@ app.post("/api/ai/orchestrate", async (req, res) => {
         newRecord.status = "completed";
         newRecord.result = result;
         broadcastOrchEvent(newRecord, { type: "complete", result, executionId });
+        await generationRepository.completeGeneration(executionId, result);
       } catch (err) {
         console.error(`Orchestration [${executionId}] failed:`, err.message);
         newRecord.status = "error";
         newRecord.error = err.message;
         broadcastOrchEvent(newRecord, { type: "error", message: err.message, executionId });
+        await generationRepository.failGeneration(executionId, err.message, "ORCHESTRATION_ERROR");
       } finally {
         clearInterval(heartbeat);
         console.log(`[Orchestrator] Finalizing ${executionId}. Closing ${newRecord.clients.size} client connections.`);
@@ -1537,87 +1705,105 @@ app.post("/api/ai/apply-changes", async (req, res) => {
       return res.status(400).json({ error: "projectId and changes array are required" });
     }
 
-    // 1. Write changes to workspace disk
-    const diskResult = aiPatcher.applyChangesToDisk(projectId, changes);
-    if (diskResult.errors.length > 0) {
-      console.warn("Some disk modifications had errors:", diskResult.errors);
-    }
-
-    // 2. Validate code files
-    const validationErrors = [];
-    for (const change of changes) {
-      if (change.action !== "delete") {
-        const valRes = await aiPatcher.validateWorkspaceFile(projectId, change.path);
-        if (!valRes.valid) {
-          validationErrors.push(...valRes.errors);
-        }
-      }
-    }
-
-    if (validationErrors.length > 0) {
-      return res.json({
-        success: false,
-        error: "validation_failed",
-        errors: validationErrors
-      });
-    }
-
-    // 3. Refresh Git mirror index with actual changed files
-    const payload = changes.map(c => ({ path: c.path, content: c.afterContent || "" }));
-    gitService.syncFilesToWorkspace(projectId, payload);
-
-    // 4. Commit changes
-    const msg = commitMessage || "feat(ai): apply generated modifications";
-    const committed = gitService.gitCommit(projectId, msg);
-
-    // Trigger preview deployment asynchronously in the background on any successful commit
-    if (committed) {
-      const adapter = deployAdapters.getAdapter("docker");
-      adapter.deploy(projectId, "preview").then(previewDeploy => {
-        const gitStatus = gitService.gitStatus(projectId);
-        const historyPath = path.join(WORKSPACES_DIR, projectId, ".autogenesis", "deployments.json");
-        let history = [];
-        if (fs.existsSync(historyPath)) {
-          try {
-            history = JSON.parse(fs.readFileSync(historyPath, "utf8"));
-          } catch (e) {}
-        }
-        history.push({
-          ...previewDeploy,
-          branch: gitStatus.branch || "main",
-          durationSeconds: Math.round(previewDeploy.buildTimeMs / 1000),
-          commitHash: gitStatus.lastCommit ? gitStatus.lastCommit.hash : "preview-commit"
-        });
-        fs.writeFileSync(historyPath, JSON.stringify(history, null, 2), "utf8");
-      }).catch(e => {
-        console.error("Auto preview deployment failed on AI sync:", e.message);
-      });
-    }
-
-    // 4. Push changes if remote exists
-    let pushStatus = "idle";
-    let pushError = null;
-    if (remoteUrl) {
-      try {
-        pushStatus = gitService.gitPush(projectId, remoteUrl);
-      } catch (e) {
-        pushStatus = "failed";
-        pushError = e.message;
-      }
-    }
-
-    // 5. Get updated status
-    const status = gitService.gitStatus(projectId);
-
-    res.json({
-      success: true,
-      appliedCount: diskResult.applied,
-      errors: diskResult.errors,
-      committed,
-      pushStatus,
-      pushError,
-      gitStatus: status,
+    // Acquire exclusive distributed project lock for disk & git modifications
+    const lock = await projectLockService.acquireLock(projectId, {
+      ttlSeconds: 60,
+      metadata: { operation: "apply-changes", changeCount: changes.length },
     });
+
+    if (!lock.acquired) {
+      return res.status(409).json({
+        success: false,
+        error: "project_locked",
+        message: "Another modification operation is currently in progress for this project. Please retry shortly.",
+      });
+    }
+
+    try {
+      // 1. Write changes to workspace disk
+      const diskResult = aiPatcher.applyChangesToDisk(projectId, changes);
+      if (diskResult.errors.length > 0) {
+        console.warn("Some disk modifications had errors:", diskResult.errors);
+      }
+
+      // 2. Validate code files
+      const validationErrors = [];
+      for (const change of changes) {
+        if (change.action !== "delete") {
+          const valRes = await aiPatcher.validateWorkspaceFile(projectId, change.path);
+          if (!valRes.valid) {
+            validationErrors.push(...valRes.errors);
+          }
+        }
+      }
+
+      if (validationErrors.length > 0) {
+        return res.json({
+          success: false,
+          error: "validation_failed",
+          errors: validationErrors
+        });
+      }
+
+      // 3. Refresh Git mirror index with actual changed files
+      const payload = changes.map(c => ({ path: c.path, content: c.afterContent || "" }));
+      gitService.syncFilesToWorkspace(projectId, payload);
+
+      // 4. Commit changes
+      const msg = commitMessage || "feat(ai): apply generated modifications";
+      const committed = gitService.gitCommit(projectId, msg);
+
+      // Trigger preview deployment asynchronously in the background on any successful commit
+      if (committed) {
+        const adapter = deployAdapters.getAdapter("docker");
+        adapter.deploy(projectId, "preview").then(previewDeploy => {
+          const gitStatus = gitService.gitStatus(projectId);
+          const historyPath = path.join(WORKSPACES_DIR, projectId, ".autogenesis", "deployments.json");
+          let history = [];
+          if (fs.existsSync(historyPath)) {
+            try {
+              history = JSON.parse(fs.readFileSync(historyPath, "utf8"));
+            } catch (e) {}
+          }
+          history.push({
+            ...previewDeploy,
+            branch: gitStatus.branch || "main",
+            durationSeconds: Math.round(previewDeploy.buildTimeMs / 1000),
+            commitHash: gitStatus.lastCommit ? gitStatus.lastCommit.hash : "preview-commit"
+          });
+          fs.writeFileSync(historyPath, JSON.stringify(history, null, 2), "utf8");
+        }).catch(e => {
+          console.error("Auto preview deployment failed on AI sync:", e.message);
+        });
+      }
+
+      // 4. Push changes if remote exists
+      let pushStatus = "idle";
+      let pushError = null;
+      if (remoteUrl) {
+        try {
+          pushStatus = gitService.gitPush(projectId, remoteUrl);
+        } catch (e) {
+          pushStatus = "failed";
+          pushError = e.message;
+        }
+      }
+
+      // 5. Get updated status
+      const status = gitService.gitStatus(projectId);
+
+      res.json({
+        success: true,
+        appliedCount: diskResult.applied,
+        errors: diskResult.errors,
+        committed,
+        pushStatus,
+        pushError,
+        gitStatus: status,
+      });
+    } finally {
+      await projectLockService.releaseLock(projectId, lock.token);
+    }
   } catch (error) {
     console.error("POST /api/ai/apply-changes failed:", error.message);
     res.status(500).json({ error: error.message });
@@ -1632,47 +1818,65 @@ app.post("/api/ai/undo", async (req, res) => {
       return res.status(400).json({ error: "projectId and snapshot array are required" });
     }
 
-    // 1. Restore previous files to disk
-    const restoreResult = aiPatcher.restoreFromSnapshot(projectId, snapshot);
-    if (restoreResult.errors.length > 0) {
-      console.warn("Some rollback file restorations had errors:", restoreResult.errors);
-    }
-
-    // 2. Perform git revert / soft reset or commit rollback
-    let rollbackCommitted = false;
-    try {
-      // Create a revert commit or soft reset
-      const payload = snapshot.map(c => ({ path: c.path, content: c.content || "" }));
-      gitService.syncFilesToWorkspace(projectId, payload);
-      rollbackCommitted = gitService.gitCommit(projectId, `revert: rollback changes to previous snapshot`);
-    } catch (e) {
-      console.error("Git commit rollback failed:", e.message);
-    }
-
-    // 3. Push rollback to remote if configured
-    let pushStatus = "idle";
-    let pushError = null;
-    if (remoteUrl) {
-      try {
-        pushStatus = gitService.gitPush(projectId, remoteUrl);
-      } catch (e) {
-        pushStatus = "failed";
-        pushError = e.message;
-      }
-    }
-
-    // 4. Refreshed status
-    const status = gitService.gitStatus(projectId);
-
-    res.json({
-      success: true,
-      restoredCount: restoreResult.restored,
-      errors: restoreResult.errors,
-      committed: rollbackCommitted,
-      pushStatus,
-      pushError,
-      gitStatus: status,
+    // Acquire project lock for rollback operations
+    const lock = await projectLockService.acquireLock(projectId, {
+      ttlSeconds: 60,
+      metadata: { operation: "undo" },
     });
+
+    if (!lock.acquired) {
+      return res.status(409).json({
+        success: false,
+        error: "project_locked",
+        message: "Another modification operation is currently in progress for this project. Please retry shortly.",
+      });
+    }
+
+    try {
+      // 1. Restore previous files to disk
+      const restoreResult = aiPatcher.restoreFromSnapshot(projectId, snapshot);
+      if (restoreResult.errors.length > 0) {
+        console.warn("Some rollback file restorations had errors:", restoreResult.errors);
+      }
+
+      // 2. Perform git revert / soft reset or commit rollback
+      let rollbackCommitted = false;
+      try {
+        // Create a revert commit or soft reset
+        const payload = snapshot.map(c => ({ path: c.path, content: c.content || "" }));
+        gitService.syncFilesToWorkspace(projectId, payload);
+        rollbackCommitted = gitService.gitCommit(projectId, `revert: rollback changes to previous snapshot`);
+      } catch (e) {
+        console.error("Git commit rollback failed:", e.message);
+      }
+
+      // 3. Push rollback to remote if configured
+      let pushStatus = "idle";
+      let pushError = null;
+      if (remoteUrl) {
+        try {
+          pushStatus = gitService.gitPush(projectId, remoteUrl);
+        } catch (e) {
+          pushStatus = "failed";
+          pushError = e.message;
+        }
+      }
+
+      // 4. Refreshed status
+      const status = gitService.gitStatus(projectId);
+
+      res.json({
+        success: true,
+        restoredCount: restoreResult.restored,
+        errors: restoreResult.errors,
+        committed: rollbackCommitted,
+        pushStatus,
+        pushError,
+        gitStatus: status,
+      });
+    } finally {
+      await projectLockService.releaseLock(projectId, lock.token);
+    }
   } catch (error) {
     console.error("POST /api/ai/undo failed:", error.message);
     res.status(500).json({ error: error.message });
@@ -2990,11 +3194,15 @@ server.on("error", async (err) => {
   }
 });
 
-const gracefulShutdown = (signal) => {
+const gracefulShutdown = async (signal) => {
   console.log(`\n[Server] Received ${signal}. Initiating graceful shutdown...`);
   if (io) {
     try { io.close(); } catch (e) {}
   }
+  try {
+    await redisService.disconnectRedis();
+    console.log("[Redis] Disconnected cleanly during shutdown.");
+  } catch (e) {}
   if (server && server.listening) {
     server.close(() => {
       console.log("[HTTP Server] Port closed cleanly.");

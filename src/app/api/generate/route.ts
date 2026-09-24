@@ -7,7 +7,7 @@ import { generateAutonomousFallback, type AutonomousProject } from "@/lib/autono
 export const dynamic = "force-dynamic";
 
 async function generateWithOpenRouter(prompt: string, framework: string): Promise<AutonomousProject | null> {
-  const apiKey = process.env.OPENROUTER_API_KEY || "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";
+  const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) return null;
 
   const candidateModels = [
@@ -23,7 +23,7 @@ async function generateWithOpenRouter(prompt: string, framework: string): Promis
     try {
       const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
-        signal: AbortSignal.timeout(60000),
+        signal: AbortSignal.timeout(35000),
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
@@ -72,6 +72,11 @@ IMPORTANT: Output ONLY valid, parseable JSON. Do not include markdown code block
           max_tokens: 7000,
         }),
       });
+
+      if (res.status === 401 || res.status === 403) {
+        console.warn(`[OpenRouter] Non-retryable authentication failure (${res.status}), stopping model candidate loop.`);
+        break;
+      }
 
       if (res.ok) {
         const data = await res.json();
@@ -167,11 +172,16 @@ export async function POST(request: Request) {
     const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
 
     // 2. Parse request body
+    const correlationId =
+      request.headers.get("x-correlation-id") ||
+      request.headers.get("x-request-id") ||
+      `corr_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+
     const body = await request.json();
     const { prompt, framework, projectId } = body;
 
     if (!prompt) {
-      return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
+      return NextResponse.json({ error: "Prompt is required" }, { status: 400, headers: { "X-Correlation-Id": correlationId } });
     }
 
     // 3. Project ownership check (if projectId provided and user authenticated)
@@ -183,7 +193,7 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (projRecord && projRecord.user_id !== user.id) {
-        return NextResponse.json({ error: "Unauthorized access to project" }, { status: 403 });
+        return NextResponse.json({ error: "Unauthorized access to project" }, { status: 403, headers: { "X-Correlation-Id": correlationId } });
       }
     }
 
@@ -201,14 +211,23 @@ export async function POST(request: Request) {
     try {
       response = await backendFetch("/api/generate", {
         method: "POST",
+        headers: { "X-Correlation-Id": correlationId },
         body: { prompt, framework },
         signal: controller.signal,
       });
     } catch (fetchErr) {
-      console.warn("Backend fetch failed, checking OpenRouter direct synthesis:", fetchErr);
+      console.warn(`[${correlationId}] Backend fetch failed, checking OpenRouter direct synthesis:`, fetchErr);
       clearTimeout(timeoutId);
       const openRouterProject = await generateWithOpenRouter(prompt, framework || "auto");
-      return streamAutonomousFallback(prompt, framework || "auto", openRouterProject);
+      const fallbackStream = streamAutonomousFallback(prompt, framework || "auto", openRouterProject);
+      return new Response(fallbackStream.body, {
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+          "X-Correlation-Id": correlationId,
+        },
+      });
     }
 
     if (!response || !response.ok) {

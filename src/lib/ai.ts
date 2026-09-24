@@ -52,9 +52,13 @@ export async function streamOrchestrate(
   agentMode?: string,
   executionId?: string
 ): Promise<{ mode: string; goal: string; explanation: string; files: ExecutionResultFile[]; taskId?: string; executionId?: string }> {
+  const correlationId = `corr_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
   const response = await fetch("/api/ai/orchestrate", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Correlation-Id": correlationId,
+    },
     body: JSON.stringify({ projectId, prompt, memoryItems, agentMode, executionId }),
   });
 

@@ -15,6 +15,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const correlationId =
+      request.headers.get("x-correlation-id") ||
+      request.headers.get("x-request-id") ||
+      `corr_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+
     // 2. Parse request body
     const body = await request.json();
     const { projectId, prompt } = body;
@@ -22,7 +27,7 @@ export async function POST(request: Request) {
     if (!projectId || !prompt) {
       return NextResponse.json(
         { error: "projectId and prompt are required" },
-        { status: 400 }
+        { status: 400, headers: { "X-Correlation-Id": correlationId } }
       );
     }
 
@@ -34,6 +39,7 @@ export async function POST(request: Request) {
     try {
       response = await backendFetch("/api/company/orchestrate", {
         method: "POST",
+        headers: { "X-Correlation-Id": correlationId },
         body: { projectId, prompt },
         signal: controller.signal,
       });
@@ -95,6 +101,7 @@ export async function POST(request: Request) {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
+        "X-Correlation-Id": correlationId,
       },
     });
   } catch (error: unknown) {

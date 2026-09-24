@@ -36,7 +36,7 @@ export async function runAutonomousOrchestration(
   const lowerPrompt = p.toLowerCase();
 
   // 1. If OpenRouter API Key is provided in Next.js environment (e.g. Vercel env), try direct LLM execution
-  const apiKey = process.env.OPENROUTER_API_KEY || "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";
+  const apiKey = process.env.OPENROUTER_API_KEY;
   if (apiKey) {
     const candidateModels = [
       process.env.AI_MODEL,
@@ -56,7 +56,7 @@ export async function runAutonomousOrchestration(
 
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
-          signal: AbortSignal.timeout(6000),
+          signal: AbortSignal.timeout(25000),
           headers: {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json",
@@ -93,6 +93,11 @@ Respond ONLY with valid JSON.`,
             max_tokens: 4000,
           }),
         });
+
+        if (response.status === 401 || response.status === 403) {
+          console.warn(`[OpenRouter] Non-retryable authentication error (${response.status}) on ${model}. Halting candidate loop.`);
+          break;
+        }
 
         if (response.ok) {
           const data = await response.json();

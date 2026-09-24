@@ -1,32 +1,44 @@
 /**
- * High-Performance API Cache Middleware
- * Provides in-memory caching with TTL for idempotent backend GET responses.
+ * High-Performance API Cache Middleware (Phase 2 Distributed Redis)
+ * Provides centralized caching with TTL for idempotent backend GET responses across instances.
  */
 
-const cacheStore = new Map();
+const { getRedisClient } = require("../services/redisService");
+const { RedisKeys } = require("../services/redisKeys");
+const structuredLogger = require("./structuredLogger");
 
 function cacheMiddleware(durationSeconds = 60) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     // Only cache GET requests
     if (req.method !== 'GET') {
       return next();
     }
 
-    const key = req.originalUrl || req.url;
-    const cached = cacheStore.get(key);
+    const key = RedisKeys.raw(`cache:api:${req.originalUrl || req.url}`);
+    const client = getRedisClient();
 
-    if (cached && Date.now() < cached.expiresAt) {
-      res.setHeader('X-Cache', 'HIT');
-      return res.json(cached.body);
+    try {
+      const cached = await client.get(key);
+      if (cached) {
+        res.setHeader('X-Cache', 'HIT');
+        try {
+          return res.json(JSON.parse(cached));
+        } catch (_) {
+          return res.send(cached);
+        }
+      }
+    } catch (err) {
+      structuredLogger.warn("[CacheMiddleware] Error reading from cache, proceeding to handler", {
+        extra: { key, error: err.message },
+      });
     }
 
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      cacheStore.set(key, {
-        body,
-        expiresAt: Date.now() + durationSeconds * 1000,
-      });
       res.setHeader('X-Cache', 'MISS');
+      try {
+        client.set(key, JSON.stringify(body), "EX", durationSeconds).catch(() => {});
+      } catch (_) {}
       return originalJson(body);
     };
 
@@ -34,8 +46,14 @@ function cacheMiddleware(durationSeconds = 60) {
   };
 }
 
-function clearCache() {
-  cacheStore.clear();
+async function clearCache(pattern = "cache:api:*") {
+  const client = getRedisClient();
+  try {
+    if (typeof client.del === "function") {
+      const fullKey = RedisKeys.raw(pattern);
+      await client.del(fullKey);
+    }
+  } catch (_) {}
 }
 
 module.exports = {

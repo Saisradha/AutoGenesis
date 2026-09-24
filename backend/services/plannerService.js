@@ -106,10 +106,16 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
 
   const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
+  const candidateDeadline = Date.now() + (aiModels.MODEL_CANDIDATE_DEADLINE_MS || 60000);
 
   for (const model of modelsToTry) {
+    if (Date.now() >= candidateDeadline) {
+      console.warn(`[PlannerService] PRD candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms). Using domain PRD fallback.`);
+      break;
+    }
+
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 60000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 25000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -130,11 +136,17 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
         }),
         signal: controller.signal,
       });
+
       if (!response.ok) {
         const errText = await response.text();
-        errorsReport.push(`${model}: HTTP ${response.status} (${errText.slice(0, 100)})`);
-        if (!aiModels.isRetryableError(response.status, errText)) {
-          console.warn(`[PlannerService] Non-retryable AI error (${response.status}) with model ${model}.`);
+        const classification = aiModels.recordModelFailure(model, response.status, errText);
+        errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
+
+        if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
+          console.warn("[PlannerService] Non-retryable AI authentication failure. Engaging domain PRD fallback.");
+          return generateDomainPRDFallback(prompt, framework, fileTreeStr);
+        }
+        if (!classification.retryable) {
           break;
         }
         continue;
@@ -146,10 +158,13 @@ Write exhaustive, professional, project-tailored Markdown without wrapper code f
         console.warn("[PlannerService] PRD generation returned short content, generating domain-tailored fallback.");
         return generateDomainPRDFallback(prompt, framework, fileTreeStr);
       }
+
+      aiModels.recordModelSuccess(model);
       return markdown.trim();
     } catch (error) {
       const isTimeout = error.name === "AbortError";
       const msg = isTimeout ? "Request timed out" : error.message;
+      aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", msg);
       console.warn(`[PlannerService] PRD generation attempt error with model ${model}: ${msg}`);
       errorsReport.push(`${model}: ${msg}`);
     } finally {
@@ -231,10 +246,16 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
 
   const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
+  const candidateDeadline = Date.now() + (aiModels.MODEL_CANDIDATE_DEADLINE_MS || 60000);
 
   for (const model of modelsToTry) {
+    if (Date.now() >= candidateDeadline) {
+      console.warn(`[PlannerService] Implementation plan candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms). Using domain Plan fallback.`);
+      break;
+    }
+
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 60000);
+    const timeoutId = setTimeout(() => controller.abort(), aiModels.DEFAULT_MODEL_TIMEOUT_MS || 25000);
     try {
       const response = await fetch(OPENROUTER_API_URL, {
         method: "POST",
@@ -258,9 +279,14 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
 
       if (!response.ok) {
         const errText = await response.text();
-        errorsReport.push(`${model}: HTTP ${response.status} (${errText.slice(0, 100)})`);
-        if (!aiModels.isRetryableError(response.status, errText)) {
-          console.warn(`[PlannerService] Non-retryable AI error (${response.status}) with model ${model}.`);
+        const classification = aiModels.recordModelFailure(model, response.status, errText);
+        errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
+
+        if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
+          console.warn("[PlannerService] Non-retryable AI authentication failure. Engaging domain Plan fallback.");
+          return generateDomainPlanFallback(prompt, prdContent, fileTreeStr);
+        }
+        if (!classification.retryable) {
           break;
         }
         continue;
@@ -272,10 +298,13 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
         console.warn("[PlannerService] Implementation Plan returned short content, generating domain fallback.");
         return generateDomainPlanFallback(prompt, prdContent, fileTreeStr);
       }
+
+      aiModels.recordModelSuccess(model);
       return markdown.trim();
     } catch (error) {
       const isTimeout = error.name === "AbortError";
-      const msg = isTimeout ? "Request timed out (20s)" : error.message;
+      const msg = isTimeout ? "Request timed out" : error.message;
+      aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", msg);
       console.warn(`[PlannerService] Implementation plan error with model ${model}: ${msg}`);
       errorsReport.push(`${model}: ${msg}`);
     } finally {

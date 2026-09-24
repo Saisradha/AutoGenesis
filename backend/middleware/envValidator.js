@@ -26,6 +26,14 @@ function validateEnv() {
     );
   }
 
+  // Validate optional REDIS_URL format if supplied
+  if (process.env.REDIS_URL) {
+    const redisUrl = process.env.REDIS_URL.trim();
+    if (!redisUrl.startsWith('redis://') && !redisUrl.startsWith('rediss://')) {
+      console.warn('⚠️ WARNING: REDIS_URL does not use redis:// or rediss:// protocol scheme.');
+    }
+  }
+
   console.log('✅ Environment configuration validated successfully.');
 }
 

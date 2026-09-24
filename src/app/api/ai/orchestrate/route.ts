@@ -33,9 +33,14 @@ export async function POST(request: Request) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
 
+    const correlationId =
+      request.headers.get("x-correlation-id") ||
+      request.headers.get("x-request-id") ||
+      `corr_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+
     const { projectId, prompt, memoryItems, agentMode, executionId } = await request.json();
     if (!projectId && !executionId) {
-      return NextResponse.json({ error: "projectId or executionId is required" }, { status: 400 });
+      return NextResponse.json({ error: "projectId or executionId is required" }, { status: 400, headers: { "X-Correlation-Id": correlationId } });
     }
 
     // 1. Attempt calling Express backend if available
@@ -43,10 +48,11 @@ export async function POST(request: Request) {
     try {
       response = await backendFetch("/api/ai/orchestrate", {
         method: "POST",
+        headers: { "X-Correlation-Id": correlationId },
         body: { projectId, prompt, memoryItems, agentMode, executionId },
       });
     } catch (fetchErr) {
-      console.warn("Backend orchestrator unavailable, engaging autonomous cloud stream:", fetchErr);
+      console.warn(`[${correlationId}] Backend orchestrator unavailable, engaging autonomous cloud stream:`, fetchErr);
     }
 
     // 2. If backend succeeded, proxy the backend stream
@@ -149,6 +155,7 @@ export async function POST(request: Request) {
           "Content-Type": "text/event-stream",
           "Cache-Control": "no-cache",
           Connection: "keep-alive",
+          "X-Correlation-Id": correlationId,
         },
       });
     }
@@ -256,6 +263,7 @@ export async function POST(request: Request) {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
+        "X-Correlation-Id": correlationId,
       },
     });
   } catch (error: unknown) {
