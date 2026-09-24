@@ -34,8 +34,41 @@ function parseLockValue(rawVal) {
 }
 
 class ProjectLockService {
-  constructor(clientProvider = getRedisClient) {
-    this.getClient = clientProvider;
+  constructor(clientOrProvider = getRedisClient) {
+    if (typeof clientOrProvider === "function") {
+      this.getClient = clientOrProvider;
+    } else if (clientOrProvider && typeof clientOrProvider.get === "function") {
+      this.getClient = () => clientOrProvider;
+    } else if (clientOrProvider && clientOrProvider.redisClient) {
+      const target = clientOrProvider.redisClient;
+      this.getClient = typeof target === "function" ? target : () => target;
+    } else {
+      this.getClient = getRedisClient;
+    }
+  }
+
+  /**
+   * Retrieves inspection info about a project lock if currently held.
+   */
+  async getLockInfo(projectId) {
+    if (!projectId) return { isLocked: false };
+    const client = this.getClient();
+    const lockKey = RedisKeys.projectLock(projectId);
+    try {
+      const raw = await client.get(lockKey);
+      if (!raw) return { isLocked: false };
+      const parsed = parseLockValue(raw);
+      const ttlRemainingSeconds = await client.ttl(lockKey);
+      return {
+        isLocked: true,
+        projectId,
+        ownerToken: parsed?.ownerToken,
+        ttlRemainingSeconds: ttlRemainingSeconds > 0 ? ttlRemainingSeconds : 0,
+        ...(parsed || {}),
+      };
+    } catch (err) {
+      return { isLocked: false, error: err.message };
+    }
   }
 
   /**
@@ -63,6 +96,7 @@ class ProjectLockService {
           });
           return {
             acquired: true,
+            projectId,
             token: ownerToken,
             lockKey,
             ttlSeconds,
@@ -82,6 +116,7 @@ class ProjectLockService {
 
     return {
       acquired: false,
+      projectId,
       token: null,
       lockKey,
       ttlSeconds,
