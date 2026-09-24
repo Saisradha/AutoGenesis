@@ -5,11 +5,11 @@
 
 const { RedisKeys } = require("./redisKeys");
 const { TTLS } = require("./redisTtl");
-const redisService = require("./redisService");
-const { structuredLogger } = require("../middleware/structuredLogger");
+const { getRedisClient } = require("./redisService");
+const structuredLogger = require("../middleware/structuredLogger");
 
 class RateLimitRepository {
-  constructor(clientOrProvider = () => redisService.getClient()) {
+  constructor(clientOrProvider = getRedisClient) {
     if (typeof clientOrProvider === "function") {
       this.getClient = clientOrProvider;
     } else if (clientOrProvider && typeof clientOrProvider.get === "function") {
@@ -18,7 +18,7 @@ class RateLimitRepository {
       const target = clientOrProvider.redisClient;
       this.getClient = typeof target === "function" ? target : () => target;
     } else {
-      this.getClient = () => redisService.getClient();
+      this.getClient = getRedisClient;
     }
   }
 
