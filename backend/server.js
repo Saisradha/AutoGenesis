@@ -53,6 +53,7 @@ const aiContext = require("./ai/context");
 const aiOrchestrator = require("./ai/orchestrator");
 const aiPatcher = require("./ai/patcher");
 const terminalService = require("./services/terminal");
+const redisService = require("./services/redisService");
 
 // Phase 7 Company Modules
 const companyOrchestrator = require("./ai/company/orchestrator");
@@ -3056,11 +3057,15 @@ server.on("error", async (err) => {
   }
 });
 
-const gracefulShutdown = (signal) => {
+const gracefulShutdown = async (signal) => {
   console.log(`\n[Server] Received ${signal}. Initiating graceful shutdown...`);
   if (io) {
     try { io.close(); } catch (e) {}
   }
+  try {
+    await redisService.disconnectRedis();
+    console.log("[Redis] Disconnected cleanly during shutdown.");
+  } catch (e) {}
   if (server && server.listening) {
     server.close(() => {
       console.log("[HTTP Server] Port closed cleanly.");
