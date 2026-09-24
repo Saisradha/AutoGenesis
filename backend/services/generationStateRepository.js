@@ -1,0 +1,102 @@
+/**
+ * AutoGenesis Redis Generation State Repository
+ * Provides distributed storage, active project indexing, and status transitions for AI generation runs.
+ */
+
+const { getRedisClient } = require("./redisService");
+const { RedisKeys } = require("./redisKeys");
+const { TTLS, safeExpire, extendTtl } = require("./redisTtl");
+const structuredLogger = require("../middleware/structuredLogger");
+
+class GenerationStateRepository {
+  constructor(clientProvider = getRedisClient) {
+    this.getClient = clientProvider;
+  }
+
+  /**
+   * Serializes nested objects/arrays to JSON strings for Redis hash storage.
+   */
+  _serialize(obj) {
+    const serialized = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (v === undefined) continue;
+      serialized[k] = typeof v === "object" ? JSON.stringify(v) : String(v);
+    }
+    return serialized;
+  }
+
+  /**
+   * Deserializes Redis hash strings back into typed JavaScript objects.
+   */
+  _deserialize(hash) {
+    if (!hash || Object.keys(hash).length === 0) return null;
+    const result = { ...hash };
+    if (result.startTime) result.startTime = Number(result.startTime);
+    if (result.updatedAt) result.updatedAt = Number(result.updatedAt);
+    if (result.logs) {
+      try { result.logs = JSON.parse(result.logs); } catch (_) { result.logs = []; }
+    } else {
+      result.logs = [];
+    }
+    if (result.plan) {
+      try { result.plan = JSON.parse(result.plan); } catch (_) {}
+    }
+    if (result.result) {
+      try { result.result = JSON.parse(result.result); } catch (_) {}
+    }
+    if (result.files) {
+      try { result.files = JSON.parse(result.files); } catch (_) {}
+    }
+    return result;
+  }
+
+  /**
+   * Retrieves full generation record by executionId.
+   */
+  async getGeneration(executionId) {
+    if (!executionId) return null;
+    const client = this.getClient();
+    const key = RedisKeys.generation(executionId);
+    try {
+      const hash = await client.hgetall(key);
+      return this._deserialize(hash);
+    } catch (err) {
+      structuredLogger.warn("[GenerationRepo] Error fetching generation state", {
+        extra: { executionId, error: err.message },
+      });
+      return null;
+    }
+  }
+
+  /**
+   * Looks up active executionId for a projectId, then retrieves full record.
+   */
+  async getActiveGenerationForProject(projectId) {
+    if (!projectId) return null;
+    const client = this.getClient();
+    const activeKey = RedisKeys.activeGeneration(projectId);
+    try {
+      const executionId = await client.get(activeKey);
+      if (!executionId) return null;
+      const record = await this.getGeneration(executionId);
+      if (record && record.status === "running") {
+        return record;
+      }
+      // If found record is no longer running, clean up pointer
+      await client.del(activeKey);
+      return null;
+    } catch (err) {
+      structuredLogger.warn("[GenerationRepo] Error checking active project generation", {
+        extra: { projectId, error: err.message },
+      });
+      return null;
+    }
+  }
+}
+
+const defaultGenerationRepository = new GenerationStateRepository();
+
+module.exports = {
+  GenerationStateRepository,
+  generationRepository: defaultGenerationRepository,
+};
