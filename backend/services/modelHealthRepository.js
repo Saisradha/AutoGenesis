@@ -74,6 +74,60 @@ class ModelHealthRepository {
   }
 
   /**
+   * Persists a model failure and activates distributed cooldown across all instances.
+   * @param {string} modelId - Model identifier string.
+   * @param {{ code: string, cooldownMs: number }} classification - Error classification.
+   * @param {string} [errorMessage=""] - Optional error message text.
+   * @returns {Promise<{ code: string, cooldownMs: number, unhealthyUntil: number, failureCount: number }>}
+   */
+  async recordFailure(modelId, classification, errorMessage = "") {
+    if (!modelId) return { code: "UNKNOWN_ERROR", cooldownMs: 0, unhealthyUntil: 0, failureCount: 0 };
+    const client = this.getClient();
+    const key = this.getKey(modelId);
+
+    const now = Date.now();
+    const currentHealth = await this.getModelHealth(modelId);
+    const failureCount = (currentHealth.failureCount || 0) + 1;
+    const multiplier = Math.min(3, failureCount);
+    const baseCooldownMs = classification.cooldownMs !== undefined ? classification.cooldownMs : 30000;
+    const cooldownMs = baseCooldownMs * multiplier;
+    const unhealthyUntil = now + cooldownMs;
+    const ttlSeconds = Math.max(1, Math.ceil(cooldownMs / 1000));
+
+    const record = {
+      modelId,
+      failureCount,
+      unhealthyUntil,
+      lastCode: classification.code || "UNKNOWN",
+      lastError: errorMessage ? String(errorMessage).slice(0, 200) : classification.code,
+      updatedAt: now,
+    };
+
+    try {
+      await client.set(key, JSON.stringify(record), "EX", ttlSeconds);
+      structuredLogger.warn("[ModelHealthRepo] Activated model cooldown across cluster", {
+        extra: {
+          modelId,
+          code: classification.code,
+          cooldownSeconds: Math.ceil(cooldownMs / 1000),
+          failureCount,
+        },
+      });
+    } catch (err) {
+      structuredLogger.warn("[ModelHealthRepo] Failed to persist model failure in Redis", {
+        extra: { modelId, error: err.message },
+      });
+    }
+
+    return {
+      code: classification.code,
+      cooldownMs,
+      unhealthyUntil,
+      failureCount,
+    };
+  }
+
+  /**
    * Resets model circuit breaker state (manually or upon confirmed success).
    */
   async resetModelHealth(modelId) {
