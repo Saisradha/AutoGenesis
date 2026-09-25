@@ -2,6 +2,10 @@ const path = require("path");
 const fs = require("fs");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
+// Initialize Sentry for Node.js backend
+const { initSentry, Sentry, sendBackendTestEvent } = require("./config/sentry");
+initSentry();
+
 // Register global process error handlers for comprehensive crash diagnostics
 process.on("uncaughtException", (err) => {
   console.error("[FATAL UNCAUGHT EXCEPTION]", {
@@ -11,6 +15,9 @@ process.on("uncaughtException", (err) => {
     stack: err?.stack,
     cause: err?.cause,
   });
+  if (Sentry?.captureException) {
+    Sentry.captureException(err);
+  }
 });
 
 process.on("unhandledRejection", (reason) => {
@@ -20,6 +27,9 @@ process.on("unhandledRejection", (reason) => {
     message: reason?.message || String(reason),
     stack: reason?.stack,
   });
+  if (Sentry?.captureException) {
+    Sentry.captureException(reason instanceof Error ? reason : new Error(String(reason)));
+  }
 });
 
 const dns = require("dns");
@@ -3100,6 +3110,21 @@ const handleHealthCheck = (_req, res) => {
 
 app.get("/health", handleHealthCheck);
 app.get("/api/health", handleHealthCheck);
+
+// Sentry Backend Health & Verification Endpoint
+app.get("/api/debug/sentry-test", (req, res) => {
+  try {
+    const result = sendBackendTestEvent();
+    res.json({ success: true, message: result.message, status: "event_sent" });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Sentry Express Error Handler
+if (Sentry?.setupExpressErrorHandler) {
+  Sentry.setupExpressErrorHandler(app);
+}
 
 const PORT = process.env.PORT || 5000;
 

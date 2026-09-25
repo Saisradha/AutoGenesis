@@ -5,6 +5,7 @@
 
 const crypto = require('crypto');
 const logger = require('../middleware/structuredLogger');
+const { captureBackendError } = require('../config/sentry');
 
 const MAX_ERROR_HISTORY = 100;
 const errorLogHistory = [];
@@ -35,6 +36,23 @@ function captureError(err, category = 'backend', context = {}) {
     projectId: context.projectId,
     extra: errorEntry.context,
   });
+
+  // Forward to Sentry with sanitized contextual tags
+  try {
+    captureBackendError(err, {
+      category,
+      projectId: context.projectId,
+      userId: context.userId,
+      route: context.route,
+      extra: {
+        errorId: errorEntry.id,
+        aiModel: context.aiModel,
+        ...context.extra,
+      },
+    });
+  } catch (sentryErr) {
+    console.error('[Sentry Backend Capture Failed]', sentryErr);
+  }
 
   return errorEntry;
 }
