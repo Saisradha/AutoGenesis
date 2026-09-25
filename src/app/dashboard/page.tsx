@@ -32,6 +32,8 @@ import ProjectCard from "@/components/dashboard/ProjectCard";
 import SidebarActivity from "@/components/dashboard/SidebarActivity";
 import NewProjectModal from "@/components/dashboard/NewProjectModal";
 import SettingsModal from "@/components/dashboard/SettingsModal";
+import { trackLogout, trackProjectCreated, identifyUser } from "@/lib/analytics";
+import { captureAppError, setSentryUser, clearSentryUser } from "@/lib/sentry";
 
 function parseError(err: any): string {
   if (!err) return "Unknown error";
@@ -295,6 +297,10 @@ function DashboardContent() {
         activeUid = user.id;
         setUserId(user.id);
         setUserEmail(user.email ?? null);
+        // Set Sentry user context (opaque ID only, no email)
+        setSentryUser(user.id);
+        // Identify user in PostHog (opaque ID only, no PII)
+        identifyUser(user.id);
         try {
           const { data: profile } = await supabase
             .from("profiles")
@@ -427,6 +433,9 @@ function DashboardContent() {
     try {
       await supabase.auth.signOut();
     } catch {}
+    // Track logout and clear analytics identity before redirecting
+    trackLogout();
+    clearSentryUser();
     document.cookie = "autogenesis_guest_session=; path=/; max-age=0";
     try {
       localStorage.removeItem("autogenesis_guest_session");
@@ -507,10 +516,18 @@ function DashboardContent() {
       setAllWorkspaces((prev) => [proj, ...prev]);
       setIsNewModalOpen(false);
       setModalInitialValues(undefined);
+      // Track project creation (after successful create)
+      trackProjectCreated({
+        project_id: proj.id,
+        framework: proj.framework,
+        has_template: !!proj.template_id,
+        tag_count: proj.tags?.length ?? 0,
+      });
       router.push(`/workspace/${proj.id}`);
     } catch (err: any) {
       console.error("Workspace creation failed:", err);
       const errorMsg = parseError(err);
+      captureAppError(err, { operation: "createProject", extra: { framework } });
       showToast(errorMsg);
     } finally {
       setCreating(false);

@@ -12,6 +12,8 @@ import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
 import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, checkActiveOrchestration, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
 import { getClientBackendUrl } from "@/utils/backendFetch";
 import { createProjectPreviewBlobUrl, bundleProjectFiles } from "@/lib/projectPreview";
+import { trackAIGenerationStarted, trackAIGenerationCompleted, trackAIGenerationFailed, trackAIGenerationRetried, trackWorkspaceOpened } from "@/lib/analytics";
+import { captureAIError, addSentryBreadcrumb } from "@/lib/sentry";
 
 import type { Project } from "@/types/project";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
@@ -1163,6 +1165,20 @@ project-root/
     ];
     setProgressSteps(initialSteps);
 
+    const generationStartTime = Date.now();
+    const correlationId = `corr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    // Track AI generation started (no prompt content)
+    trackAIGenerationStarted({
+      project_id: project.id,
+      agent_mode: agentMode,
+      correlation_id: correlationId,
+    });
+    addSentryBreadcrumb("AI generation started", "ai", "info", {
+      project_id: project.id,
+      agent_mode: agentMode,
+    });
+
     try {
       let promptContent = content;
       const textFiles = attachments.filter((a) => a.type === "file");
@@ -1218,18 +1234,43 @@ project-root/
         setPendingGoal(result.goal || "Apply AI modifications");
         setPendingExplanation(result.explanation || "");
         setPendingTaskId(result.taskId || null);
-        
+
+        // Track successful generation
+        trackAIGenerationCompleted({
+          project_id: project.id,
+          agent_mode: agentMode,
+          file_count: result.files.length,
+          duration_ms: Date.now() - generationStartTime,
+          correlation_id: correlationId,
+        });
+
         // Open the permission dialog modal
         setPermissionOpen(true);
         addLog(`AI generated patches for ${result.files.length} files. Waiting for approval...`, "info");
       } else {
         // No changes to apply (e.g. explain mode)
+        trackAIGenerationCompleted({
+          project_id: project.id,
+          agent_mode: agentMode,
+          file_count: 0,
+          duration_ms: Date.now() - generationStartTime,
+          correlation_id: correlationId,
+        });
         setProgressSteps([]);
         addLog(`AI explanation completed successfully.`, "success");
       }
     } catch (err: any) {
       console.error(err);
       addLog(`AI orchestration failed: ${err.message}`, "error");
+      // Track and report failure
+      trackAIGenerationFailed({
+        project_id: project.id,
+        agent_mode: agentMode,
+        error_type: err?.name || "UnknownError",
+        duration_ms: Date.now() - generationStartTime,
+        correlation_id: correlationId,
+      });
+      captureAIError(err, project.id, "orchestrate", { agentMode, correlationId });
       // Mark active step as error
       setProgressSteps((prev) =>
         prev.map((step) => (step.status === "running" ? { ...step, status: "error" as const, message: err.message } : step))

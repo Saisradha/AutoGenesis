@@ -8,6 +8,8 @@ import { LogoIcon } from "@/components/Logo";
 import { logSafeAuthDiagnostic, classifyAuthError } from "@/lib/authErrorMapper";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { trackSignUp, identifyUser } from "@/lib/analytics";
+import { captureAuthError } from "@/lib/sentry";
 
 /* ─── Glass input ─── */
 function GlassInput({ style: callerStyle, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
@@ -307,21 +309,27 @@ function SignUpContent() {
       // If email confirmation is disabled, Supabase returns a session immediately
       if (signUpData?.session) {
         clearGuestSession();
+        // Track successful signup and identify user
+        trackSignUp("email");
+        if (signUpData.session.user?.id) identifyUser(signUpData.session.user.id);
         window.location.href = dashboardDestination;
         return;
       }
 
       // Try signing in right away in case confirmation isn't strictly enforced
       try {
-        const { error: signInError } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
         if (!signInError) {
           clearGuestSession();
+          trackSignUp("email");
+          if (signInData?.session?.user?.id) identifyUser(signInData.session.user.id);
           window.location.href = dashboardDestination;
           return;
         }
       } catch {}
 
-      // Email confirmation required — guide the user
+      // Email confirmation required — track pending signup, guide the user
+      trackSignUp("email");
       setSuccess(
         "Account created! A confirmation email was sent to " + cleanEmail +
         ". Please check your inbox (and spam folder). Once confirmed, you can log in."
@@ -330,6 +338,7 @@ function SignUpContent() {
     } catch (err: any) {
       setLoading(false);
       setSupabaseOffline(true);
+      captureAuthError(err, { operation: "signUp", provider: "email" });
       setError(
         "Unable to reach Supabase project (dpwsjbqfneywdqaejuwg.supabase.co). " +
         "Please check your internet connection or continue in Guest Developer Mode below."

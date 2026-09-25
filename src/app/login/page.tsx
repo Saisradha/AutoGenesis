@@ -8,6 +8,8 @@ import { useState, useEffect, useMemo, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { LogoIcon } from "@/components/Logo";
 import { logSafeAuthDiagnostic, classifyAuthError } from "@/lib/authErrorMapper";
+import { trackLogin, identifyUser } from "@/lib/analytics";
+import { captureAuthError } from "@/lib/sentry";
 
 type AuthView = "main" | "other" | "phone" | "otp";
 
@@ -237,11 +239,13 @@ function LoginContent() {
           code: error.status ? String(error.status) : undefined,
           message: error.message,
         });
+        captureAuthError(error, { operation: "signInWithOAuth", provider, statusCode: error.status });
         setError("Sign-in failed. Please try again.");
         return;
       }
 
       if (data?.url) {
+        // Note: actual login tracking happens in auth/callback after session creation
         window.location.href = data.url;
       } else {
         setOauthLoading(null);
@@ -253,6 +257,7 @@ function LoginContent() {
         success: false,
         message: err instanceof Error ? err.message : String(err),
       });
+      captureAuthError(err, { operation: "signInWithOAuth", provider });
       setError("Unable to connect to authentication service. Please try again.");
     }
   };
@@ -300,6 +305,11 @@ function LoginContent() {
       }
 
       if (data?.session) {
+        // Track successful login and identify user (by stable ID only)
+        trackLogin("email");
+        if (data.session.user?.id) {
+          identifyUser(data.session.user.id);
+        }
         window.location.href = dashboardDestination;
       } else {
         router.push(dashboardDestination);
@@ -311,6 +321,8 @@ function LoginContent() {
         success: false,
         message: err instanceof Error ? err.message : String(err),
       });
+      // Capture unexpected auth errors in Sentry (not validation errors)
+      captureAuthError(err, { operation: "signInWithPassword", provider: "email" });
       setError("Sign-in failed. Please try again.");
     }
   };
