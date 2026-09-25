@@ -861,6 +861,7 @@ project-root/
       try {
         const fileList = await listFiles(supabase, project.id, project.user_id);
         setFiles(fileList);
+        trackWorkspaceOpened(project.id);
 
         // Fetch initial Git status
         try {
@@ -1049,10 +1050,23 @@ project-root/
     const trimmed = String(activePrompt).trim();
     if (!trimmed) return;
 
+    const generationStartTime = Date.now();
+    const correlationId = `corr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
     setIsGenerating(true);
     setTerminalTab("terminal");
     addLog(`Initiating generation pipeline for prompt: "${trimmed}"`, "info");
     addLog(`Targeting selected framework: ${project.framework}`, "reasoning");
+
+    trackAIGenerationStarted({
+      project_id: project.id,
+      agent_mode: "initial-generation",
+      correlation_id: correlationId,
+    });
+    addSentryBreadcrumb("Initial AI project generation started", "ai", "info", {
+      project_id: project.id,
+      framework: project.framework,
+    });
 
     try {
       await updateProjectStatus(supabase, project.id, "generating");
@@ -1114,6 +1128,14 @@ project-root/
         setProject((prev) => ({ ...prev, status: "completed" }));
         addLog("Workspace updated successfully.", "success");
 
+        trackAIGenerationCompleted({
+          project_id: project.id,
+          agent_mode: "initial-generation",
+          file_count: saved.length,
+          duration_ms: Date.now() - generationStartTime,
+          correlation_id: correlationId,
+        });
+
         // Sync & auto-commit AI generation
         triggerAutoSync(`feat: AI generated project - ${trimmed}`, saved);
       }
@@ -1133,6 +1155,15 @@ project-root/
         addLog(`[AI OFFLINE / DISCONNECT] ${errMsg}`, "error");
         await updateProjectStatus(supabase, project.id, "failed");
         setProject((prev) => ({ ...prev, status: "failed" }));
+
+        trackAIGenerationFailed({
+          project_id: project.id,
+          agent_mode: "initial-generation",
+          error_type: err instanceof Error ? err.name : "UnknownError",
+          duration_ms: Date.now() - generationStartTime,
+          correlation_id: correlationId,
+        });
+        captureAIError(err, project.id, "generate", { correlationId, agentMode: "initial-generation" });
 
         // Trigger error alert modal with retry option
         setGenerationErrorMessage(errMsg);
@@ -1353,6 +1384,14 @@ project-root/
       addLog("No prompt available to retry.", "error");
       return;
     }
+
+    trackAIGenerationRetried({
+      project_id: project.id,
+      agent_mode: "retry",
+    });
+    addSentryBreadcrumb("AI generation retried by user", "ai", "info", {
+      project_id: project.id,
+    });
 
     const nonDocFiles = files.filter(
       (f) => !f.path.endsWith(".md") && f.path !== "Prompt.md" && f.path !== "PRD.md" && f.path !== "ImplementationPlan.md"
