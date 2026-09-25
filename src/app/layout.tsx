@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import PostHogProvider from "@/components/PostHogProvider";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
@@ -60,7 +61,9 @@ export default function RootLayout({
         className={`${inter.variable} font-sans bg-[#020e08] min-h-screen text-white antialiased`}
       >
         <ErrorBoundary>
-          {children}
+          <PostHogProvider>
+            {children}
+          </PostHogProvider>
         </ErrorBoundary>
       </body>
     </html>
