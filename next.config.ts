@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -7,6 +8,7 @@ const nextConfig: NextConfig = {
   // Explicit for clarity; this is Next's default in production builds.
   compress: true,
   reactStrictMode: true,
+
   async headers() {
     return [
       {
@@ -43,4 +45,33 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Sentry Next.js plugin configuration
+// Only active when NEXT_PUBLIC_SENTRY_DSN is set — safe to run without it
+const sentryWebpackOptions = {
+  // Suppress verbose Sentry CLI output during builds
+  silent: true,
+
+  // Organization and project from your Sentry dashboard
+  org: process.env.SENTRY_ORG || "",
+  project: process.env.SENTRY_PROJECT || "autogenesis",
+
+  // Only upload source maps in CI/production when auth token is available
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+
+  // Automatically instrument Next.js data fetching methods
+  autoInstrumentServerFunctions: true,
+  autoInstrumentMiddleware: true,
+  autoInstrumentAppDirectory: true,
+
+  // Disable Sentry plugin entirely when DSN is not configured
+  disableServerWebpackPlugin: !process.env.NEXT_PUBLIC_SENTRY_DSN,
+  disableClientWebpackPlugin: !process.env.NEXT_PUBLIC_SENTRY_DSN,
+
+  // Widen source map scope for accurate production stack traces
+  widenClientFileUpload: true,
+
+  // Hide source maps from the public /static directory
+  hideSourceMaps: true,
+};
+
+export default withSentryConfig(nextConfig, sentryWebpackOptions);
