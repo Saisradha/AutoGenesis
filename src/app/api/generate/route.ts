@@ -3,12 +3,16 @@ import { createClient } from "@/utils/supabase/server";
 import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
 import { generateAutonomousFallback, type AutonomousProject } from "@/lib/autonomousFallback";
+import { analyzePromptDomain } from "@/lib/domainSpec";
+import { validateProjectRelevance, repairOrRegenerateProject } from "@/lib/semanticValidator";
 
 export const dynamic = "force-dynamic";
 
 async function generateWithOpenRouter(prompt: string, framework: string): Promise<AutonomousProject | null> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) return null;
+
+  const domainSpec = analyzePromptDomain(prompt);
 
   const candidateModels = [
     process.env.AI_MODEL,
@@ -36,11 +40,14 @@ async function generateWithOpenRouter(prompt: string, framework: string): Promis
             {
               role: "system",
               content: `You are an elite web designer and full-stack software engineer. The user wants a complete, high-fidelity, production-ready web application for the given prompt and framework (${framework || "HTML/CSS/JS"}).
-Generate complete code for all necessary files (typically index.html, style.css, and script.js, or framework files).
+Target Domain: ${domainSpec.categoryName} (${domainSpec.domain}).
+Primary Entities: ${domainSpec.entityPlural} with realistic specifications, pricing, badges, and high-impact descriptions.
+Key Features Required: ${domainSpec.features.join(", ")}.
+CRITICAL: Never generate generic placeholder CRUD modules such as "Cars Module Alpha", "Interactive Control Center", "State Persistence Engine", or "Telemetry & Performance Monitor". Produce complete, authentic HTML, CSS, and JS with responsive layouts and working interactions.
 Output MUST be a single raw JSON object matching this schema:
 {
-  "projectName": "Name-Of-App",
-  "description": "Engaging description of the app",
+  "projectName": "${domainSpec.appName}",
+  "description": "${domainSpec.tagline}",
   "steps": [
     "Design and layout structure",
     "Apply rich responsive styles and animations",
@@ -65,7 +72,7 @@ IMPORTANT: Output ONLY valid, parseable JSON. Do not include markdown code block
             },
             {
               role: "user",
-              content: `Create project for prompt: "${prompt}"`,
+              content: `Create domain-tailored project for prompt: "${prompt}"`,
             },
           ],
           temperature: 0.3,
@@ -89,7 +96,11 @@ IMPORTANT: Output ONLY valid, parseable JSON. Do not include markdown code block
         }
         const parsed = JSON.parse(cleaned);
         if (parsed && Array.isArray(parsed.files) && parsed.files.length > 0) {
-          return parsed as AutonomousProject;
+          const val = validateProjectRelevance(prompt, parsed as AutonomousProject);
+          if (val.valid) {
+            return parsed as AutonomousProject;
+          }
+          console.warn(`[OpenRouter] Output failed semantic validation with ${model}:`, val.issues);
         }
       }
     } catch (err) {
@@ -101,8 +112,10 @@ IMPORTANT: Output ONLY valid, parseable JSON. Do not include markdown code block
 
 function streamAutonomousFallback(prompt: string, framework: string, directProject?: AutonomousProject | null) {
   const encoder = new TextEncoder();
-  const project = directProject || generateAutonomousFallback(prompt, framework);
-  const isDirectAi = Boolean(directProject);
+  const rawProject = directProject || generateAutonomousFallback(prompt, framework);
+  const validation = validateProjectRelevance(prompt, rawProject);
+  const project = validation.valid ? rawProject : repairOrRegenerateProject(prompt, framework);
+  const isDirectAi = Boolean(directProject && validation.valid);
 
   const stream = new ReadableStream({
     async start(controller) {
