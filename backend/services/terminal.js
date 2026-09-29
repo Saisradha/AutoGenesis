@@ -52,7 +52,7 @@ function runCommand(projectId, commandStr, onData, onExit, timeoutMs = DEFAULT_C
   const child = spawn(shell, args, {
     cwd: workspacePath,
     env: { ...process.env, FORCE_COLOR: "1" }, // preserve ANSI color coding
-    shell: true,
+    shell: false,
   });
 
   const processId = `${projectId}_${Date.now()}`;
