@@ -9,11 +9,44 @@ export interface DiffLine {
   content: string;
 }
 
+export function parseToDiffLines(input: any): DiffLine[] {
+  if (!input) return [];
+  if (Array.isArray(input)) {
+    if (input.length > 0 && typeof input[0] === "object" && input[0] !== null && "type" in input[0]) {
+      return input as DiffLine[];
+    }
+    return input.map((line) => {
+      const str = String(line);
+      if (str.startsWith("+")) return { type: "added" as const, content: str.slice(1) };
+      if (str.startsWith("-")) return { type: "removed" as const, content: str.slice(1) };
+      return { type: "unchanged" as const, content: str };
+    });
+  }
+  if (typeof input === "string") {
+    const lines = input.split("\n");
+    const result: DiffLine[] = [];
+    for (const rawLine of lines) {
+      if (rawLine.startsWith("---") || rawLine.startsWith("+++") || rawLine.startsWith("@@")) {
+        continue;
+      }
+      if (rawLine.startsWith("+")) {
+        result.push({ type: "added", content: rawLine.slice(1) });
+      } else if (rawLine.startsWith("-")) {
+        result.push({ type: "removed", content: rawLine.slice(1) });
+      } else {
+        result.push({ type: "unchanged", content: rawLine.startsWith(" ") ? rawLine.slice(1) : rawLine });
+      }
+    }
+    return result;
+  }
+  return [];
+}
+
 interface DiffViewerProps {
   isOpen: boolean;
   onClose: () => void;
   filePath: string;
-  diffLines: DiffLine[];
+  diffLines?: any;
   onAccept: () => void;
   onReject: () => void;
   onAcceptAll?: () => void;
@@ -32,15 +65,17 @@ export default function DiffViewer({
 
   if (!isOpen) return null;
 
+  const safeDiffLines = parseToDiffLines(diffLines);
+
   // Compute stats
-  const addedCount = diffLines.filter((l) => l.type === "added").length;
-  const removedCount = diffLines.filter((l) => l.type === "removed").length;
+  const addedCount = safeDiffLines.filter((l) => l.type === "added").length;
+  const removedCount = safeDiffLines.filter((l) => l.type === "removed").length;
 
   // Pre-calculate line numbers for both original and modified content
   let originalLineNum = 0;
   let modifiedLineNum = 0;
 
-  const numberedLines = diffLines.map((line) => {
+  const numberedLines = safeDiffLines.map((line) => {
     let originalNum: string | number = "";
     let modifiedNum: string | number = "";
 

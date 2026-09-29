@@ -1232,7 +1232,10 @@ project-root/
       const userMsg = await addChat(supabase, project.id, "user", displayContent, project.user_id);
       setChats((prev) => [...prev, userMsg]);
 
-      // Call streaming orchestrator API with memory items and agentMode context
+      // Prepare active files payload from workspace state
+      const currentFilesPayload = files.map((f) => ({ path: f.path, content: f.content }));
+
+      // Call streaming orchestrator API with memory items, agentMode, and active files context
       const result = await streamOrchestrate(
         project.id,
         promptContent,
@@ -1247,7 +1250,9 @@ project-root/
           updateStep(mappedStep, "running", message, 50);
         },
         memories,
-        agentMode
+        agentMode,
+        undefined,
+        currentFilesPayload
       );
 
       // Complete all steps except git commit

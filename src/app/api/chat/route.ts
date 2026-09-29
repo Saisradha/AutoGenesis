@@ -5,9 +5,16 @@ import { runAutonomousOrchestration } from "@/lib/autonomousOrchestrator";
 
 export async function POST(request: Request) {
   try {
-    // 1. Authenticate user (support local anonymous mode)
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    // 1. Authenticate user safely (support local anonymous mode)
+    let supabase: any = null;
+    let user: any = null;
+    try {
+      supabase = await createClient();
+      const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+      user = data?.user || null;
+    } catch (e) {
+      console.warn("Supabase client unavailable in chat:", e);
+    }
 
     // 2. Parse request body
     const body = await request.json();
@@ -20,31 +27,35 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2b. Project ownership and isolation validation
-    if (projectId && user) {
-      const { data: project } = await supabase
-        .from("projects")
-        .select("id, user_id")
-        .eq("id", projectId)
-        .single();
-      if (project && project.user_id && project.user_id !== user.id) {
-        return NextResponse.json(
-          { error: "Forbidden: You do not have access to this project." },
-          { status: 403 }
-        );
-      }
+    // 2b. Project ownership and isolation validation safely
+    if (projectId && user && supabase && !projectId.startsWith("local-") && !projectId.startsWith("demo-")) {
+      try {
+        const { data: project } = await supabase
+          .from("projects")
+          .select("id, user_id")
+          .eq("id", projectId)
+          .maybeSingle();
+        if (project && project.user_id && project.user_id !== user.id) {
+          return NextResponse.json(
+            { error: "Forbidden: You do not have access to this project." },
+            { status: 403 }
+          );
+        }
+      } catch {}
     }
 
     // Retrieve active project files if not supplied directly in the request
     let activeFiles = currentFiles || [];
-    if (projectId && activeFiles.length === 0) {
-      const { data: dbFiles } = await supabase
-        .from("files")
-        .select("path, content")
-        .eq("project_id", projectId);
-      if (dbFiles && Array.isArray(dbFiles)) {
-        activeFiles = dbFiles;
-      }
+    if (projectId && activeFiles.length === 0 && supabase) {
+      try {
+        const { data: dbFiles } = await supabase
+          .from("files")
+          .select("path, content")
+          .eq("project_id", projectId);
+        if (dbFiles && Array.isArray(dbFiles)) {
+          activeFiles = dbFiles;
+        }
+      } catch {}
     }
 
     // 3. Try Express backend chat completions

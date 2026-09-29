@@ -50,7 +50,8 @@ export async function streamOrchestrate(
   onProgress: (step: string, message: string) => void,
   memoryItems?: MemoryItem[],
   agentMode?: string,
-  executionId?: string
+  executionId?: string,
+  currentFiles?: Array<{ path: string; content: string }>
 ): Promise<{ mode: string; goal: string; explanation: string; files: ExecutionResultFile[]; taskId?: string; executionId?: string }> {
   const correlationId = `corr_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
   const response = await fetch("/api/ai/orchestrate", {
@@ -59,7 +60,7 @@ export async function streamOrchestrate(
       "Content-Type": "application/json",
       "X-Correlation-Id": correlationId,
     },
-    body: JSON.stringify({ projectId, prompt, memoryItems, agentMode, executionId }),
+    body: JSON.stringify({ projectId, prompt, memoryItems, agentMode, executionId, currentFiles }),
   });
 
   if (!response.ok) {

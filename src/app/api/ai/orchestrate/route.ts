@@ -30,32 +30,41 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    let supabase: any = null;
+    let user: any = null;
+    try {
+      supabase = await createClient();
+      const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+      user = data?.user || null;
+    } catch (e) {
+      console.warn("Supabase client unavailable in orchestrate:", e);
+    }
 
     const correlationId =
       request.headers.get("x-correlation-id") ||
       request.headers.get("x-request-id") ||
       `corr_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-    const { projectId, prompt, memoryItems, agentMode, executionId } = await request.json();
+    const { projectId, prompt, memoryItems, agentMode, executionId, currentFiles } = await request.json();
     if (!projectId && !executionId) {
       return NextResponse.json({ error: "projectId or executionId is required" }, { status: 400, headers: { "X-Correlation-Id": correlationId } });
     }
 
-    // Enforce project authorization for isolation
-    if (projectId && user) {
-      const { data: project } = await supabase
-        .from("projects")
-        .select("id, user_id")
-        .eq("id", projectId)
-        .single();
-      if (project && project.user_id && project.user_id !== user.id) {
-        return NextResponse.json(
-          { error: "Forbidden: You do not have access to this project." },
-          { status: 403, headers: { "X-Correlation-Id": correlationId } }
-        );
-      }
+    // Enforce project authorization for isolation safely
+    if (projectId && user && supabase && !projectId.startsWith("local-") && !projectId.startsWith("demo-")) {
+      try {
+        const { data: project } = await supabase
+          .from("projects")
+          .select("id, user_id")
+          .eq("id", projectId)
+          .maybeSingle();
+        if (project && project.user_id && project.user_id !== user.id) {
+          return NextResponse.json(
+            { error: "Forbidden: You do not have access to this project." },
+            { status: 403, headers: { "X-Correlation-Id": correlationId } }
+          );
+        }
+      } catch {}
     }
 
     // 1. Attempt calling Express backend if available
@@ -196,16 +205,20 @@ export async function POST(request: Request) {
           );
           await new Promise((r) => setTimeout(r, 250));
 
-          // Fetch current project files from database
+          // Fetch current project files from request payload or database
           let existingFiles: Array<{ path: string; content: string }> = [];
-          if (projectId) {
-            const { data: dbFiles } = await supabase
-              .from("files")
-              .select("path, content")
-              .eq("project_id", projectId);
-            if (dbFiles && Array.isArray(dbFiles)) {
-              existingFiles = dbFiles;
-            }
+          if (Array.isArray(currentFiles) && currentFiles.length > 0) {
+            existingFiles = currentFiles;
+          } else if (projectId && supabase) {
+            try {
+              const { data: dbFiles } = await supabase
+                .from("files")
+                .select("path, content")
+                .eq("project_id", projectId);
+              if (dbFiles && Array.isArray(dbFiles)) {
+                existingFiles = dbFiles;
+              }
+            } catch {}
           }
 
           controller.enqueue(

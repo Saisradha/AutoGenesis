@@ -26,7 +26,7 @@ export interface ModificationResultFile {
   action: "modify" | "create" | "delete";
   content: string;
   beforeContent?: string;
-  diff?: string;
+  diff?: string | StructuredDiffLine[];
   stats?: { linesAdded: number; linesRemoved: number };
 }
 
@@ -115,6 +115,50 @@ export function classifyChatbotIntent(prompt: string, existingFiles: ProjectSour
   return "targeted_edit";
 }
 
+export interface StructuredDiffLine {
+  type: "added" | "removed" | "unchanged";
+  content: string;
+}
+
+/**
+ * Computes structured line-by-line diff between two file versions for DiffViewer.
+ */
+export function computeStructuredDiff(before: string = "", after: string = ""): StructuredDiffLine[] {
+  if (before === after) {
+    return before ? before.split("\n").map((line) => ({ type: "unchanged" as const, content: line })) : [];
+  }
+  if (!before) {
+    return after.split("\n").map((line) => ({ type: "added" as const, content: line }));
+  }
+  if (!after) {
+    return before.split("\n").map((line) => ({ type: "removed" as const, content: line }));
+  }
+
+  const beforeLines = before.split("\n");
+  const afterLines = after.split("\n");
+  const diff: StructuredDiffLine[] = [];
+  let i = 0;
+  let j = 0;
+
+  while (i < beforeLines.length || j < afterLines.length) {
+    if (i < beforeLines.length && j < afterLines.length && beforeLines[i] === afterLines[j]) {
+      diff.push({ type: "unchanged", content: beforeLines[i] });
+      i++;
+      j++;
+    } else if (j < afterLines.length && (i >= beforeLines.length || !beforeLines.slice(i, i + 8).includes(afterLines[j]))) {
+      diff.push({ type: "added", content: afterLines[j] });
+      j++;
+    } else if (i < beforeLines.length) {
+      diff.push({ type: "removed", content: beforeLines[i] });
+      i++;
+    } else {
+      break;
+    }
+  }
+
+  return diff;
+}
+
 /**
  * Generate a unified-style diff between two file versions
  */
@@ -185,15 +229,16 @@ export function applyContextAwareEdit(
       }
 
       if (updatedCss !== cssFile.content) {
+        const diff = computeStructuredDiff(cssFile.content, updatedCss);
         modifiedFiles.push({
           path: cssFile.path,
           action: "modify",
           content: updatedCss,
           beforeContent: cssFile.content,
-          diff: generateUnifiedDiff(cssFile.path, cssFile.content, updatedCss),
+          diff,
           stats: {
-            linesAdded: updatedCss.split("\n").length - cssFile.content.split("\n").length,
-            linesRemoved: 0,
+            linesAdded: diff.filter((l) => l.type === "added").length,
+            linesRemoved: diff.filter((l) => l.type === "removed").length,
           },
         });
       }
@@ -251,15 +296,16 @@ export function applyContextAwareEdit(
       }
 
       if (updatedHtml !== htmlFile.content) {
+        const diff = computeStructuredDiff(htmlFile.content, updatedHtml);
         modifiedFiles.push({
           path: htmlFile.path,
           action: "modify",
           content: updatedHtml,
           beforeContent: htmlFile.content,
-          diff: generateUnifiedDiff(htmlFile.path, htmlFile.content, updatedHtml),
+          diff,
           stats: {
-            linesAdded: updatedHtml.split("\n").length - htmlFile.content.split("\n").length,
-            linesRemoved: 0,
+            linesAdded: diff.filter((l) => l.type === "added").length,
+            linesRemoved: diff.filter((l) => l.type === "removed").length,
           },
         });
       }
@@ -278,13 +324,17 @@ export function applyContextAwareEdit(
         : `// Modified: ${p}\n`;
       const updatedContent = primary.content + `\n${commentMarker}`;
 
+      const diff = computeStructuredDiff(primary.content, updatedContent);
       modifiedFiles.push({
         path: primary.path,
         action: "modify",
         content: updatedContent,
         beforeContent: primary.content,
-        diff: generateUnifiedDiff(primary.path, primary.content, updatedContent),
-        stats: { linesAdded: 1, linesRemoved: 0 },
+        diff,
+        stats: {
+          linesAdded: diff.filter((l) => l.type === "added").length,
+          linesRemoved: diff.filter((l) => l.type === "removed").length,
+        },
       });
     }
   }

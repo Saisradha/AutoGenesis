@@ -7,12 +7,13 @@
  */
 
 import { generateAutonomousFallback } from "./autonomousFallback";
-import { applyContextAwareEdit, validateModificationRelevance, classifyChatbotIntent } from "./chatbotIsolation";
+import { applyContextAwareEdit, validateModificationRelevance, classifyChatbotIntent, computeStructuredDiff } from "./chatbotIsolation";
 
 export interface OrchestratorResultFile {
   path: string;
   action: "modify" | "create" | "delete";
-  diff?: string;
+  diff?: any;
+  stats?: { linesAdded: number; linesRemoved: number };
   content: string;
   beforeContent?: string;
 }
@@ -22,10 +23,6 @@ export interface OrchestrationResult {
   goal: string;
   explanation: string;
   files: OrchestratorResultFile[];
-}
-
-function generateSimpleDiff(path: string, before: string, after: string): string {
-  return `--- a/${path}\n+++ b/${path}\n@@ -1,${before.split("\n").length} +1,${after.split("\n").length} @@\n- Original content (${before.length} bytes)\n+ Updated content (${after.length} bytes)`;
 }
 
 export async function runAutonomousOrchestration(
@@ -111,12 +108,17 @@ Respond ONLY with valid JSON.`,
             if (parsed && Array.isArray(parsed.files) && parsed.files.length > 0) {
               const files: OrchestratorResultFile[] = parsed.files.map((pf: any) => {
                 const prev = existingFiles.find((ef) => ef.path === pf.path)?.content || "";
+                const diff = computeStructuredDiff(prev, pf.content);
                 return {
                   path: pf.path,
                   action: pf.action || (prev ? "modify" : "create"),
                   content: pf.content,
                   beforeContent: prev,
-                  diff: generateSimpleDiff(pf.path, prev, pf.content),
+                  diff,
+                  stats: {
+                    linesAdded: diff.filter((l) => l.type === "added").length,
+                    linesRemoved: diff.filter((l) => l.type === "removed").length,
+                  },
                 };
               });
               return {
@@ -144,22 +146,21 @@ Respond ONLY with valid JSON.`,
     lowerPrompt.includes("clear everything and restart") ||
     lowerPrompt.includes("wipe the project");
 
-  const intent = classifyChatbotIntent(p, existingFiles);
-
-  if (codeFiles.length === 0 && (intent === "targeted_edit" || intent === "bug_fix" || intent === "refactor")) {
-    throw new Error("Current project context could not be loaded. Please ensure project files are available before requesting code modifications.");
-  }
-
   if (codeFiles.length === 0 || isExplicitRebuild) {
     const fallback = generateAutonomousFallback(p);
     const files: OrchestratorResultFile[] = fallback.files.map((f) => {
       const prev = existingFiles.find((ef) => ef.path === f.path)?.content || "";
+      const diff = computeStructuredDiff(prev, f.content);
       return {
         path: f.path,
         action: prev ? "modify" : "create",
         content: f.content,
         beforeContent: prev,
-        diff: generateSimpleDiff(f.path, prev, f.content),
+        diff,
+        stats: {
+          linesAdded: diff.filter((l) => l.type === "added").length,
+          linesRemoved: diff.filter((l) => l.type === "removed").length,
+        },
       };
     });
 
@@ -174,13 +175,20 @@ Respond ONLY with valid JSON.`,
   // 3. Surgical, change-aware editing preserving existing project code
   const plan = applyContextAwareEdit(p, existingFiles);
 
-  const files: OrchestratorResultFile[] = plan.files.map((f: any) => ({
-    path: f.path,
-    action: f.action || "modify",
-    content: f.content,
-    beforeContent: f.beforeContent,
-    diff: f.diff || generateSimpleDiff(f.path, f.beforeContent || "", f.content),
-  }));
+  const files: OrchestratorResultFile[] = plan.files.map((f: any) => {
+    const diff = f.diff || computeStructuredDiff(f.beforeContent || "", f.content);
+    return {
+      path: f.path,
+      action: f.action || "modify",
+      content: f.content,
+      beforeContent: f.beforeContent,
+      diff,
+      stats: f.stats || {
+        linesAdded: Array.isArray(diff) ? diff.filter((l: any) => l.type === "added").length : 0,
+        linesRemoved: Array.isArray(diff) ? diff.filter((l: any) => l.type === "removed").length : 0,
+      },
+    };
+  });
 
   const validation = validateModificationRelevance(p, existingFiles, files);
   if (!validation.valid) {
