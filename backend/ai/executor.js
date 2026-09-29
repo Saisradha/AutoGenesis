@@ -178,12 +178,11 @@ function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
   const promptText = `${task.planGoal || ""} ${task.title || ""} ${task.description || ""}`.toLowerCase();
 
   const isRebuildRequest = promptText.includes("scratch") ||
-                           promptText.includes("rebuild") ||
+                           promptText.includes("rebuild from scratch") ||
                            promptText.includes("remove everything") ||
-                           promptText.includes("start over") ||
-                           promptText.includes("clear") ||
-                           promptText.includes("reset") ||
-                           mode === "create";
+                           promptText.includes("start over from scratch") ||
+                           promptText.includes("wipe project") ||
+                           (mode === "create" && (!readFileContent(workspacePath, "index.html")));
 
   if (isRebuildRequest) {
     const { generateAutonomousFallback } = require("../services/generationService");
@@ -233,14 +232,11 @@ function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
                          promptText.includes("impress") ||
                          !existingCss;
 
-  const isRomanticDomain = promptText.includes("girlfriend") ||
-                          promptText.includes("boyfriend") ||
-                          promptText.includes("romantic") ||
-                          promptText.includes("love") ||
-                          promptText.includes("miss you") ||
-                          existingHtml.includes("hug") ||
-                          existingHtml.includes("loveLetter") ||
-                          existingHtml.includes("Dearest Love");
+  const isRomanticDomain = (promptText.includes("girlfriend") ||
+                           promptText.includes("boyfriend") ||
+                           promptText.includes("romantic") ||
+                           promptText.includes("miss you") ||
+                           existingHtml.includes("Dearest Love")) && !promptText.includes("car") && !promptText.includes("vehicle");
 
   let fileChanges = [];
 
