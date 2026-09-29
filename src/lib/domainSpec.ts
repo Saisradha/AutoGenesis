@@ -174,8 +174,9 @@ export function analyzePromptDomain(rawPrompt: string): DomainSpecification {
     };
   }
 
-  // 2. Bookstore & Literature
-  if (p.includes("book") || p.includes("bookstore") || p.includes("reading") || p.includes("novel") || p.includes("library") || p.includes("author")) {
+  // 2. Bookstore & Literature (avoid verb 'book' like 'book tickets' or 'book a table')
+  const isBookstore = /\b(bookstore|reading|novel|novels|library|literature|fiction)\b/i.test(p) || (/\bbooks?\b/i.test(p) && !p.includes("ticket") && !p.includes("table") && !p.includes("seat") && !p.includes("screening"));
+  if (isBookstore) {
     return {
       domain: "bookstore",
       categoryName: "Online Bookstore & Literary Catalog",
@@ -376,8 +377,9 @@ export function analyzePromptDomain(rawPrompt: string): DomainSpecification {
     };
   }
 
-  // 5. Personal Portfolio & Resume
-  if (p.includes("portfolio") || p.includes("resume") || p.includes("cv") || p.includes("personal website") || p.includes("showcase my work") || p.includes("developer portfolio") || p.includes("designer portfolio")) {
+  // 5. Personal Portfolio & Resume (exclude financial/crypto investment portfolios)
+  const isCryptoOrFinance = /\b(crypto|defi|finance|wallet|trading|stock|tokens?|bitcoin|ethereum)\b/i.test(p);
+  if (!isCryptoOrFinance && (p.includes("portfolio") || p.includes("resume") || p.includes("cv") || p.includes("personal website") || p.includes("showcase my work") || p.includes("developer portfolio") || p.includes("designer portfolio"))) {
     return {
       domain: "portfolio",
       categoryName: "Professional Portfolio & Work Showcase",
