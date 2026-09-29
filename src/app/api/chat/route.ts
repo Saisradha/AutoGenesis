@@ -11,7 +11,7 @@ export async function POST(request: Request) {
 
     // 2. Parse request body
     const body = await request.json();
-    const { messages, currentFiles } = body;
+    const { messages, currentFiles, projectId, conversationId } = body;
 
     if (!messages || !Array.isArray(messages)) {
       return NextResponse.json(
@@ -20,12 +20,39 @@ export async function POST(request: Request) {
       );
     }
 
+    // 2b. Project ownership and isolation validation
+    if (projectId && user) {
+      const { data: project } = await supabase
+        .from("projects")
+        .select("id, user_id")
+        .eq("id", projectId)
+        .single();
+      if (project && project.user_id && project.user_id !== user.id) {
+        return NextResponse.json(
+          { error: "Forbidden: You do not have access to this project." },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Retrieve active project files if not supplied directly in the request
+    let activeFiles = currentFiles || [];
+    if (projectId && activeFiles.length === 0) {
+      const { data: dbFiles } = await supabase
+        .from("files")
+        .select("path, content")
+        .eq("project_id", projectId);
+      if (dbFiles && Array.isArray(dbFiles)) {
+        activeFiles = dbFiles;
+      }
+    }
+
     // 3. Try Express backend chat completions
     let response: Response | null = null;
     try {
       response = await backendFetch("/api/chat", {
         method: "POST",
-        body: { messages, currentFiles },
+        body: { messages, currentFiles: activeFiles, projectId, conversationId },
       });
     } catch (fetchErr) {
       console.warn("Backend chat unavailable, engaging autonomous cloud editor:", fetchErr);
@@ -42,11 +69,11 @@ export async function POST(request: Request) {
 
     const result = await runAutonomousOrchestration(
       promptText,
-      currentFiles || [],
+      activeFiles,
       "software-engineer"
     );
 
-    const updatedFiles = (currentFiles || []).map((cf: any) => {
+    const updatedFiles = activeFiles.map((cf: any) => {
       const mod = result.files.find((rf) => rf.path === cf.path);
       return mod ? { ...cf, content: mod.content } : cf;
     });
