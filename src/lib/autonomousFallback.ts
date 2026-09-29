@@ -12,6 +12,9 @@ import {
   generateMoviePRD,
   generateMoviePlan,
 } from "./movieScreeningProject";
+import { synthesizeDomainProject } from "./domainEngine";
+import { analyzePromptDomain } from "./domainSpec";
+import { validateProjectRelevance, repairOrRegenerateProject } from "./semanticValidator";
 
 export interface AutonomousProject {
   projectName: string;
@@ -27,6 +30,7 @@ export interface AutonomousProject {
 export function generateAutonomousFallback(rawPrompt: string, framework = "auto"): AutonomousProject {
   const prompt = (rawPrompt || "").toLowerCase();
 
+  // 1. Movie Screening & Tickets
   const isMovieOrTicket =
     prompt.includes("movie") ||
     prompt.includes("screening") ||
@@ -40,6 +44,37 @@ export function generateAutonomousFallback(rawPrompt: string, framework = "auto"
 
   if (isMovieOrTicket) {
     return generateMovieScreeningProject(rawPrompt);
+  }
+
+  // 2. Automotive & Car Showcase (Fixes Problem 1)
+  const isAutomotive = /\b(car|cars|automobile|automobiles|automotive|vehicle|vehicles|dealership|motor|supercar|supercars|garage)\b/i.test(prompt) || prompt.includes("auto showcase");
+  if (isAutomotive) {
+    return synthesizeDomainProject(rawPrompt, framework);
+  }
+
+  // 3. Online Bookstore (exclude ticket booking or table booking)
+  const isBookstore = /\b(bookstore|reading|novel|novels|library|literature|fiction)\b/i.test(prompt) || (/\bbooks?\b/i.test(prompt) && !prompt.includes("ticket") && !prompt.includes("table") && !prompt.includes("seat") && !prompt.includes("screening"));
+  if (isBookstore) {
+    return synthesizeDomainProject(rawPrompt, framework);
+  }
+
+  // 4. Restaurant & Dining
+  const isRestaurant = /\b(restaurant|dining|food|menu|bistro|cafe|cuisine|dishes|chef)\b/i.test(prompt);
+  if (isRestaurant) {
+    return synthesizeDomainProject(rawPrompt, framework);
+  }
+
+  // 5. Real Estate & Property
+  const isRealEstate = /\b(real estate|property|properties|realtor|villa|penthouses?|condos?|apartments?)\b/i.test(prompt);
+  if (isRealEstate) {
+    return synthesizeDomainProject(rawPrompt, framework);
+  }
+
+  // 6. Personal Portfolio (exclude financial/crypto portfolios)
+  const isCryptoOrFinance = /\b(crypto|defi|finance|wallet|trading|stock|tokens?|bitcoin|ethereum)\b/i.test(prompt);
+  const isPortfolio = !isCryptoOrFinance && /\b(developer portfolio|designer portfolio|personal portfolio|resume|cv|personal site|personal website)\b/i.test(prompt);
+  if (isPortfolio) {
+    return synthesizeDomainProject(rawPrompt, framework);
   }
 
   const isKidsOrCasualGame =
@@ -2599,6 +2634,20 @@ export function deriveProjectIdentity(rawPrompt: string): {
   const customSlug = titleWords.length > 0 ? `${titleWords.join("-")}-Studio` : "Custom-Web-Studio";
   const displayTitle = titleWords.length > 0 ? titleWords.join(" ") : "Custom Web Application";
 
+  const domainSpec = analyzePromptDomain(rawPrompt);
+  const defaultItems = domainSpec.entities.length > 0
+    ? domainSpec.entities.slice(0, 4).map((ent, idx) => ({
+        id: `item-${idx + 1}`,
+        title: ent.name,
+        category: ent.category,
+        description: ent.description,
+        tag: (typeof ent.price === "string" ? ent.price : ent.badge) || "Active",
+      }))
+    : [
+        { id: "item-1", title: `${displayTitle} Core Overview`, category: "Overview", description: `Primary operational component for handling ${displayTitle.toLowerCase()} requests.`, tag: "Active" },
+        { id: "item-2", title: `${displayTitle} Capabilities`, category: "Features", description: "Explore responsive interactive components and live capabilities.", tag: "Online" },
+      ];
+
   return {
     name: customSlug,
     domain: displayTitle,
@@ -2606,19 +2655,28 @@ export function deriveProjectIdentity(rawPrompt: string): {
     secondaryColor: secondaryColor,
     bgDark: hexMatches[1] ? secondaryColor : "#090d14",
     bgCard: hexMatches[0] ? `rgba(${parseInt(primaryColor.slice(1,3), 16) || 16}, ${parseInt(primaryColor.slice(3,5), 16) || 24}, ${parseInt(primaryColor.slice(5,7), 16) || 38}, 0.85)` : "rgba(16, 24, 38, 0.75)",
-    badge: "Interactive Application",
+    badge: `${displayTitle} Portal`,
     tagline: `Modern web application tailored for: "${rawPrompt.length > 60 ? rawPrompt.slice(0, 60) + "..." : rawPrompt}"`,
-    defaultItems: [
-      { id: "item-1", title: `${displayTitle} Module Alpha`, category: "Core", description: `Primary operational component for handling ${displayTitle.toLowerCase()} requests.`, tag: "Active" },
-      { id: "item-2", title: "Interactive Control Center", category: "Tools", description: "Fine-tune settings, manage preferences, and view system status.", tag: "Online" },
-      { id: "item-3", title: "State Persistence Engine", category: "Storage", description: "Local-first encrypted client storage retaining your modifications.", tag: "Synchronized" },
-      { id: "item-4", title: "Telemetry & Performance Monitor", category: "Analytics", description: "Instantaneous responsiveness and zero external runtime dependencies.", tag: "100% SLA" },
-    ],
+    defaultItems,
   };
 }
 
 export function synthesizeDynamicProject(rawPrompt: string, framework = "auto"): AutonomousProject {
   const meta = deriveProjectIdentity(rawPrompt);
+
+  // If prompt matches general or custom domains, synthesize full domain application
+  const legacyPredefined = [
+    "Aura-Commerce-Studio",
+    "BlockVault-Finance-Terminal",
+    "FitPulse-Performance-Studio",
+    "FlowTask-Workspace",
+    "Nexus-Creative-Portfolio",
+    "PulseAnalytics-Platform",
+  ];
+  if (!legacyPredefined.includes(meta.name)) {
+    return synthesizeDomainProject(rawPrompt, framework);
+  }
+
   const storageKey = `app_data_${meta.name.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
 
   return {

@@ -802,8 +802,340 @@ function generateAutonomousFallback(rawPrompt, framework = "auto", onEvent) {
     });
   }
 
-  const promptLower = rawPrompt.toLowerCase();
-  const isKidsOrCasualGame =
+  const isAutomotive = /\b(car|cars|automobile|automobiles|automotive|vehicle|vehicles|dealership|motor|supercar|supercars|garage)\b/i.test(promptLower) || promptLower.includes("auto showcase");
+  if (isAutomotive) {
+    return {
+      projectName: "Apex-Motors-Showcase",
+      description: "Apex Motors | Elite Vehicle Showcase & Technical Specifications: Explore premier high-performance vehicles, precision engineering, and comprehensive specifications.",
+      steps: [
+        "Synthesize aerodynamic dark-mode design system with crimson performance tokens",
+        "Construct high-impact hero showcase with flagship vehicle specifications",
+        "Build responsive vehicle fleet gallery with horsepower, 0-60, and powertrain badges",
+        "Implement multi-category filtering, live search, and interactive inquiry modal",
+      ],
+      files: [
+        {
+          path: "index.html",
+          language: "html",
+          content: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Apex Motors | Elite Vehicle Showcase & Specifications</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header class="site-header" data-project="Apex-Motors-Showcase">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-logo-mark">◈</span>
+        <span class="brand-name">Apex Motors</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#showcase" class="nav-link active">Showcase</a>
+        <a href="#specifications" class="nav-link">Specifications</a>
+        <a href="#about" class="nav-link">About</a>
+      </nav>
+      <div class="header-actions">
+        <button id="primaryHeaderCta" class="btn btn-primary btn-sm">Schedule Test Drive</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero-section">
+    <div class="hero-content">
+      <div class="badge-pill">
+        <span class="badge-dot"></span>
+        <span class="badge-text">2026 Fleet Collection</span>
+      </div>
+      <h1 class="hero-title">Pure Performance. Unrivaled Precision.</h1>
+      <p class="hero-subtitle">Immerse yourself in our curated fleet of elite vehicles. Compare horsepower, aerodynamics, and powertrain benchmarks in real-time.</p>
+      <div class="hero-cta-group">
+        <button id="heroPrimaryCta" class="btn btn-primary">Explore Vehicle Fleet</button>
+        <button id="heroSecondaryCta" class="btn btn-secondary">Schedule Private Viewing</button>
+      </div>
+    </div>
+  </section>
+
+  <main class="main-container" id="showcase">
+    <div class="controls-bar">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="domainSearchInput" placeholder="Search vehicles by model, engine, or specs..." />
+      </div>
+      <div class="category-tabs" id="categoryTabs">
+        <button class="tab-btn active" data-category="All">All Vehicles</button>
+        <button class="tab-btn" data-category="Hypercars">Hypercars</button>
+        <button class="tab-btn" data-category="Electric">Electric</button>
+        <button class="tab-btn" data-category="Sedans">Luxury Sedans</button>
+        <button class="tab-btn" data-category="Track">Track Specials</button>
+      </div>
+    </div>
+
+    <div class="results-meta">
+      <span id="resultsCount">Showing 4 Vehicles</span>
+      <div class="sort-selector">
+        <label for="sortOption">Sort by:</label>
+        <select id="sortOption">
+          <option value="featured">Featured First</option>
+          <option value="name-asc">Name (A-Z)</option>
+          <option value="name-desc">Name (Z-A)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="entity-grid" id="entityGrid"></div>
+  </main>
+
+  <div class="modal-backdrop" id="detailModal" aria-hidden="true">
+    <div class="modal-card">
+      <button class="modal-close" id="modalCloseBtn">&times;</button>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast-notification" id="toastNotification">
+    <span class="toast-icon">✓</span>
+    <span class="toast-message" id="toastMessage">Success</span>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-logo-mark">◈</span>
+        <span class="brand-name">Apex Motors</span>
+        <p class="footer-tagline">Elite automotive showcase and vehicle specifications platform.</p>
+      </div>
+      <div class="footer-copyright">&copy; 2026 Apex Motors. All rights reserved.</div>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>`,
+        },
+        {
+          path: "style.css",
+          language: "css",
+          content: `:root {
+  --color-primary: #e11d48;
+  --color-bg: #09090b;
+  --color-card-bg: rgba(24, 24, 27, 0.85);
+  --color-text: #fafafa;
+  --color-text-muted: #94a3b8;
+  --color-border: rgba(255, 255, 255, 0.1);
+  --radius-md: 14px;
+  --radius-lg: 20px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: var(--color-bg); color: var(--color-text); line-height: 1.6; }
+.site-header { position: sticky; top: 0; z-index: 100; backdrop-filter: blur(16px); background: rgba(9, 9, 11, 0.75); border-bottom: 1px solid var(--color-border); }
+.header-inner { max-width: 1200px; margin: 0 auto; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: 'Space Grotesk', sans-serif; font-size: 1.25rem; font-weight: 700; }
+.brand-logo-mark { color: var(--color-primary); }
+.nav-links { display: flex; gap: 24px; }
+.nav-link { color: var(--color-text-muted); text-decoration: none; font-size: 0.95rem; }
+.nav-link:hover, .nav-link.active { color: #fff; }
+.hero-section { padding: 80px 24px 60px; text-align: center; background: radial-gradient(circle at 50% 20%, #e11d4822 0%, transparent 70%); }
+.hero-content { max-width: 840px; margin: 0 auto; }
+.badge-pill { display: inline-flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); padding: 6px 16px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; margin-bottom: 20px; }
+.badge-dot { width: 8px; height: 8px; background: var(--color-primary); border-radius: 50%; }
+.hero-title { font-family: 'Space Grotesk', sans-serif; font-size: clamp(2.2rem, 5vw, 3.8rem); font-weight: 800; line-height: 1.15; margin-bottom: 20px; background: linear-gradient(135deg, #fff 30%, var(--color-text-muted) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.hero-subtitle { font-size: 1.15rem; color: var(--color-text-muted); margin-bottom: 32px; }
+.hero-cta-group { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 24px; border-radius: var(--radius-md); font-weight: 600; cursor: pointer; border: none; text-decoration: none; transition: all 0.2s; }
+.btn-sm { padding: 8px 16px; font-size: 0.85rem; }
+.btn-primary { background: var(--color-primary); color: #fff; box-shadow: 0 0 25px rgba(225, 29, 72, 0.4); }
+.btn-primary:hover { filter: brightness(1.1); transform: translateY(-2px); }
+.btn-secondary { background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--color-border); }
+.main-container { max-width: 1200px; margin: 0 auto; padding: 40px 24px 80px; }
+.controls-bar { display: flex; flex-direction: column; gap: 20px; margin-bottom: 28px; }
+@media (min-width: 768px) { .controls-bar { flex-direction: row; align-items: center; justify-content: space-between; } }
+.search-box { position: relative; flex: 1; max-width: 480px; }
+.search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); }
+.search-box input { width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--color-border); padding: 12px 16px 12px 40px; border-radius: var(--radius-md); color: #fff; outline: none; }
+.category-tabs { display: flex; gap: 8px; overflow-x: auto; }
+.tab-btn { background: rgba(255, 255, 255, 0.04); color: var(--color-text-muted); border: 1px solid var(--color-border); padding: 8px 16px; border-radius: 999px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+.tab-btn.active { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+.results-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; font-size: 0.9rem; color: var(--color-text-muted); }
+.sort-selector select { background: rgba(255, 255, 255, 0.05); border: 1px solid var(--color-border); color: #fff; padding: 6px 12px; border-radius: 8px; outline: none; }
+.entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px; }
+.entity-card { background: var(--color-card-bg); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 24px; display: flex; flex-direction: column; transition: transform 0.3s, border-color 0.3s; }
+.entity-card:hover { transform: translateY(-4px); border-color: var(--color-primary); }
+.card-top { display: flex; justify-content: space-between; margin-bottom: 12px; }
+.card-category { font-size: 0.75rem; text-transform: uppercase; color: var(--color-primary); font-weight: 700; letter-spacing: 0.08em; }
+.card-badge { background: rgba(255, 255, 255, 0.08); padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.card-title { font-family: 'Space Grotesk', sans-serif; font-size: 1.35rem; font-weight: 700; margin-bottom: 4px; color: #fff; }
+.card-subtitle { font-size: 0.9rem; color: var(--color-text-muted); margin-bottom: 14px; }
+.card-description { font-size: 0.92rem; color: #cbd5e1; margin-bottom: 20px; flex-grow: 1; }
+.card-specs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; background: rgba(0, 0, 0, 0.3); padding: 12px 14px; border-radius: var(--radius-md); margin-bottom: 20px; border: 1px solid rgba(255, 255, 255, 0.05); }
+.spec-label { font-size: 0.75rem; color: var(--color-text-muted); text-transform: uppercase; }
+.spec-value { font-size: 0.95rem; font-weight: 700; color: #fff; }
+.card-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 16px; border-top: 1px solid var(--color-border); }
+.card-price { font-family: 'Space Grotesk', sans-serif; font-size: 1.25rem; font-weight: 700; color: #fff; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+.modal-backdrop.active { opacity: 1; pointer-events: auto; }
+.modal-card { background: #18181b; border: 1px solid var(--color-border); border-radius: var(--radius-lg); max-width: 620px; width: 100%; padding: 32px; position: relative; }
+.modal-close { position: absolute; top: 20px; right: 20px; background: rgba(255, 255, 255, 0.08); border: none; color: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 1.4rem; cursor: pointer; }
+.toast-notification { position: fixed; bottom: 24px; right: 24px; background: #10b981; color: #fff; padding: 12px 20px; border-radius: 8px; font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; gap: 10px; transform: translateY(100px); opacity: 0; transition: all 0.3s; z-index: 2000; }
+.toast-notification.show { transform: translateY(0); opacity: 1; }
+.site-footer { border-top: 1px solid var(--color-border); padding: 40px 24px; background: rgba(0, 0, 0, 0.5); }
+.footer-inner { max-width: 1200px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }`,
+        },
+        {
+          path: "script.js",
+          language: "javascript",
+          content: `// Apex Motors Showcase Controller
+(function() {
+  const initialEntities = [
+    {
+      id: "veh-01",
+      name: "Apex GT-V12 Stradale",
+      category: "Hypercars",
+      subtitle: "6.5L Naturally Aspirated V12",
+      price: "$485,000",
+      badge: "Featured Flagship",
+      description: "Ultra-lightweight carbon monocoque, active aerodynamic diffusers, and an exhilarating 9,500 RPM redline.",
+      specs: { "0-60 mph": "2.7s", "Top Speed": "218 mph", "Power": "830 HP", "Transmission": "8-Speed Dual-Clutch" }
+    },
+    {
+      id: "veh-02",
+      name: "Vanguard E-Tron GT",
+      category: "Electric",
+      subtitle: "Tri-Motor All-Electric Powertrain",
+      price: "$142,000",
+      badge: "100% Electric",
+      description: "Instant torque delivery, 800V ultra-fast architecture, and predictive air suspension for supreme luxury.",
+      specs: { "0-60 mph": "2.9s", "Range": "385 Miles", "Power": "760 HP", "Charge Time": "10-80% in 18m" }
+    },
+    {
+      id: "veh-03",
+      name: "Monaco Executive Limousine",
+      category: "Sedans",
+      subtitle: "Twin-Turbocharged 4.0L V8 Mild-Hybrid",
+      price: "$189,000",
+      badge: "Executive Class",
+      description: "First-class executive seating with thermodynamic massage, electrochromic panoramic roof, and acoustic isolation.",
+      specs: { "0-60 mph": "3.8s", "Top Speed": "175 mph", "Power": "550 HP", "Wheelbase": "Extended Luxury" }
+    },
+    {
+      id: "veh-04",
+      name: "Corsica ClubSport RS",
+      category: "Track",
+      subtitle: "4.0L High-Revving Flat-6",
+      price: "$235,000",
+      badge: "Track Edition",
+      description: "Stripped-back motorsport focus, titanium roll cage, swan-neck rear wing generating 860kg of downforce.",
+      specs: { "0-60 mph": "3.0s", "Top Speed": "198 mph", "Power": "525 HP", "Brakes": "Carbon Ceramic" }
+    }
+  ];
+
+  let currentCategory = "All";
+  let searchQuery = "";
+
+  const entityGrid = document.getElementById("entityGrid");
+  const searchInput = document.getElementById("domainSearchInput");
+  const categoryTabs = document.getElementById("categoryTabs");
+  const resultsCount = document.getElementById("resultsCount");
+  const detailModal = document.getElementById("detailModal");
+  const modalBody = document.getElementById("modalBody");
+  const modalCloseBtn = document.getElementById("modalCloseBtn");
+  const toast = document.getElementById("toastNotification");
+  const toastMsg = document.getElementById("toastMessage");
+
+  function showToast(msg) {
+    if (!toast) return;
+    toastMsg.textContent = msg;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 3000);
+  }
+
+  function getFilteredEntities() {
+    return initialEntities.filter(v => {
+      const matchCat = currentCategory === "All" || v.category === currentCategory;
+      const q = searchQuery.toLowerCase().trim();
+      const matchSearch = !q || v.name.toLowerCase().includes(q) || v.subtitle.toLowerCase().includes(q) || v.description.toLowerCase().includes(q);
+      return matchCat && matchSearch;
+    });
+  }
+
+  function renderEntities() {
+    const list = getFilteredEntities();
+    if (resultsCount) resultsCount.textContent = "Showing " + list.length + " of " + initialEntities.length + " Vehicles";
+
+    entityGrid.innerHTML = list.map(item => \`
+      <div class="entity-card" data-id="\${item.id}">
+        <div class="card-top">
+          <span class="card-category">\${item.category}</span>
+          <span class="card-badge">\${item.badge}</span>
+        </div>
+        <h3 class="card-title">\${item.name}</h3>
+        <div class="card-subtitle">\${item.subtitle}</div>
+        <p class="card-description">\${item.description}</p>
+        <div class="card-specs-grid">
+          \${Object.entries(item.specs).map(([k, v]) => \`
+            <div class="spec-item"><span class="spec-label">\${k}</span><span class="spec-value">\${v}</span></div>
+          \`).join("")}
+        </div>
+        <div class="card-footer">
+          <span class="card-price">\${item.price}</span>
+          <button class="btn btn-secondary btn-sm view-details-btn" data-id="\${item.id}">View Details →</button>
+        </div>
+      </div>
+    \`).join("");
+
+    document.querySelectorAll(".view-details-btn").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        const id = e.currentTarget.getAttribute("data-id");
+        const item = initialEntities.find(v => v.id === id);
+        if (!item) return;
+        modalBody.innerHTML = \`
+          <h2 style="color:#fff;font-size:1.6rem;margin-bottom:8px;">\${item.name}</h2>
+          <p style="color:#94a3b8;margin-bottom:16px;">\${item.subtitle}</p>
+          <p style="color:#cbd5e1;line-height:1.6;margin-bottom:20px;">\${item.description}</p>
+          <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(255,255,255,0.1);padding-top:16px;">
+            <span style="font-size:1.4rem;font-weight:700;color:#fff;">\${item.price}</span>
+            <button id="inquireBtn" class="btn btn-primary">Schedule Private Viewing</button>
+          </div>
+        \`;
+        detailModal.classList.add("active");
+        document.getElementById("inquireBtn")?.addEventListener("click", () => {
+          detailModal.classList.remove("active");
+          showToast("Viewing scheduled for " + item.name + "!");
+        });
+      });
+    });
+  }
+
+  function loadItems() { renderItems(); }
+  function renderItems() { renderEntities(); }
+
+  if (searchInput) searchInput.addEventListener("input", (e) => { searchQuery = e.target.value; renderItems(); });
+  if (categoryTabs) categoryTabs.addEventListener("click", (e) => {
+    const btn = e.target.closest(".tab-btn");
+    if (!btn) return;
+    categoryTabs.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentCategory = btn.getAttribute("data-category") || "All";
+    renderItems();
+  });
+  if (modalCloseBtn) modalCloseBtn.addEventListener("click", () => detailModal.classList.remove("active"));
+  document.getElementById("primaryHeaderCta")?.addEventListener("click", () => showToast("Test drive booking opened."));
+  document.getElementById("heroPrimaryCta")?.addEventListener("click", () => document.getElementById("showcase")?.scrollIntoView({ behavior: "smooth" }));
+
+  loadItems();
+})();`,
+        },
+      ],
+      model: "AutoGenesis Autonomous Automotive Engine",
+    };
+  }
+
+  if (isKidsOrCasualGame) {
     promptLower.includes("daughter") ||
     promptLower.includes("son") ||
     promptLower.includes("kid") ||
