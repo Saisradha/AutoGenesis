@@ -25,6 +25,7 @@ export interface ModificationResultFile {
   path: string;
   action: "modify" | "create" | "delete";
   content: string;
+  afterContent?: string;
   beforeContent?: string;
   diff?: string | StructuredDiffLine[];
   stats?: { linesAdded: number; linesRemoved: number };
@@ -234,6 +235,7 @@ export function applyContextAwareEdit(
           path: cssFile.path,
           action: "modify",
           content: updatedCss,
+          afterContent: updatedCss,
           beforeContent: cssFile.content,
           diff,
           stats: {
@@ -301,6 +303,7 @@ export function applyContextAwareEdit(
           path: htmlFile.path,
           action: "modify",
           content: updatedHtml,
+          afterContent: updatedHtml,
           beforeContent: htmlFile.content,
           diff,
           stats: {
@@ -329,6 +332,7 @@ export function applyContextAwareEdit(
         path: primary.path,
         action: "modify",
         content: updatedContent,
+        afterContent: updatedContent,
         beforeContent: primary.content,
         diff,
         stats: {

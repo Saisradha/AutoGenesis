@@ -32,6 +32,7 @@ import ExtensionsPanel from "./workspace/ExtensionsPanel";
 import CommandPalette from "./workspace/CommandPalette";
 import DiffViewer, { type DiffLine } from "./workspace/DiffViewer";
 import PermissionDialog from "./workspace/PermissionDialog";
+import { computeStructuredDiff } from "@/lib/chatbotIsolation";
 import { type ProgressStep } from "./workspace/AIProgressPanel";
 import { type TaskHistoryItem } from "./workspace/TaskHistory";
 import CompanyDashboard from "./workspace/CompanyDashboard";
@@ -1480,11 +1481,21 @@ project-root/
         addLog(`[${i + 1}/${approvedChanges.length}] Processing ${change.path}...`, "info");
         updateStep("validating", "running", `Writing and validating: ${change.path}`, Math.round(((i) / approvedChanges.length) * 100));
 
+        // Ensure change payload explicitly has both content and afterContent properly resolved
+        const resolvedContent = change.afterContent !== undefined
+          ? change.afterContent
+          : (change.content !== undefined ? change.content : "");
+        const changePayload = {
+          ...change,
+          content: resolvedContent,
+          afterContent: resolvedContent,
+        };
+
         // 1. Call apply-changes API with ONLY this single change
         let applyRes = await applyChanges(
           project.id,
           null, // Don't complete the task in Supabase yet
-          [change],
+          [changePayload],
           singleCommitMsg,
           remoteUrl
         );
@@ -1492,7 +1503,7 @@ project-root/
         // 2. Failure Recovery & Fix Loop
         let validated = applyRes.success;
         let attempts = 0;
-        let finalContent = change.afterContent !== undefined ? change.afterContent : (change.content !== undefined ? change.content : "");
+        let finalContent = resolvedContent;
 
         while (!validated && applyRes.error === "validation_failed" && attempts < 2) {
           attempts++;
@@ -1660,7 +1671,15 @@ project-root/
 
   function handleReviewFile(file: ExecutionResultFile) {
     setDiffFilePath(file.path);
-    setDiffLines(file.diff);
+    const resolvedContent = file.afterContent !== undefined
+      ? file.afterContent
+      : (file.content !== undefined ? file.content : "");
+    const before = file.beforeContent || "";
+    const rawDiff: any = file.diff;
+    const diff = rawDiff && (Array.isArray(rawDiff) ? rawDiff.length > 0 : typeof rawDiff === "string" ? rawDiff.length > 0 : true)
+      ? rawDiff
+      : computeStructuredDiff(before, resolvedContent);
+    setDiffLines(diff as any);
     setDiffOpen(true);
     setPendingDiffResolve({
       resolve: (accept) => {

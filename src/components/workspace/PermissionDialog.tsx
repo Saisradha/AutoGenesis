@@ -2,8 +2,23 @@
 
 import { X, Check, FileCode, ChevronRight, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { ExecutionResultFile } from "@/lib/ai";
+
+function sanitizeGoalDisplay(text: string): string {
+  if (!text) return "";
+  // Strip out long base64 image data strings
+  let cleaned = text.replace(/data:image\/[^;]+;base64,[A-Za-z0-9+/=]+/g, "[Attached Image]");
+  // Strip markdown image blocks
+  cleaned = cleaned.replace(/!\[.*?\]\(.*?\)/g, "[Image]");
+  // Clean up repeated Mode markers or excess whitespace
+  cleaned = cleaned.replace(/\s+/g, " ").trim();
+  // Truncate gracefully if excessively long
+  if (cleaned.length > 280) {
+    cleaned = cleaned.slice(0, 280) + "...";
+  }
+  return cleaned;
+}
 
 interface PermissionDialogProps {
   isOpen: boolean;
@@ -28,13 +43,26 @@ export default function PermissionDialog({
 }: PermissionDialogProps) {
   const [selectedFiles, setSelectedFiles] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
-    files.forEach((f) => {
-      initial[f.path] = true;
-    });
+    if (Array.isArray(files)) {
+      files.forEach((f) => {
+        if (f && f.path) initial[f.path] = true;
+      });
+    }
     return initial;
   });
 
-  if (!isOpen || files.length === 0) return null;
+  // Re-synchronize selectedFiles whenever modal opens or new files are proposed
+  useEffect(() => {
+    if (isOpen && Array.isArray(files)) {
+      const updated: Record<string, boolean> = {};
+      files.forEach((f) => {
+        if (f && f.path) updated[f.path] = true;
+      });
+      setSelectedFiles(updated);
+    }
+  }, [isOpen, files]);
+
+  if (!isOpen || !Array.isArray(files) || files.length === 0) return null;
 
   const toggleFile = (path: string) => {
     setSelectedFiles((prev) => ({
@@ -43,11 +71,11 @@ export default function PermissionDialog({
     }));
   };
 
-  const selectedCount = Object.values(selectedFiles).filter(Boolean).length;
+  const selectedCount = Object.values(selectedFiles || {}).filter(Boolean).length;
 
   const handleApprove = () => {
-    const approvedPaths = files
-      .filter((f) => selectedFiles[f.path])
+    const approvedPaths = (Array.isArray(files) ? files : [])
+      .filter((f) => f && selectedFiles[f.path])
       .map((f) => f.path);
     onApprove(approvedPaths);
   };
@@ -100,9 +128,11 @@ export default function PermissionDialog({
               AI wants to apply modifications to your project workspace. Review the requested updates below.
             </p>
             {goal && (
-              <div className="mt-3 bg-zinc-900/60 border border-zinc-800/55 p-3 rounded-lg text-xs text-zinc-300">
+              <div className="mt-3 bg-zinc-900/60 border border-zinc-800/55 p-3 rounded-lg text-xs text-zinc-300 max-h-24 overflow-y-auto">
                 <span className="text-zinc-500 font-medium mr-1.5 uppercase text-[10px] tracking-wider block mb-1">Goal:</span>
-                {goal}
+                <p className="text-[11px] text-zinc-300 leading-relaxed break-words">
+                  {sanitizeGoalDisplay(goal)}
+                </p>
               </div>
             )}
           </div>

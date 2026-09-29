@@ -1756,7 +1756,10 @@ app.post("/api/ai/apply-changes", async (req, res) => {
       }
 
       // 3. Refresh Git mirror index with actual changed files
-      const payload = changes.map(c => ({ path: c.path, content: c.afterContent || "" }));
+      const payload = changes.map(c => ({
+        path: c.path,
+        content: c.afterContent !== undefined ? c.afterContent : (c.content !== undefined ? c.content : ""),
+      }));
       gitService.syncFilesToWorkspace(projectId, payload);
 
       // 4. Commit changes

@@ -61,13 +61,17 @@ export async function POST(request: Request) {
           .eq("project_id", projectId)
           .eq("path", change.path);
       } else {
+        const resolvedContent = change.afterContent !== undefined
+          ? change.afterContent
+          : (change.content !== undefined ? change.content : "");
+
         await supabase
           .from("files")
           .upsert(
             {
               project_id: projectId,
               path: change.path,
-              content: change.afterContent || "",
+              content: resolvedContent,
               language: getLanguageFromPath(change.path),
             },
             { onConflict: "project_id,path" }

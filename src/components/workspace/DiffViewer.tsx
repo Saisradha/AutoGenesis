@@ -16,7 +16,7 @@ export function parseToDiffLines(input: any): DiffLine[] {
       return input as DiffLine[];
     }
     return input.map((line) => {
-      const str = String(line);
+      const str = String(line || "");
       if (str.startsWith("+")) return { type: "added" as const, content: str.slice(1) };
       if (str.startsWith("-")) return { type: "removed" as const, content: str.slice(1) };
       return { type: "unchanged" as const, content: str };
@@ -38,6 +38,11 @@ export function parseToDiffLines(input: any): DiffLine[] {
       }
     }
     return result;
+  }
+  if (typeof input === "object" && input !== null) {
+    if (Array.isArray(input.diff)) return parseToDiffLines(input.diff);
+    if (typeof input.diff === "string") return parseToDiffLines(input.diff);
+    if (Array.isArray(input.lines)) return parseToDiffLines(input.lines);
   }
   return [];
 }
@@ -65,11 +70,12 @@ export default function DiffViewer({
 
   if (!isOpen) return null;
 
-  const safeDiffLines = parseToDiffLines(diffLines);
+  const parsed = parseToDiffLines(diffLines);
+  const safeDiffLines = Array.isArray(parsed) ? parsed : [];
 
-  // Compute stats
-  const addedCount = safeDiffLines.filter((l) => l.type === "added").length;
-  const removedCount = safeDiffLines.filter((l) => l.type === "removed").length;
+  // Compute stats safely
+  const addedCount = safeDiffLines.filter((l) => l && l.type === "added").length;
+  const removedCount = safeDiffLines.filter((l) => l && l.type === "removed").length;
 
   // Pre-calculate line numbers for both original and modified content
   let originalLineNum = 0;
@@ -79,21 +85,24 @@ export default function DiffViewer({
     let originalNum: string | number = "";
     let modifiedNum: string | number = "";
 
-    if (line.type === "unchanged") {
+    const lType = line?.type || "unchanged";
+
+    if (lType === "unchanged") {
       originalLineNum++;
       modifiedLineNum++;
       originalNum = originalLineNum;
       modifiedNum = modifiedLineNum;
-    } else if (line.type === "removed") {
+    } else if (lType === "removed") {
       originalLineNum++;
       originalNum = originalLineNum;
-    } else if (line.type === "added") {
+    } else if (lType === "added") {
       modifiedLineNum++;
       modifiedNum = modifiedLineNum;
     }
 
     return {
-      ...line,
+      type: lType,
+      content: line?.content || "",
       originalNum,
       modifiedNum,
     };
@@ -222,8 +231,8 @@ export default function DiffViewer({
                 <div className="sticky top-0 bg-[#09090b] py-1 border-b border-zinc-900/60 text-[10px] text-zinc-500 uppercase tracking-wider font-semibold mb-2">
                   Original Code
                 </div>
-                {numberedLines
-                  .filter((l) => l.type !== "added")
+                {(Array.isArray(numberedLines) ? numberedLines : [])
+                  .filter((l) => l && l.type !== "added")
                   .map((line, idx) => (
                     <div
                       key={idx}
@@ -246,8 +255,8 @@ export default function DiffViewer({
                 <div className="sticky top-0 bg-[#09090b] py-1 border-b border-zinc-900/60 text-[10px] text-zinc-500 uppercase tracking-wider font-semibold mb-2">
                   Modified Code
                 </div>
-                {numberedLines
-                  .filter((l) => l.type !== "removed")
+                {(Array.isArray(numberedLines) ? numberedLines : [])
+                  .filter((l) => l && l.type !== "removed")
                   .map((line, idx) => (
                     <div
                       key={idx}

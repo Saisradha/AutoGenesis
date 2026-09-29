@@ -15,6 +15,7 @@ export interface OrchestratorResultFile {
   diff?: any;
   stats?: { linesAdded: number; linesRemoved: number };
   content: string;
+  afterContent?: string;
   beforeContent?: string;
 }
 
@@ -113,6 +114,7 @@ Respond ONLY with valid JSON.`,
                   path: pf.path,
                   action: pf.action || (prev ? "modify" : "create"),
                   content: pf.content,
+                  afterContent: pf.content,
                   beforeContent: prev,
                   diff,
                   stats: {
@@ -155,6 +157,7 @@ Respond ONLY with valid JSON.`,
         path: f.path,
         action: prev ? "modify" : "create",
         content: f.content,
+        afterContent: f.content,
         beforeContent: prev,
         diff,
         stats: {
@@ -177,10 +180,12 @@ Respond ONLY with valid JSON.`,
 
   const files: OrchestratorResultFile[] = plan.files.map((f: any) => {
     const diff = f.diff || computeStructuredDiff(f.beforeContent || "", f.content);
+    const resolvedContent = f.afterContent !== undefined ? f.afterContent : f.content;
     return {
       path: f.path,
       action: f.action || "modify",
-      content: f.content,
+      content: resolvedContent,
+      afterContent: resolvedContent,
       beforeContent: f.beforeContent,
       diff,
       stats: f.stats || {
