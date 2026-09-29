@@ -2,9 +2,11 @@
  * Sentry Server-Side Configuration
  *
  * Initializes Sentry for Next.js server-side rendering and API route monitoring.
- * This file is auto-loaded by Next.js for server-side rendering.
  *
- * SECURITY: SENTRY_DSN is a server-only secret — never expose it in client bundles.
+ * SECURITY:
+ * - SENTRY_DSN is read from environment variables.
+ * - Sensitive user authentication headers and AI generation prompt/code contents
+ *   are redacted prior to transmission to Sentry.
  */
 import * as Sentry from "@sentry/nextjs";
 
@@ -17,22 +19,20 @@ if (SENTRY_DSN) {
     environment: process.env.APP_ENV || process.env.NODE_ENV || "development",
     release: process.env.RELEASE_VERSION || undefined,
 
-    // Conservative server-side tracing — 10% in production
-    tracesSampleRate:
-      process.env.APP_ENV === "production" ? 0.1 : 1.0,
+    // Conservative server-side tracing: 10% in production, 100% in development
+    tracesSampleRate: process.env.APP_ENV === "production" ? 0.1 : 1.0,
 
     // Filter sensitive data before transmission
     beforeSend(event, hint) {
       const err = hint?.originalException;
 
-      // Redact any request body that may contain AI prompts or source code
+      // Redact request body that may contain AI prompts or source code
       if (event.request?.data) {
         const data = event.request.data as Record<string, unknown>;
-        // Remove potentially large / sensitive fields
         const sanitized: Record<string, unknown> = {};
         for (const key of Object.keys(data)) {
           if (
-            ["prompt", "content", "code", "password", "token", "secret", "key"].some((s) =>
+            ["prompt", "content", "code", "password", "token", "secret", "key", "credential"].some((s) =>
               key.toLowerCase().includes(s)
             )
           ) {
@@ -44,7 +44,7 @@ if (SENTRY_DSN) {
         event.request.data = sanitized;
       }
 
-      // Strip auth headers
+      // Strip authentication headers
       if (event.request?.headers) {
         const sanitized = { ...event.request.headers };
         delete sanitized["authorization"];
@@ -53,7 +53,7 @@ if (SENTRY_DSN) {
         event.request.headers = sanitized;
       }
 
-      // Ignore expected Supabase connectivity errors
+      // Ignore expected network disconnects / DNS timeouts
       if (err instanceof Error) {
         const msg = err.message || "";
         if (
@@ -67,6 +67,5 @@ if (SENTRY_DSN) {
 
       return event;
     },
-
   });
 }

@@ -45,33 +45,31 @@ const nextConfig: NextConfig = {
   },
 };
 
-// Sentry Next.js plugin configuration
-// Only active when NEXT_PUBLIC_SENTRY_DSN is set — safe to run without it
-const sentryWebpackOptions = {
-  // Suppress verbose Sentry CLI output during builds
-  silent: true,
-
-  // Organization and project from your Sentry dashboard
-  org: process.env.SENTRY_ORG || "",
+// Sentry Next.js configuration
+export default withSentryConfig(nextConfig, {
+  // Sentry organization and project settings
+  org: process.env.SENTRY_ORG || "autogenesis",
   project: process.env.SENTRY_PROJECT || "autogenesis",
 
-  // Only upload source maps in CI/production when auth token is available
+  // Only print logs for uploading source maps in CI
+  silent: !process.env.CI,
+
+  // Auth token for uploading source maps
   authToken: process.env.SENTRY_AUTH_TOKEN,
 
-  // Automatically instrument Next.js data fetching methods
-  autoInstrumentServerFunctions: true,
-  autoInstrumentMiddleware: true,
-  autoInstrumentAppDirectory: true,
-
-  // Disable Sentry plugin entirely when DSN is not configured
-  disableServerWebpackPlugin: !process.env.NEXT_PUBLIC_SENTRY_DSN,
-  disableClientWebpackPlugin: !process.env.NEXT_PUBLIC_SENTRY_DSN,
-
-  // Widen source map scope for accurate production stack traces
+  // Upload a larger set of source maps for clearer stack traces
   widenClientFileUpload: true,
 
-  // Hide source maps from the public /static directory
-  hideSourceMaps: true,
-};
+  // Route browser requests to Sentry through Next.js rewrite to circumvent ad-blockers
+  tunnelRoute: "/monitoring",
 
-export default withSentryConfig(nextConfig, sentryWebpackOptions);
+  webpack: {
+    // Enables automatic instrumentation of Vercel Cron Monitors
+    automaticVercelMonitors: true,
+
+    // Automatically tree-shake Sentry logger statements to reduce bundle size
+    treeshake: {
+      removeDebugLogging: true,
+    },
+  },
+});

@@ -50,3 +50,6 @@ next-env.d.ts
 # Runtime logs
 backend/logs/
 *.log
+
+# Sentry Config File
+.env.sentry-build-plugin
