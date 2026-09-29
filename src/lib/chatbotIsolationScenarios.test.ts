@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   applyContextAwareEdit,
   validateModificationRelevance,
@@ -114,16 +114,16 @@ describe("Chatbot Context Isolation & Security Scenarios (Phase 16)", () => {
   });
 
   it("Scenario 9: Active project switch isolates execution scope", () => {
-    const activeProject = "proj-cars-100";
-    const requestedProject = "proj-bakery-200";
+    const activeProject: string = "proj-cars-100";
+    const requestedProject: string = "proj-bakery-200";
 
     const isMatchingScope = activeProject === requestedProject;
     expect(isMatchingScope).toBe(false);
   });
 
   it("Scenario 10: Unauthorized cross-user project access is rejected", () => {
-    const userA = "user-111";
-    const projectOwner = "user-222";
+    const userA: string = "user-111";
+    const projectOwner: string = "user-222";
 
     const isAuthorized = userA === projectOwner;
     expect(isAuthorized).toBe(false);

@@ -1135,7 +1135,7 @@ body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: var(--col
     };
   }
 
-  if (isKidsOrCasualGame) {
+  const isKidsOrCasualGame =
     promptLower.includes("daughter") ||
     promptLower.includes("son") ||
     promptLower.includes("kid") ||
