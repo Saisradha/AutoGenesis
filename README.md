@@ -61,7 +61,7 @@ AutoGenesis simulates a full-stack engineering organization where 12 specialized
 | **Code Reviewer** | **Claire** | Git diff analysis, code standards enforcement, line additions/removals verification |
 | **Documentation Writer** | **Dan** | Living `PRD.md`, `ImplementationPlan.md`, API specs, and Markdown documentation generation |
 
----
+----
 
 ## ⚡ Zero-Human-Confirmation Autonomous Pipeline
 
