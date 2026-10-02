@@ -676,7 +676,11 @@ export function applyContextAwareEdit(
 ): ModificationPlan {
   const intent = classifyChatbotIntent(prompt, existingFiles);
   const p = prompt.trim();
-  const lowerPrompt = p.toLowerCase();
+  const cleanPrompt = p
+    .replace(/data:image\/[a-zA-Z+]+;base64,[A-Za-z0-9+/=]+/g, "")
+    .replace(/\[Images Attached by User\]:[\s\S]*/i, "")
+    .trim() || p;
+  const lowerPrompt = cleanPrompt.toLowerCase();
 
   const isStubFile = (f: ProjectSourceFile): boolean => {
     const c = (f.content || "").trim();
@@ -692,7 +696,7 @@ export function applyContextAwareEdit(
 
   // If explanation mode, return no file modifications
   if (intent === "explain") {
-    let explanation = `Analysis of your current project: The workspace contains ${existingFiles.length} files (${existingFiles.map((f) => f.path).join(", ")}). Your inquiry regarding "${p}" has been analyzed without requiring file changes.`;
+    let explanation = `Analysis of your current project: The workspace contains ${existingFiles.length} files (${existingFiles.map((f) => f.path).join(", ")}). Your inquiry regarding "${cleanPrompt}" has been analyzed without requiring file changes.`;
 
     if (lowerPrompt.includes("run") || lowerPrompt.includes("start") || lowerPrompt.includes("execute") || lowerPrompt.includes("launch")) {
       const hasPython = existingFiles.some((f) => f.path.endsWith(".py") || f.path === "requirements.txt");
@@ -727,7 +731,7 @@ export function applyContextAwareEdit(
 
     return {
       intent,
-      goal: p,
+      goal: cleanPrompt,
       explanation,
       affectedPaths: [],
       files: [],
@@ -736,7 +740,263 @@ export function applyContextAwareEdit(
 
   const modifiedFiles: ModificationResultFile[] = [];
 
-  // A. Full code generation / stub replacement for empty files or explicit requests
+  // A. Workflow: Storefront First, Login at Payment / Checkout
+  const isShopFirstLoginAtPaymentIntent =
+    (lowerPrompt.includes("login") &&
+      (lowerPrompt.includes("shop first") ||
+        lowerPrompt.includes("payment") ||
+        lowerPrompt.includes("checkout") ||
+        lowerPrompt.includes("start only") ||
+        lowerPrompt.includes("dont show") ||
+        lowerPrompt.includes("don't show") ||
+        lowerPrompt.includes("while payment"))) ||
+    lowerPrompt.includes("while payment ask login") ||
+    lowerPrompt.includes("ask login");
+
+  if (isShopFirstLoginAtPaymentIntent) {
+    // 1. Update views.py / auth_views.py: make home public, protect checkout & payment
+    const viewsFile = existingFiles.find(
+      (f) => f.path.endsWith("views.py") || f.path.endsWith("auth_views.py")
+    );
+    const updatedViewsContent = `from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth import login, authenticate, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
+from django.http import JsonResponse
+
+def home(request):
+    """Public Storefront: Users can browse products & festival deals freely without logging in"""
+    return render(request, 'shop_sphere/home.html', {
+        'title': 'Great Indian Festival Sale — ShopSphere',
+        'is_authenticated': request.user.is_authenticated
+    })
+
+def product_list(request):
+    """Public Product Catalog"""
+    return render(request, 'shop_sphere/product_list.html')
+
+def product_detail(request, pk=1):
+    """Public Product Detail Page"""
+    return render(request, 'shop_sphere/product_detail.html')
+
+def deals_view(request):
+    """Public Lightning Deals Showcase"""
+    return render(request, 'shop_sphere/deals.html')
+
+def login_view(request):
+    """Authentication Login with redirect back to intended page (e.g. checkout)"""
+    next_url = request.GET.get('next', '/')
+    if request.method == 'POST':
+        form = AuthenticationForm(request, data=request.POST)
+        if form.is_valid():
+            user = form.get_user()
+            login(request, user)
+            return redirect(next_url)
+    else:
+        form = AuthenticationForm()
+    return render(request, 'auth_templates/login.html', {'form': form, 'next': next_url})
+
+def register_view(request):
+    """User Registration with redirect back to intended page"""
+    next_url = request.GET.get('next', '/')
+    if request.method == 'POST':
+        form = UserCreationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            return redirect(next_url)
+    else:
+        form = UserCreationForm()
+    return render(request, 'auth_templates/register.html', {'form': form, 'next': next_url})
+
+@login_required(login_url='/login/?next=/checkout/')
+def checkout_view(request):
+    """Checkout Step: Login is strictly required before payment"""
+    return render(request, 'shop_sphere/checkout.html', {
+        'title': 'Secure Checkout & Payment',
+        'user': request.user
+    })
+
+@login_required(login_url='/login/?next=/payment/')
+def payment_view(request):
+    """Payment Gateway: Requires authenticated user session"""
+    return render(request, 'shop_sphere/payment.html', {
+        'title': 'Process Payment',
+        'user': request.user
+    })
+`;
+
+    const targetViewsPath = viewsFile ? viewsFile.path : "auth_views.py";
+    const prevViewsContent = viewsFile ? viewsFile.content : "";
+    const viewsDiff = computeStructuredDiff(prevViewsContent, updatedViewsContent);
+    modifiedFiles.push({
+      path: targetViewsPath,
+      action: viewsFile ? "modify" : "create",
+      content: updatedViewsContent,
+      afterContent: updatedViewsContent,
+      beforeContent: prevViewsContent,
+      diff: viewsDiff,
+      stats: {
+        linesAdded: viewsDiff.filter((l) => l.type === "added").length,
+        linesRemoved: viewsDiff.filter((l) => l.type === "removed").length,
+      },
+    });
+
+    // 2. Update frontend app.js: allow browsing & cart addition, require login on checkout/payment
+    const jsFile = existingFiles.find((f) => f.path.endsWith("app.js") || f.path.endsWith(".js"));
+    const updatedJsContent = `// ShopSphere Storefront & Great Indian Festival Sale Controller
+// Architecture: Open Shopping First -> Require Login At Checkout / Payment
+(function() {
+  'use strict';
+
+  const state = {
+    cart: JSON.parse(localStorage.getItem('shopsphere_cart') || '[]'),
+    user: JSON.parse(localStorage.getItem('shopsphere_user') || 'null'),
+    dealsCountdownSeconds: 3600 * 18 + 42 * 60,
+  };
+
+  function saveCart() {
+    localStorage.setItem('shopsphere_cart', JSON.stringify(state.cart));
+    updateCartUI();
+  }
+
+  function updateCartUI() {
+    const badges = document.querySelectorAll('.cart-count, #cartBadge');
+    const totalCount = state.cart.reduce((sum, item) => sum + (item.quantity || 1), 0);
+    badges.forEach((b) => {
+      b.textContent = totalCount.toString();
+      b.style.display = totalCount > 0 ? 'inline-flex' : 'none';
+    });
+  }
+
+  function showToast(message, type = 'success') {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'toast-container';
+      container.style.cssText = 'position:fixed; bottom:24px; right:24px; z-index:9999; display:flex; flex-direction:column; gap:10px; pointer-events:none;';
+      document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.style.cssText = \`background:\${type === 'success' ? '#0D1A12' : '#2A0E12'}; color:\${type === 'success' ? '#22C55E' : '#EF4444'}; border:1px solid \${type === 'success' ? '#1E3A2B' : '#7F1D1D'}; padding:12px 20px; border-radius:10px; font-family:'Outfit',sans-serif; font-size:0.9rem; font-weight:600; box-shadow:0 10px 25px rgba(0,0,0,0.5); pointer-events:auto; transition:opacity 0.3s ease;\`;
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      setTimeout(() => toast.remove(), 300);
+    }, 2800);
+  }
+
+  // Open Shopping: Any guest user can add items to cart freely
+  window.addToCart = function(productId, title, price, imageUrl) {
+    const existing = state.cart.find((i) => i.id === productId);
+    if (existing) {
+      existing.quantity += 1;
+    } else {
+      state.cart.push({ id: productId, title, price, imageUrl, quantity: 1 });
+    }
+    saveCart();
+    showToast(\`Added "\${title}" to your cart!\`);
+  };
+
+  // Login Barrier ONLY at Checkout / Payment Step
+  window.proceedToCheckout = function() {
+    if (state.cart.length === 0) {
+      showToast('Your cart is empty. Add products to shop first!', 'warning');
+      return;
+    }
+
+    // Check if user is logged in
+    const isAuthenticated = state.user !== null || document.body.dataset.userLoggedIn === 'true';
+    if (!isAuthenticated) {
+      showToast('Please sign in to proceed with payment and order delivery.', 'warning');
+      setTimeout(() => {
+        // Redirect to login with return URL to checkout
+        window.location.href = '/login/?next=/checkout/';
+      }, 900);
+      return;
+    }
+
+    // If authenticated, navigate to payment
+    window.location.href = '/checkout/';
+  };
+
+  function initCountdown() {
+    const timerElem = document.getElementById('dealTimer') || document.querySelector('.countdown-timer');
+    if (!timerElem) return;
+
+    setInterval(() => {
+      if (state.dealsCountdownSeconds > 0) {
+        state.dealsCountdownSeconds -= 1;
+        const h = Math.floor(state.dealsCountdownSeconds / 3600);
+        const m = Math.floor((state.dealsCountdownSeconds % 3600) / 60);
+        const s = state.dealsCountdownSeconds % 60;
+        timerElem.textContent = \`\${String(h).padStart(2, '0')}h : \${String(m).padStart(2, '0')}m : \${String(s).padStart(2, '0')}s\`;
+      }
+    }, 1000);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    updateCartUI();
+    initCountdown();
+    console.log('ShopSphere: Storefront-first with checkout login barrier active.');
+  });
+})();
+`;
+
+    const targetJsPath = jsFile ? jsFile.path : "shoposphere_project/frontend/app.js";
+    const prevJsContent = jsFile ? jsFile.content : "";
+    const jsDiff = computeStructuredDiff(prevJsContent, updatedJsContent);
+    modifiedFiles.push({
+      path: targetJsPath,
+      action: jsFile ? "modify" : "create",
+      content: updatedJsContent,
+      afterContent: updatedJsContent,
+      beforeContent: prevJsContent,
+      diff: jsDiff,
+      stats: {
+        linesAdded: jsDiff.filter((l) => l.type === "added").length,
+        linesRemoved: jsDiff.filter((l) => l.type === "removed").length,
+      },
+    });
+
+    // 3. Update home.html: Make landing page the primary entrypoint with checkout action
+    const homeFile = existingFiles.find((f) => f.path.includes("home.html") || f.path.endsWith("index.html"));
+    if (homeFile) {
+      let homeContent = getCompleteFileContent(homeFile.path, p);
+      if (!homeContent.includes("proceedToCheckout")) {
+        homeContent = homeContent.replace(
+          `<span class="cart-count"`,
+          `<button onclick="proceedToCheckout()" style="background:#22C55E; color:#04150C; padding:7px 14px; border:none; border-radius:8px; font-weight:700; cursor:pointer; font-size:0.85rem;">Checkout</button>\n      <span class="cart-count"`
+        );
+      }
+      const homeDiff = computeStructuredDiff(homeFile.content, homeContent);
+      modifiedFiles.push({
+        path: homeFile.path,
+        action: "modify",
+        content: homeContent,
+        afterContent: homeContent,
+        beforeContent: homeFile.content,
+        diff: homeDiff,
+        stats: {
+          linesAdded: homeDiff.filter((l) => l.type === "added").length,
+          linesRemoved: homeDiff.filter((l) => l.type === "removed").length,
+        },
+      });
+    }
+
+    return {
+      intent: "targeted_edit",
+      goal: "Configure storefront-first browsing with login required only at checkout/payment",
+      explanation: `Configured shopping flow: Storefront (home.html) is now the primary landing page allowing users to browse products and add items to cart freely. Login is now requested only when proceeding to payment and checkout. Updated ${modifiedFiles.map((f) => f.path).join(", ")}.`,
+      affectedPaths: modifiedFiles.map((f) => f.path),
+      files: modifiedFiles,
+    };
+  }
+
+  // B. Full code generation / stub replacement for empty files or explicit requests
   const isFullCodeRequest =
     lowerPrompt.includes("complete code") ||
     lowerPrompt.includes("give complete code") ||

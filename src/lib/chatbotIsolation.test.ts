@@ -173,5 +173,25 @@ describe("Chatbot Context Isolation & Targeted Code Modification", () => {
         expect(file.content).not.toBe("# Application file");
       }
     });
+
+    it("configures storefront-first shopping and checkout login barrier when instructed with attached image", () => {
+      const promptWithImage = "Dont show the login page at start only, let the users able to shop first,while payment ask login (Attached 1 files)\n\n[Images Attached by User]:\n\n### Image: image.png\ndata:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...";
+      const plan = applyContextAwareEdit(promptWithImage, stubFiles);
+
+      expect(plan.files.length).toBeGreaterThan(0);
+      expect(plan.explanation).toContain("Storefront");
+      expect(plan.explanation).toContain("payment and checkout");
+
+      const views = plan.files.find(f => f.path.includes("views.py"));
+      expect(views).toBeDefined();
+      expect(views?.content).toContain("login_required");
+      expect(views?.content).toContain("def checkout_view");
+      expect(views?.content).toContain("def home");
+
+      const js = plan.files.find(f => f.path.endsWith("app.js"));
+      expect(js).toBeDefined();
+      expect(js?.content).toContain("proceedToCheckout");
+      expect(js?.content).toContain("login");
+    });
   });
 });

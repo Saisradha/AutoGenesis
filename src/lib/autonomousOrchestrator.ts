@@ -38,7 +38,11 @@ export async function runAutonomousOrchestration(
   agentMode: string = "software-engineer"
 ): Promise<OrchestrationResult> {
   const p = (prompt || "").trim();
-  const lowerPrompt = p.toLowerCase();
+  const cleanPrompt = p
+    .replace(/data:image\/[a-zA-Z+]+;base64,[A-Za-z0-9+/=]+/g, "[Screenshot Attached]")
+    .replace(/\[Images Attached by User\]:[\s\S]*/i, "")
+    .trim() || p;
+  const lowerPrompt = cleanPrompt.toLowerCase();
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   const codeFiles = existingFiles.filter((f) => !f.path.endsWith(".md"));
@@ -239,7 +243,7 @@ IMPORTANT: Output ONLY valid, raw JSON. Do not wrap in markdown code blocks (\`\
               },
               {
                 role: "user",
-                content: `USER MODIFICATION REQUEST: ${p}\n\nCURRENT PROJECT FILES:\n${filesContext}`,
+                content: `USER MODIFICATION REQUEST: ${cleanPrompt}\n\nCURRENT PROJECT FILES:\n${filesContext}`,
               },
             ],
             temperature: 0.2,
