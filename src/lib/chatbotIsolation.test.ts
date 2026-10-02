@@ -114,4 +114,30 @@ describe("Chatbot Context Isolation & Targeted Code Modification", () => {
       expect(hash1).not.toBe(hash3);
     });
   });
+
+  describe("Question Handling & Zero Unintended Modifications", () => {
+    it("classifies 'how to run the file' as explain and provides execution instructions without modifying files", () => {
+      const intent = classifyChatbotIntent("how to run the file", sampleCarShowcaseFiles);
+      expect(intent).toBe("explain");
+
+      const plan = applyContextAwareEdit("how to run the file", sampleCarShowcaseFiles);
+      expect(plan.intent).toBe("explain");
+      expect(plan.files.length).toBe(0);
+      expect(plan.explanation).toContain("How to Run Your Application");
+      expect(plan.explanation).toContain("Play (▶)");
+    });
+
+    it("classifies confused questions as explain and never injects dummy comment markers", () => {
+      const intent = classifyChatbotIntent("???? what the hell are u doing", sampleCarShowcaseFiles);
+      expect(intent).toBe("explain");
+
+      const plan = applyContextAwareEdit("???? what the hell are u doing", sampleCarShowcaseFiles);
+      expect(plan.intent).toBe("explain");
+      expect(plan.files.length).toBe(0);
+
+      // Verify no file has dummy <!-- Modified: ... --> comment injected
+      const anyComments = plan.files.some(f => f.content.includes("<!-- Modified:"));
+      expect(anyComments).toBe(false);
+    });
+  });
 });

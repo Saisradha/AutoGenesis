@@ -72,14 +72,50 @@ export function classifyChatbotIntent(prompt: string, existingFiles: ProjectSour
   }
 
   // Explanation / Question phrases
+  const hasActionVerb = /\b(add|create|make|delete|remove|modify|update|change|replace|build|implement|fix|refactor|repair|generate)\b/i.test(p);
+
   const isQuestion =
-    p.startsWith("what is") ||
+    p.startsWith("how to") ||
+    p.startsWith("how do") ||
+    p.startsWith("how can") ||
+    p.startsWith("how should") ||
+    p.startsWith("how would") ||
     p.startsWith("how does") ||
+    p.startsWith("how is") ||
+    p.startsWith("what is") ||
+    p.startsWith("what are") ||
+    p.startsWith("what does") ||
+    p.startsWith("what do") ||
+    p.startsWith("what can") ||
     p.startsWith("why is") ||
+    p.startsWith("why does") ||
+    p.startsWith("why are") ||
+    p.startsWith("why") ||
+    p.startsWith("where is") ||
+    p.startsWith("where are") ||
+    p.startsWith("where do") ||
+    p.startsWith("can you") ||
+    p.startsWith("could you") ||
+    p.startsWith("tell me") ||
+    p.startsWith("help") ||
     p.startsWith("explain") ||
+    p.startsWith("describe") ||
+    p.startsWith("show me") ||
     p.startsWith("review") ||
     p.startsWith("analyze") ||
-    p.endsWith("?") && !p.includes("change") && !p.includes("add") && !p.includes("fix") && !p.includes("make");
+    p.includes("how to run") ||
+    p.includes("how do i run") ||
+    p.includes("how can i run") ||
+    p.includes("run the file") ||
+    p.includes("run the project") ||
+    p.includes("run this") ||
+    p.includes("start the project") ||
+    p.includes("start the server") ||
+    p.includes("what the hell") ||
+    p.includes("doesnt have any code") ||
+    p.includes("doesn't have any code") ||
+    p.includes("empty file") ||
+    ((p.endsWith("?") || p.startsWith("?")) && !hasActionVerb);
 
   if (isQuestion) {
     return "explain";
@@ -183,10 +219,43 @@ export function applyContextAwareEdit(
 
   // If explanation mode, return no file modifications
   if (intent === "explain") {
+    let explanation = `Analysis of your current project: The workspace contains ${existingFiles.length} files (${existingFiles.map((f) => f.path).join(", ")}). Your inquiry regarding "${p}" has been analyzed without requiring file changes.`;
+
+    if (lowerPrompt.includes("run") || lowerPrompt.includes("start") || lowerPrompt.includes("execute") || lowerPrompt.includes("launch")) {
+      const hasPython = existingFiles.some((f) => f.path.endsWith(".py") || f.path === "requirements.txt");
+      const hasDjango = existingFiles.some((f) => f.path === "manage.py" || f.path.includes("settings.py"));
+      const hasNode = existingFiles.some((f) => f.path === "package.json");
+
+      explanation =
+        `### How to Run Your Application\n\n` +
+        `1. **Instant Browser Live Preview**:\n` +
+        `   * Click the green **Play (▶)** button located in the top navigation bar to launch an immediate live preview window.\n\n` +
+        `2. **Built-in Interactive Terminal**:\n` +
+        `   * Toggle the **Terminal** tab at the bottom of the workspace and run:\n` +
+        (hasDjango
+          ? `     * \`python manage.py runserver\` — Starts the Django server on \`http://127.0.0.1:8000\`\n     * \`python manage.py migrate\` — Applies database migrations\n`
+          : hasPython
+          ? `     * \`python main.py\` or \`uvicorn main:app --reload\`\n`
+          : hasNode
+          ? `     * \`npm run dev\` or \`npm start\`\n`
+          : `     * View the live rendered HTML via the **Play (▶)** preview button\n`) +
+        `\n3. **Running Outside AutoGenesis on Local Machine**:\n` +
+        (hasPython
+          ? `   * Create virtualenv: \`python -m venv venv && source venv/bin/activate\` (or \`venv\\Scripts\\activate\` on Windows)\n   * Install dependencies: \`pip install -r requirements.txt\`\n   * Run server: \`${hasDjango ? "python manage.py runserver" : "python main.py"}\`\n`
+          : `   * Install dependencies: \`npm install\`\n   * Run development server: \`npm run dev\`\n`);
+    } else if (lowerPrompt.includes("empty") || lowerPrompt.includes("doesnt have") || lowerPrompt.includes("doesn't have") || lowerPrompt.includes("what the hell") || lowerPrompt.includes("no code")) {
+      explanation =
+        `### Project Code Status & Full Generation\n\n` +
+        `If files currently only contain placeholder comments or stubs, your generation pipeline fell back before full code synthesis completed.\n\n` +
+        `**To generate the complete application code:**\n` +
+        `1. Click the amber **Retry Generation ↻** button in the top navigation bar.\n` +
+        `2. Or ask the Copilot: \`"Generate complete working implementation for all files in this project with full source code and no stubs."\``;
+    }
+
     return {
       intent,
       goal: p,
-      explanation: `Analysis of your current project: The workspace contains ${existingFiles.length} files (${existingFiles.map((f) => f.path).join(", ")}). Your inquiry regarding "${p}" has been analyzed without requiring file changes.`,
+      explanation,
       affectedPaths: [],
       files: [],
     };
@@ -204,7 +273,11 @@ export function applyContextAwareEdit(
     lowerPrompt.includes("light mode") ||
     lowerPrompt.includes("spacing") ||
     lowerPrompt.includes("css") ||
-    lowerPrompt.includes("background");
+    lowerPrompt.includes("background") ||
+    lowerPrompt.includes("alignment") ||
+    lowerPrompt.includes("align") ||
+    lowerPrompt.includes("layout") ||
+    (lowerPrompt.includes("header") && !lowerPrompt.includes("add "));
 
   if (isStyleIntent) {
     const cssFile = existingFiles.find((f) => f.path.endsWith(".css"));
@@ -220,6 +293,10 @@ export function applyContextAwareEdit(
       } else if (lowerPrompt.includes("light mode") || lowerPrompt.includes("light theme")) {
         if (!updatedCss.includes("/* Light Mode Override */")) {
           updatedCss += `\n\n/* Light Mode Override */\nbody.light-mode, [data-theme="light"] {\n  --color-bg: #f8fafc;\n  --color-card-bg: #ffffff;\n  --color-text: #0f172a;\n  --color-text-muted: #64748b;\n}\n`;
+        }
+      } else if (lowerPrompt.includes("align") || lowerPrompt.includes("header")) {
+        if (!updatedCss.includes("/* Layout Alignment Adjustment */")) {
+          updatedCss += `\n\n/* Layout Alignment Adjustment */\nheader {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  width: 100%;\n}\n`;
         }
       } else {
         const hex = p.match(/#[0-9a-fA-F]{6}\b/)?.[0];
@@ -251,11 +328,12 @@ export function applyContextAwareEdit(
   const isHtmlIntent =
     lowerPrompt.includes("button") ||
     lowerPrompt.includes("form") ||
-    lowerPrompt.includes("header") ||
     lowerPrompt.includes("footer") ||
     lowerPrompt.includes("section") ||
     lowerPrompt.includes("nav") ||
     lowerPrompt.includes("title") ||
+    lowerPrompt.includes("newsletter") ||
+    lowerPrompt.includes("contact") ||
     lowerPrompt.includes("add ");
 
   if (isHtmlIntent) {
@@ -263,8 +341,14 @@ export function applyContextAwareEdit(
     if (htmlFile) {
       let updatedHtml = htmlFile.content;
 
+      const insertHtmlSection = (html: string, section: string) => {
+        if (html.includes("</main>")) return html.replace("</main>", `</main>\n${section}`);
+        if (html.includes("</body>")) return html.replace("</body>", `${section}\n</body>`);
+        return html + `\n${section}`;
+      };
+
       // Check if user asked to add a specific element (e.g. contact form, newsletter, button)
-      if (lowerPrompt.includes("contact") && !updatedHtml.includes("contact-section")) {
+      if (lowerPrompt.includes("contact") && !updatedHtml.includes("contact-section") && !updatedHtml.includes("id=\"contact\"")) {
         const contactSection = `
   <!-- Contact Inquiries Section -->
   <section class="main-container" id="contact" style="margin-top: 40px; border-top: 1px solid var(--color-border); padding-top: 40px;">
@@ -277,8 +361,8 @@ export function applyContextAwareEdit(
       <button type="submit" class="btn btn-primary" style="justify-self: start;">Send Message</button>
     </form>
   </section>`;
-        updatedHtml = updatedHtml.replace("</main>", `</main>\n${contactSection}`);
-      } else if (lowerPrompt.includes("newsletter") && !updatedHtml.includes("newsletter-section")) {
+        updatedHtml = insertHtmlSection(updatedHtml, contactSection);
+      } else if (lowerPrompt.includes("newsletter") && !updatedHtml.includes("newsletter-section") && !updatedHtml.includes("id=\"newsletter\"")) {
         const newsletterSection = `
   <!-- Newsletter Subscription Section -->
   <section class="main-container" id="newsletter" style="margin-top: 40px; text-align: center; padding: 40px 20px; background: rgba(255,255,255,0.03); border-radius: 16px; border: 1px solid var(--color-border);">
@@ -289,11 +373,13 @@ export function applyContextAwareEdit(
       <button type="submit" class="btn btn-primary">Subscribe</button>
     </form>
   </section>`;
-        updatedHtml = updatedHtml.replace("</main>", `</main>\n${newsletterSection}`);
+        updatedHtml = insertHtmlSection(updatedHtml, newsletterSection);
       } else if (lowerPrompt.includes("theme") || lowerPrompt.includes("dark mode") || lowerPrompt.includes("light mode")) {
         if (!updatedHtml.includes("themeToggleBtn")) {
           const themeBtn = `<button id="themeToggleBtn" class="btn btn-secondary btn-sm" style="margin-left: 10px;" onclick="document.body.classList.toggle('dark-mode');">🌓 Theme</button>`;
-          updatedHtml = updatedHtml.replace("</header>", `${themeBtn}\n</header>`);
+          updatedHtml = updatedHtml.includes("</header>")
+            ? updatedHtml.replace("</header>", `${themeBtn}\n</header>`)
+            : insertHtmlSection(updatedHtml, themeBtn);
         }
       }
 
@@ -315,32 +401,15 @@ export function applyContextAwareEdit(
     }
   }
 
-  // C. Fallback: if no specific file was touched yet, apply surgical update to primary file
+  // C. Fallback: if no specific file was touched yet, preserve existing code without dummy comments
   if (modifiedFiles.length === 0) {
-    const primary =
-      existingFiles.find((f) => f.path.endsWith(".html") || f.path.endsWith(".tsx") || f.path.endsWith(".js")) ||
-      existingFiles[0];
-
-    if (primary) {
-      const commentMarker = primary.path.endsWith(".html")
-        ? `<!-- Modified: ${p} -->\n`
-        : `// Modified: ${p}\n`;
-      const updatedContent = primary.content + `\n${commentMarker}`;
-
-      const diff = computeStructuredDiff(primary.content, updatedContent);
-      modifiedFiles.push({
-        path: primary.path,
-        action: "modify",
-        content: updatedContent,
-        afterContent: updatedContent,
-        beforeContent: primary.content,
-        diff,
-        stats: {
-          linesAdded: diff.filter((l) => l.type === "added").length,
-          linesRemoved: diff.filter((l) => l.type === "removed").length,
-        },
-      });
-    }
+    return {
+      intent,
+      goal: p,
+      explanation: `Analyzed your instruction: "${p}". No specific code modifications were required for your existing files. All components remain preserved.`,
+      affectedPaths: [],
+      files: [],
+    };
   }
 
   return {

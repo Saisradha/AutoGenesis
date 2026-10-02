@@ -49,11 +49,48 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
     index = workspaceIndexer.indexWorkspace(projectId, workspacePath);
   }
 
-  // Detect mode via LLM call
-  let mode = "edit";
-  let targetFiles = [];
-  let summary = "Implementing request";
+  // Detect mode via heuristics first, then refine with LLM call if not clearly an explanation
+  const lowerPrompt = (prompt || "").trim().toLowerCase();
+  const hasActionVerb = /\b(add|create|make|delete|remove|modify|update|change|replace|build|implement|fix|refactor|repair)\b/i.test(lowerPrompt);
+  const isQuestion =
+    lowerPrompt.startsWith("how to") ||
+    lowerPrompt.startsWith("how do") ||
+    lowerPrompt.startsWith("how can") ||
+    lowerPrompt.startsWith("how should") ||
+    lowerPrompt.startsWith("how would") ||
+    lowerPrompt.startsWith("how is") ||
+    lowerPrompt.startsWith("what is") ||
+    lowerPrompt.startsWith("what are") ||
+    lowerPrompt.startsWith("what does") ||
+    lowerPrompt.startsWith("what do") ||
+    lowerPrompt.startsWith("why is") ||
+    lowerPrompt.startsWith("why does") ||
+    lowerPrompt.startsWith("where is") ||
+    lowerPrompt.startsWith("where are") ||
+    lowerPrompt.startsWith("can you") ||
+    lowerPrompt.startsWith("could you") ||
+    lowerPrompt.startsWith("explain") ||
+    lowerPrompt.startsWith("describe") ||
+    lowerPrompt.startsWith("show me") ||
+    lowerPrompt.startsWith("review") ||
+    lowerPrompt.startsWith("analyze") ||
+    lowerPrompt.includes("how to run") ||
+    lowerPrompt.includes("how do i run") ||
+    lowerPrompt.includes("run the file") ||
+    lowerPrompt.includes("run the project") ||
+    lowerPrompt.includes("start the project") ||
+    lowerPrompt.includes("start the server") ||
+    lowerPrompt.includes("what the hell") ||
+    lowerPrompt.includes("doesnt have any code") ||
+    lowerPrompt.includes("doesn't have any code") ||
+    lowerPrompt.includes("no code") ||
+    ((lowerPrompt.endsWith("?") || lowerPrompt.startsWith("?")) && !hasActionVerb);
 
+  let mode = isQuestion ? "explain" : "edit";
+  let targetFiles = [];
+  let summary = isQuestion ? "Explain project inquiry" : "Implementing request";
+
+  if (!isQuestion) {
   try {
     const workspaceFiles = index?.files ? Object.keys(index.files) : [];
     const routerCandidate = aiModels.getPrimaryModel();
@@ -94,6 +131,7 @@ async function orchestrate(projectId, prompt, progressCallback, agentMode = "sof
     } catch (err) {
       console.error("AI Router failed, falling back to edit mode:", err.message);
     }
+  }
 
   console.log(`[AI Orchestrator] Routed prompt to mode: "${mode}"`);
 

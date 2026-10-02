@@ -11,7 +11,7 @@
  * - Change-aware modifications preserving existing project files and tech stack.
  */
 
-import { computeStructuredDiff, applyContextAwareEdit, validateModificationRelevance } from "./chatbotIsolation";
+import { computeStructuredDiff, applyContextAwareEdit, validateModificationRelevance, classifyChatbotIntent } from "./chatbotIsolation";
 import { extractRequirements } from "./ai/stackDetector";
 import { generateProjectWithLLM } from "./ai/llmProvider";
 
@@ -81,7 +81,94 @@ export async function runAutonomousOrchestration(
     };
   }
 
-  // 2. Targeted Project-Scoped Modification via Real LLM (if API key available)
+  // 2. If inquiry is an informational question or explanation, answer without modifying files
+  const intent = classifyChatbotIntent(p, existingFiles);
+  if (intent === "explain") {
+    if (apiKey) {
+      const candidateModels = [
+        process.env.AI_MODEL,
+        "cohere/north-mini-code:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "liquid/lfm-2.5-2.6b:free",
+      ].filter(Boolean) as string[];
+      const uniqueModels = Array.from(new Set(candidateModels));
+
+      const filesContext = existingFiles
+        .slice(0, 15)
+        .map((f) => `### File: ${f.path}\n\`\`\`\n${f.content.slice(0, 3000)}\n\`\`\``)
+        .join("\n\n");
+
+      for (const model of uniqueModels) {
+        try {
+          const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            signal: AbortSignal.timeout(25000),
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+              "HTTP-Referer": process.env.APP_URL || "https://autogenesis.app",
+              "X-Title": "AutoGenesis Cloud Explainer",
+            },
+            body: JSON.stringify({
+              model,
+              messages: [
+                {
+                  role: "system",
+                  content: `You are AutoGenesis Principal AI Engineer. The user is asking a question or seeking guidance about their project.
+Answer the user's question directly, clearly, and helpfully with markdown formatting, exact commands, and explanation.
+Respond ONLY with a JSON object: {"mode":"explain","goal":"Answer user question","explanation":"Your complete markdown response","files":[]}`,
+                },
+                {
+                  role: "user",
+                  content: `USER INQUIRY: ${p}\n\nCURRENT PROJECT FILES:\n${filesContext}`,
+                },
+              ],
+              temperature: 0.3,
+              max_tokens: 3000,
+            }),
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            const contentText = data.choices?.[0]?.message?.content || "";
+            const cleanJson = contentText.replace(/```(?:json)?\s*/gi, "").replace(/```/g, "").trim();
+            const start = cleanJson.indexOf("{");
+            const end = cleanJson.lastIndexOf("}");
+            if (start !== -1 && end > start) {
+              const parsed = JSON.parse(cleanJson.slice(start, end + 1));
+              if (parsed && parsed.explanation) {
+                return {
+                  mode: "explain",
+                  goal: p,
+                  explanation: parsed.explanation,
+                  files: [],
+                };
+              }
+            } else if (contentText) {
+              return {
+                mode: "explain",
+                goal: p,
+                explanation: contentText,
+                files: [],
+              };
+            }
+          }
+        } catch (explainErr) {
+          console.warn(`[Orchestrator] Explain attempt with ${model} notice:`, explainErr);
+        }
+      }
+    }
+
+    const plan = applyContextAwareEdit(p, existingFiles);
+    return {
+      mode: "explain",
+      goal: p,
+      explanation: plan.explanation,
+      files: [],
+    };
+  }
+
+  // 3. Targeted Project-Scoped Modification via Real LLM (if API key available)
   if (apiKey) {
     const candidateModels = [
       process.env.AI_MODEL,
