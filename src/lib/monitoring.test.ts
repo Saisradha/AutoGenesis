@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { captureAppError, captureAuthError, captureAIError, setSentryUser, clearSentryUser } from "@/lib/sentry";
 
 // ─── Analytics Tests ──────────────────────────────────────────────────────────
 
@@ -112,29 +113,25 @@ describe("Sentry utility", () => {
     if (originalDsn !== undefined) process.env.SENTRY_DSN = originalDsn;
   });
 
-  it("captureAppError() does not throw when DSN is not configured", async () => {
-    const { captureAppError } = await import("@/lib/sentry");
+  it("captureAppError() does not throw when DSN is not configured", () => {
     expect(() =>
       captureAppError(new Error("test error"), { operation: "test" })
     ).not.toThrow();
-  }, 20000);
+  });
 
-  it("captureAuthError() does not throw when DSN is not configured", async () => {
-    const { captureAuthError } = await import("@/lib/sentry");
+  it("captureAuthError() does not throw when DSN is not configured", () => {
     expect(() =>
       captureAuthError(new Error("auth error"), { operation: "signInWithPassword" })
     ).not.toThrow();
   });
 
-  it("captureAIError() does not throw when DSN is not configured", async () => {
-    const { captureAIError } = await import("@/lib/sentry");
+  it("captureAIError() does not throw when DSN is not configured", () => {
     expect(() =>
       captureAIError(new Error("ai error"), "project-123", "orchestrate")
     ).not.toThrow();
   });
 
-  it("setSentryUser() and clearSentryUser() do not throw", async () => {
-    const { setSentryUser, clearSentryUser } = await import("@/lib/sentry");
+  it("setSentryUser() and clearSentryUser() do not throw", () => {
     expect(() => setSentryUser("user-abc-123")).not.toThrow();
     expect(() => clearSentryUser()).not.toThrow();
   });
