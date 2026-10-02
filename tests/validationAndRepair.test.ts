@@ -18,9 +18,6 @@ describe("Code Validator & Self-Repair Engine", () => {
 
   it("detects syntax errors / unbalanced braces in generated code", () => {
     const spec = extractRequirements("Build a React dashboard");
-    const files = [
-      { path: "App.tsx", content: "export function App() { return <div><span>hello</div>; }" },
-    ];
     // check balanced braces
     const brokenFiles = [
       { path: "index.js", content: "function broken() { if (true) { console.log('unclosed');" },
