@@ -1,6 +1,9 @@
 const path = require("path");
 const fs = require("fs");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
+// Fallback to workspace root .env.local and .env if not found in backend/.env
+require("dotenv").config({ path: path.join(__dirname, "..", ".env.local") });
+require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
 // Initialize Sentry for Node.js backend
 const { initSentry, Sentry, sendBackendTestEvent } = require("./config/sentry");
