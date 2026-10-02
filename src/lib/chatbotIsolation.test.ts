@@ -194,4 +194,76 @@ describe("Chatbot Context Isolation & Targeted Code Modification", () => {
       expect(js?.content).toContain("login");
     });
   });
+
+  describe("File Deletion & Component Removal Handling", () => {
+    const shopFiles = [
+      {
+        path: "shoposphere_project/auth_templates/login.html",
+        content: `<!DOCTYPE html><html><body><h2>Sign In</h2><form method="post"><button type="submit">Login</button></form></body></html>`,
+      },
+      {
+        path: "shoposphere_project/auth_templates/register.html",
+        content: `<!DOCTYPE html><html><body><h2>Register</h2></body></html>`,
+      },
+      {
+        path: "shoposphere_project/templates/home.html",
+        content: `<!DOCTYPE html><html><body><nav><a href="/">Home</a><a href="/login/">Sign In</a></nav><main>Products</main></body></html>`,
+      },
+      {
+        path: "shoposphere_project/frontend/app.js",
+        content: `function checkout() { window.location.href = '/login/?next=/checkout/'; }`,
+      },
+      {
+        path: "auth_views.py",
+        content: `@login_required\ndef checkout_view(request):\n    return render(request, 'checkout.html')\ndef login_view(request):\n    return render(request, 'login.html')`,
+      },
+    ];
+
+    it("removes login.html with action: 'delete' when instructed 'remove the login page'", () => {
+      const plan = applyContextAwareEdit("remove the login page", shopFiles);
+
+      expect(plan.intent).toBe("targeted_edit");
+      expect(plan.files.length).toBeGreaterThan(0);
+
+      // Verify login.html was marked for deletion
+      const loginDeletion = plan.files.find(f => f.path.includes("login.html"));
+      expect(loginDeletion).toBeDefined();
+      expect(loginDeletion?.action).toBe("delete");
+      expect(loginDeletion?.content).toBe("");
+
+      // Verify home.html was modified to remove the sign-in link
+      const homeUpdate = plan.files.find(f => f.path.includes("home.html"));
+      expect(homeUpdate).toBeDefined();
+      expect(homeUpdate?.action).toBe("modify");
+      expect(homeUpdate?.content).not.toContain('href="/login/"');
+
+      // Verify views.py was modified to remove login_required / login_view
+      const viewsUpdate = plan.files.find(f => f.path.includes("views.py"));
+      expect(viewsUpdate).toBeDefined();
+      expect(viewsUpdate?.content).not.toContain("@login_required");
+      expect(viewsUpdate?.content).not.toContain("def login_view");
+
+      // Verify explanation explains the deletion
+      expect(plan.explanation).toContain("Removed login page");
+      expect(plan.explanation).not.toContain("No specific code modifications were required");
+    });
+
+    it("removes named file when instructed 'delete register.html'", () => {
+      const plan = applyContextAwareEdit("delete register.html", shopFiles);
+
+      expect(plan.files.length).toBeGreaterThan(0);
+      const registerDeletion = plan.files.find(f => f.path.includes("register.html"));
+      expect(registerDeletion).toBeDefined();
+      expect(registerDeletion?.action).toBe("delete");
+      expect(registerDeletion?.content).toBe("");
+    });
+
+    it("never returns 'No specific code modifications were required' for action requests", () => {
+      const plan = applyContextAwareEdit("add a festive celebration banner at the top", shopFiles);
+
+      expect(plan.files.length).toBeGreaterThan(0);
+      expect(plan.explanation).not.toContain("No specific code modifications were required");
+    });
+  });
 });
+
