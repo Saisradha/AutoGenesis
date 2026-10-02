@@ -215,9 +215,11 @@ function checkBasicDelimiters(filePath: string, content: string): string | null 
       else if (c === ")") balanceParen--;
 
       if (balanceBrace < 0) return "Unexpected closing brace '}' without opening brace.";
+      if (balanceParen < 0) return "Unexpected closing parenthesis ')' without opening parenthesis.";
     }
 
     if (balanceBrace > 0) return `Unclosed opening brace '{' (missing ${balanceBrace} closing braces).`;
+    if (balanceParen > 0) return `Unclosed opening parenthesis '(' (missing ${balanceParen} closing parentheses).`;
   }
 
   return null;

@@ -58,6 +58,7 @@ export default function PermissionDialog({
       files.forEach((f) => {
         if (f && f.path) updated[f.path] = true;
       });
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedFiles(updated);
     }
   }, [isOpen, files]);

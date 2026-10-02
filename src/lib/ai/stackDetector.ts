@@ -233,6 +233,22 @@ export function validateStackFidelity(
     }
   }
 
+  if (spec.frontend === "React") {
+    const hasReactFiles = filePaths.some((p) => p.endsWith(".tsx") || p.endsWith(".jsx") || p.includes("app.tsx") || p.includes("app.jsx"));
+    const hasReactContent = /from ["']react["']|require\(["']react["']\)/i.test(allContent) || /import React/i.test(allContent) || /useState|useEffect/i.test(allContent);
+    if (!hasReactFiles && !hasReactContent) {
+      issues.push("Stack Mismatch: Prompt requested React, but no React components (JSX/TSX) or imports were generated.");
+    }
+  }
+
+  if ((spec.language === "JavaScript" || spec.language === "TypeScript") && !spec.backend) {
+    const nonMdFiles = files.filter((f) => !f.path.endsWith(".md"));
+    const onlyBackendOther = nonMdFiles.length > 0 && nonMdFiles.every((f) => f.path.endsWith(".py") || f.path.endsWith(".java"));
+    if (onlyBackendOther) {
+      issues.push(`Stack Mismatch: Prompt requested ${spec.language} (${spec.frontend || "Frontend"}), but received non-JS/TS backend files.`);
+    }
+  }
+
   // Database verification
   if (spec.database === "PostgreSQL") {
     const mentionsPostgres = /postgres/i.test(allContent) || /psycopg/i.test(allContent) || /asyncpg/i.test(allContent) || /pg/i.test(allContent) || /sqlalchemy/i.test(allContent);
