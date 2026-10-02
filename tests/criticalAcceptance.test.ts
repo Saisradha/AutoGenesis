@@ -245,7 +245,7 @@ def get_items():
     } finally {
       if (originalKey) process.env.OPENROUTER_API_KEY = originalKey;
     }
-  });
+  })
 
   // TEST 9: Build/Validation failure triggers targeted self-repair
   it("TEST 9: Build/validation failure triggers self-repair loop and checks final status", async () => {
