@@ -177,6 +177,72 @@ function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
   const workspacePath = path.join(__dirname, "..", "workspaces", projectId);
   const promptText = `${task.planGoal || ""} ${task.title || ""} ${task.description || ""}`.toLowerCase();
 
+  const { extractRequirements } = require("./stackDetector");
+  const spec = extractRequirements(promptText);
+  const targetFiles = Array.isArray(task.filesToEdit) && task.filesToEdit.length > 0 ? task.filesToEdit : [];
+  const isPythonProject = spec.language === "Python" || targetFiles.some(f => f.endsWith(".py"));
+  const isJavaProject = spec.language === "Java" || targetFiles.some(f => f.endsWith(".java"));
+
+  if (isPythonProject) {
+    const fileChanges = [];
+    const filesToHandle = targetFiles.length > 0 ? targetFiles : ["main.py", "requirements.txt"];
+    for (const fp of filesToHandle) {
+      const beforeContent = readFileContent(workspacePath, fp) || "";
+      let afterContent = "";
+      if (fp.endsWith("requirements.txt")) {
+        afterContent = beforeContent ? `${beforeContent}\nfastapi>=0.110.0\nuvicorn>=0.28.0\n` : "fastapi>=0.110.0\nuvicorn>=0.28.0\npydantic>=2.0.0\n";
+      } else if (fp.endsWith(".py")) {
+        afterContent = beforeContent ? `${beforeContent}\n\n# User Implementation: ${task.title}\n` : `from fastapi import FastAPI\n\napp = FastAPI(title="${task.planGoal || "FastAPI Application"}")\n\n@app.get("/")\ndef root():\n    return {"message": "AutoGenesis Application Active"}\n`;
+      } else {
+        afterContent = beforeContent || "# Application file\n";
+      }
+      const diff = computeDiff(beforeContent, afterContent);
+      fileChanges.push({
+        path: fp,
+        action: beforeContent ? "edit" : "create",
+        content: afterContent,
+        beforeContent,
+        afterContent,
+        diff,
+        stats: computeDiffStats(diff),
+      });
+    }
+    return {
+      status: "success",
+      explanation: `Configured Python implementation for: "${task.title}".`,
+      files: fileChanges,
+    };
+  }
+
+  if (isJavaProject) {
+    const fileChanges = [];
+    const filesToHandle = targetFiles.length > 0 ? targetFiles : ["pom.xml", "src/main/java/com/autogenesis/Application.java"];
+    for (const fp of filesToHandle) {
+      const beforeContent = readFileContent(workspacePath, fp) || "";
+      let afterContent = "";
+      if (fp.endsWith("pom.xml")) {
+        afterContent = beforeContent || `<project xmlns="http://maven.apache.org/POM/4.0.0">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>com.autogenesis</groupId>\n  <artifactId>app</artifactId>\n  <version>1.0.0</version>\n</project>\n`;
+      } else {
+        afterContent = beforeContent || `package com.autogenesis;\n\nimport org.springframework.boot.SpringApplication;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n\n@SpringBootApplication\npublic class Application {\n    public static void main(String[] args) {\n        SpringApplication.run(Application.class, args);\n    }\n}\n`;
+      }
+      const diff = computeDiff(beforeContent, afterContent);
+      fileChanges.push({
+        path: fp,
+        action: beforeContent ? "edit" : "create",
+        content: afterContent,
+        beforeContent,
+        afterContent,
+        diff,
+        stats: computeDiffStats(diff),
+      });
+    }
+    return {
+      status: "success",
+      explanation: `Configured Java implementation for: "${task.title}".`,
+      files: fileChanges,
+    };
+  }
+
   const isRebuildRequest = promptText.includes("scratch") ||
                            promptText.includes("rebuild from scratch") ||
                            promptText.includes("remove everything") ||
@@ -916,11 +982,11 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Handle standard edits on existing workspace files
-  const targetFiles = Array.isArray(task.filesToEdit) && task.filesToEdit.length > 0
+  const standardTargetFiles = Array.isArray(task.filesToEdit) && task.filesToEdit.length > 0
     ? task.filesToEdit
     : ["index.html", "style.css", "script.js", "src/App.tsx"].filter(f => fs.existsSync(path.join(workspacePath, f)));
 
-  const filesToProcess = targetFiles.length > 0 ? targetFiles : ["index.html", "style.css", "script.js"];
+  const filesToProcess = standardTargetFiles.length > 0 ? standardTargetFiles : ["index.html", "style.css", "script.js"];
   fileChanges = [];
 
   for (const fp of filesToProcess) {

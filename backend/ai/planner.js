@@ -81,88 +81,96 @@ async function generateExecutionPlan(prompt, workspaceContext, mode = "edit", ag
     }
   }
 
-  console.error("AI Planner all candidate models failed, falling back to autonomous plan:", lastError?.message);
-    const lowerPrompt = prompt.toLowerCase();
-    const isStyleRequest = lowerPrompt.includes("style") ||
-                           lowerPrompt.includes("animation") ||
-                           lowerPrompt.includes("color") ||
-                           lowerPrompt.includes("design") ||
-                           lowerPrompt.includes("plain") ||
-                           lowerPrompt.includes("look") ||
-                           lowerPrompt.includes("css") ||
-                           lowerPrompt.includes("impress") ||
-                           lowerPrompt.includes("beautiful") ||
-                           lowerPrompt.includes("pretty") ||
-                           lowerPrompt.includes("theme");
+  console.error("AI Planner all candidate models failed, falling back to stack-tailored plan:", lastError?.message);
+  const { extractRequirements } = require("./stackDetector");
+  const spec = extractRequirements(prompt);
 
-    const isCreateRequest = mode === "create" ||
-                            lowerPrompt.includes("build") ||
-                            lowerPrompt.includes("create") ||
-                            lowerPrompt.includes("make") ||
-                            lowerPrompt.includes("page") ||
-                            lowerPrompt.includes("website") ||
-                            lowerPrompt.includes("app") ||
-                            lowerPrompt.includes("site");
-
-    if (isStyleRequest) {
-      return {
-        goal: "Enhance visual design, modern color palette, and fluid animations",
-        tasks: [
-          {
-            title: "Synthesize comprehensive modern stylesheet with animations (style.css)",
-            description: `Design rich modern styles, glowing colors, keyframes, floating particles, and responsive cards for: ${prompt}`,
-            filesToEdit: ["style.css", "index.html"],
-            action: "create",
-          },
-          {
-            title: "Connect interactive animations & modal controllers (script.js)",
-            description: `Add dynamic interactivity and smooth transitions for: ${prompt}`,
-            filesToEdit: ["script.js"],
-            action: "edit",
-          },
-        ],
-      };
-    }
-
-    if (isCreateRequest) {
-      return {
-        goal: `Create: ${prompt}`,
-        tasks: [
-          {
-            title: "Build complete HTML structure",
-            description: `Create the full HTML page with proper semantic structure for: ${prompt}`,
-            filesToEdit: ["index.html"],
-            action: "create",
-          },
-          {
-            title: "Create comprehensive CSS styles",
-            description: `Build modern, responsive styles with animations for: ${prompt}`,
-            filesToEdit: ["style.css"],
-            action: "create",
-          },
-          {
-            title: "Add JavaScript interactivity",
-            description: `Implement interactive features and dynamic behavior for: ${prompt}`,
-            filesToEdit: ["script.js"],
-            action: "create",
-          },
-        ],
-      };
-    }
-
-    // Return a default single-task plan fallback
+  if (spec.language === "Python") {
+    const mainFile = spec.backend === "Django" ? "manage.py" : (spec.backend === "Flask" ? "app.py" : "main.py");
     return {
-      goal: "Implement user requirement",
+      goal: `Build ${spec.backend || "Python"} project: ${prompt}`,
       tasks: [
         {
-          title: "Implement requirements",
-          description: `Direct implementation of: ${prompt}`,
-          filesToEdit: ["index.html", "style.css", "script.js"],
-          action: "edit",
+          title: `Configure Python dependencies (${spec.backend || "FastAPI"})`,
+          description: `Setup requirements.txt with ${spec.backend || "FastAPI"} and runtime dependencies`,
+          filesToEdit: ["requirements.txt"],
+          action: "create",
+        },
+        {
+          title: `Implement application entrypoint (${mainFile})`,
+          description: `Create ${spec.backend || "FastAPI"} application routing, models, and endpoints for: ${prompt}`,
+          filesToEdit: [mainFile],
+          action: "create",
         },
       ],
     };
   }
+
+  if (spec.language === "Java") {
+    return {
+      goal: `Build Spring Boot application: ${prompt}`,
+      tasks: [
+        {
+          title: "Configure Maven dependencies (pom.xml)",
+          description: "Setup Spring Boot starter dependencies and build configuration",
+          filesToEdit: ["pom.xml"],
+          action: "create",
+        },
+        {
+          title: "Implement Spring Boot Application",
+          description: `Create Application.java and controllers for: ${prompt}`,
+          filesToEdit: ["src/main/java/com/autogenesis/Application.java"],
+          action: "create",
+        },
+      ],
+    };
+  }
+
+  if (spec.frontend === "Next.js" || spec.language === "TypeScript") {
+    return {
+      goal: `Build Next.js project: ${prompt}`,
+      tasks: [
+        {
+          title: "Configure Next.js dependencies (package.json)",
+          description: "Setup package.json, scripts, and TypeScript dependencies",
+          filesToEdit: ["package.json"],
+          action: "create",
+        },
+        {
+          title: "Implement Next.js App Router (src/app/page.tsx)",
+          description: `Create page layout and interactive components for: ${prompt}`,
+          filesToEdit: ["src/app/page.tsx", "src/app/layout.tsx"],
+          action: "create",
+        },
+      ],
+    };
+  }
+
+  // General web application fallback
+  return {
+    goal: `Create: ${prompt}`,
+    tasks: [
+      {
+        title: "Build semantic structure (index.html)",
+        description: `Create HTML structure for: ${prompt}`,
+        filesToEdit: ["index.html"],
+        action: "create",
+      },
+      {
+        title: "Create responsive styling (style.css)",
+        description: `Build modern stylesheet for: ${prompt}`,
+        filesToEdit: ["style.css"],
+        action: "create",
+      },
+      {
+        title: "Add interactive logic (script.js)",
+        description: `Implement client-side behavior for: ${prompt}`,
+        filesToEdit: ["script.js"],
+        action: "create",
+      },
+    ],
+  };
+}
 
 module.exports = {
   generateExecutionPlan,
