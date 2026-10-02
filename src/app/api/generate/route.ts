@@ -1,166 +1,145 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { backendFetch, handleBackendError } from "@/utils/backendFetch";
-
-import { generateAutonomousFallback, type AutonomousProject } from "@/lib/autonomousFallback";
-import { analyzePromptDomain } from "@/lib/domainSpec";
-import { validateProjectRelevance, repairOrRegenerateProject } from "@/lib/semanticValidator";
+import { extractRequirements } from "@/lib/ai/stackDetector";
+import { generateProjectWithLLM, type LLMStreamEvent } from "@/lib/ai/llmProvider";
+import { validateGeneratedProject } from "@/lib/ai/codeValidator";
+import { runSelfRepairLoop } from "@/lib/ai/repairEngine";
 
 export const dynamic = "force-dynamic";
 
-async function generateWithOpenRouter(prompt: string, framework: string): Promise<AutonomousProject | null> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) return null;
-
-  const domainSpec = analyzePromptDomain(prompt);
-
-  const candidateModels = [
-    process.env.AI_MODEL,
-    "cohere/north-mini-code:free",
-    "nvidia/nemotron-3.5-lightning:free",
-    "liquid/lfm-2.5-2.6b:free",
-    "nex-agi/nex-n2.5-mini:free",
-  ].filter(Boolean) as string[];
-  const uniqueModels = Array.from(new Set(candidateModels));
-
-  for (const model of uniqueModels) {
-    try {
-      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        signal: AbortSignal.timeout(35000),
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          "HTTP-Referer": process.env.APP_URL || "https://autogenesis.app",
-          "X-Title": "AutoGenesis Cloud Generator",
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: "system",
-              content: `You are an elite web designer and full-stack software engineer. The user wants a complete, high-fidelity, production-ready web application for the given prompt and framework (${framework || "HTML/CSS/JS"}).
-Target Domain: ${domainSpec.categoryName} (${domainSpec.domain}).
-Primary Entities: ${domainSpec.entityPlural} with realistic specifications, pricing, badges, and high-impact descriptions.
-Key Features Required: ${domainSpec.features.join(", ")}.
-CRITICAL: Never generate generic placeholder CRUD modules such as "Cars Module Alpha", "Interactive Control Center", "State Persistence Engine", or "Telemetry & Performance Monitor". Produce complete, authentic HTML, CSS, and JS with responsive layouts and working interactions.
-Output MUST be a single raw JSON object matching this schema:
-{
-  "projectName": "${domainSpec.appName}",
-  "description": "${domainSpec.tagline}",
-  "steps": [
-    "Design and layout structure",
-    "Apply rich responsive styles and animations",
-    "Implement interactive state and feature logic"
-  ],
-  "files": [
-    {
-      "path": "index.html",
-      "content": "<!DOCTYPE html>..."
-    },
-    {
-      "path": "style.css",
-      "content": "/* CSS styles */"
-    },
-    {
-      "path": "script.js",
-      "content": "// JavaScript code"
-    }
-  ]
-}
-IMPORTANT: Output ONLY valid, parseable JSON. Do not include markdown code block formatting or preamble.`,
-            },
-            {
-              role: "user",
-              content: `Create domain-tailored project for prompt: "${prompt}"`,
-            },
-          ],
-          temperature: 0.3,
-          max_tokens: 7000,
-        }),
-      });
-
-      if (res.status === 401 || res.status === 403) {
-        console.warn(`[OpenRouter] Non-retryable authentication failure (${res.status}), stopping model candidate loop.`);
-        break;
-      }
-
-      if (res.ok) {
-        const data = await res.json();
-        const rawText = data.choices?.[0]?.message?.content?.trim() || "";
-        let cleaned = rawText;
-        if (cleaned.startsWith("```json")) {
-          cleaned = cleaned.replace(/^```json\s*/, "").replace(/\s*```$/, "");
-        } else if (cleaned.startsWith("```")) {
-          cleaned = cleaned.replace(/^```\s*/, "").replace(/\s*```$/, "");
-        }
-        const parsed = JSON.parse(cleaned);
-        if (parsed && Array.isArray(parsed.files) && parsed.files.length > 0) {
-          const val = validateProjectRelevance(prompt, parsed as AutonomousProject);
-          if (val.valid) {
-            return parsed as AutonomousProject;
-          }
-          console.warn(`[OpenRouter] Output failed semantic validation with ${model}:`, val.issues);
-        }
-      }
-    } catch (err) {
-      console.warn(`OpenRouter generation attempt with ${model} failed, trying fallback:`, err);
-    }
-  }
-  return null;
-}
-
-function streamAutonomousFallback(prompt: string, framework: string, directProject?: AutonomousProject | null) {
+/**
+ * Executes direct serverless LLM generation pipeline with streaming SSE,
+ * automated multi-stack validation, and bounded self-repair.
+ *
+ * Enforces Non-Negotiable Rules #1, #2, #4, #5, #7, #12, #13, #14:
+ * - Real LLM generation is the sole code synthesis path.
+ * - ZERO random template fallbacks.
+ * - Strict stack fidelity (Python requests generate Python; Java requests generate Java).
+ * - Full validation and repair loop.
+ */
+function streamDirectLLMGeneration(
+  prompt: string,
+  framework: string,
+  projectId?: string,
+  userId?: string,
+  correlationId?: string
+) {
   const encoder = new TextEncoder();
-  const rawProject = directProject || generateAutonomousFallback(prompt, framework);
-  const validation = validateProjectRelevance(prompt, rawProject);
-  const project = validation.valid ? rawProject : repairOrRegenerateProject(prompt, framework);
-  const isDirectAi = Boolean(directProject && validation.valid);
+  const generationId = correlationId || `gen_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  const spec = extractRequirements(prompt, framework);
 
   const stream = new ReadableStream({
     async start(controller) {
+      const sendEvent = (eventData: Record<string, any>) => {
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(eventData)}\n\n`));
+        } catch {
+          // Controller might already be closed
+        }
+      };
+
       try {
-        controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({
-              type: "status",
-              stage: "planning",
-              message: isDirectAi
-                ? "Synthesizing project via OpenRouter Cloud AI..."
-                : "Engaging AutoGenesis Dynamic Synthesis Engine...",
-            })}\n\n`
-          )
-        );
+        sendEvent({
+          type: "status",
+          stage: "planning",
+          message: `Requirements extracted: Stack = ${spec.language} (${spec.backend || spec.frontend || "Core"}) | Domain = ${spec.domain}`,
+          generationId,
+        });
 
-        await new Promise((r) => setTimeout(r, 300));
+        // 1. Pure LLM Generation
+        const generatedResult = await generateProjectWithLLM(prompt, spec, {
+          generationId,
+          projectId,
+          userId,
+          onEvent: (event: LLMStreamEvent) => {
+            if (event.type === "status") {
+              sendEvent({
+                type: "status",
+                stage: event.stage || "generating",
+                message: event.message,
+                model: event.model,
+                generationId,
+              });
+            } else if (event.type === "token") {
+              sendEvent({
+                type: "token",
+                content: event.content,
+                generationId,
+              });
+            }
+          },
+        });
 
-        controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({
-              type: "status",
-              stage: "coding",
-              message: `Assembling ${project.files.length} project files for ${project.projectName}...`,
-            })}\n\n`
-          )
-        );
+        sendEvent({
+          type: "status",
+          stage: "writing",
+          message: `Validating ${generatedResult.files.length} generated files against target stack (${spec.language})...`,
+          generationId,
+        });
 
-        await new Promise((r) => setTimeout(r, 400));
+        // 2. Automated Multi-Stack Validation (Rule #12)
+        let validation = validateGeneratedProject(spec, generatedResult.files);
+        let finalProject = generatedResult;
 
-        controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({
-              type: "complete",
-              projectName: project.projectName,
-              description: project.description,
-              steps: project.steps,
-              files: project.files,
-            })}\n\n`
-          )
-        );
+        // 3. Self-Repair Loop if validation issues found (Rule #13)
+        if (!validation.valid) {
+          sendEvent({
+            type: "status",
+            stage: "repairing",
+            message: `Validation found discrepancies: ${validation.issues.map((i) => i.message).join("; ")}. Triggering AI repair pass...`,
+            generationId,
+          });
 
+          const repairResult = await runSelfRepairLoop(generatedResult, spec, validation, {
+            maxAttempts: 2,
+            onProgress: (attempt, msg) => {
+              sendEvent({
+                type: "status",
+                stage: "repairing",
+                message: msg,
+                generationId,
+              });
+            },
+          });
+
+          finalProject = repairResult.project;
+          validation = repairResult.finalValidation;
+        }
+
+        // 4. Output final results
+        if (validation.valid) {
+          sendEvent({
+            type: "complete",
+            projectName: finalProject.projectName,
+            description: finalProject.description,
+            steps: finalProject.steps,
+            files: finalProject.files,
+            model: finalProject.modelUsed,
+            generationId,
+          });
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        } else {
+          // Rule #14: Never fake success or fall back to templates
+          const errorMsg = `Code generation failed validation: ${validation.issues.map((i) => i.message).join("; ")}`;
+          sendEvent({
+            type: "error",
+            stage: "failed",
+            message: errorMsg,
+            generationId,
+          });
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        }
+      } catch (err: any) {
+        console.error(`[${generationId}] Generation stream error:`, err);
+        const errMsg = err instanceof Error ? err.message : "Code generation failed.";
+        sendEvent({
+          type: "error",
+          stage: "failed",
+          message: errMsg,
+          generationId,
+        });
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-      } catch (err) {
-        console.error("Autonomous fallback stream error:", err);
       } finally {
         try {
           controller.close();
@@ -174,6 +153,7 @@ function streamAutonomousFallback(prompt: string, framework: string, directProje
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
+      "X-Correlation-Id": generationId,
     },
   });
 }
@@ -181,8 +161,13 @@ function streamAutonomousFallback(prompt: string, framework: string, directProje
 export async function POST(request: Request) {
   try {
     // 1. Authenticate user (support local anonymous mode)
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    let supabase: any = null;
+    let user: any = null;
+    try {
+      supabase = await createClient();
+      const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+      user = data?.user || null;
+    } catch {}
 
     // 2. Parse request body
     const correlationId =
@@ -198,7 +183,7 @@ export async function POST(request: Request) {
     }
 
     // 3. Project ownership check (if projectId provided and user authenticated)
-    if (projectId && user && !projectId.startsWith("local-") && !projectId.startsWith("demo-")) {
+    if (projectId && user && supabase && !projectId.startsWith("local-") && !projectId.startsWith("demo-")) {
       const { data: projRecord } = await supabase
         .from("projects")
         .select("user_id")
@@ -210,11 +195,10 @@ export async function POST(request: Request) {
       }
     }
 
-    // 4. Call Express backend to get generation
+    // 4. Try backend service if active; otherwise use direct serverless LLM generation pipeline
     const controller = new AbortController();
-    let timeoutId = setTimeout(() => controller.abort(), 300_000); // 5 min timeout for LLM generation
+    let timeoutId = setTimeout(() => controller.abort(), 300_000);
 
-    // Link request cancellation signal to controller
     request.signal.addEventListener("abort", () => {
       clearTimeout(timeoutId);
       controller.abort();
@@ -225,39 +209,25 @@ export async function POST(request: Request) {
       response = await backendFetch("/api/generate", {
         method: "POST",
         headers: { "X-Correlation-Id": correlationId },
-        body: { prompt, framework },
+        body: { prompt, framework, projectId, userId: user?.id },
         signal: controller.signal,
       });
-    } catch (fetchErr) {
-      console.warn(`[${correlationId}] Backend fetch failed, checking OpenRouter direct synthesis:`, fetchErr);
+    } catch {
+      // Backend unavailable; directly stream real LLM generation
       clearTimeout(timeoutId);
-      const openRouterProject = await generateWithOpenRouter(prompt, framework || "auto");
-      const fallbackStream = streamAutonomousFallback(prompt, framework || "auto", openRouterProject);
-      return new Response(fallbackStream.body, {
-        headers: {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache",
-          Connection: "keep-alive",
-          "X-Correlation-Id": correlationId,
-        },
-      });
+      return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId);
     }
 
     if (!response || !response.ok) {
-      console.warn("Backend returned error status, checking OpenRouter direct synthesis");
       clearTimeout(timeoutId);
-      const openRouterProject = await generateWithOpenRouter(prompt, framework || "auto");
-      return streamAutonomousFallback(prompt, framework || "auto", openRouterProject);
+      return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId);
     }
 
-    // 4. Manually proxy the SSE stream to avoid undici "Error in input stream"
+    // Proxy SSE stream from Express backend
     const backendReader = response.body?.getReader();
     if (!backendReader) {
       clearTimeout(timeoutId);
-      return NextResponse.json(
-        { error: "No response body from backend" },
-        { status: 502 }
-      );
+      return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId);
     }
 
     const stream = new ReadableStream({
@@ -268,7 +238,6 @@ export async function POST(request: Request) {
             const { done, value } = await backendReader.read();
             if (done) break;
 
-            // Reset timeout on every incoming backend chunk / heartbeat
             clearTimeout(timeoutId);
             timeoutId = setTimeout(() => controller.abort(), 300_000);
 
@@ -277,9 +246,6 @@ export async function POST(request: Request) {
         } catch (err) {
           const isAborted = controller.signal.aborted || request.signal.aborted;
           const errMsg = err instanceof Error ? err.message : "Stream interrupted";
-          if (!isAborted) {
-            console.error("SSE proxy stream error:", errMsg);
-          }
           const errorEvent = `data: ${JSON.stringify({
             type: "error",
             message: isAborted ? "Generation timed out or was cancelled." : `Stream interrupted: ${errMsg}`,
@@ -307,6 +273,7 @@ export async function POST(request: Request) {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
+        "X-Correlation-Id": correlationId,
       },
     });
   } catch (error: unknown) {

@@ -11,6 +11,10 @@ require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") }
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 const aiModels = require("../config/aiModels");
+const { extractRequirements } = require("../ai/stackDetector");
+const { buildSystemPrompt: buildStackSystemPrompt, extractJsonPayload } = require("../ai/llmProvider");
+const { validateGeneratedProject } = require("../ai/codeValidator");
+const { runSelfRepairLoop } = require("../ai/repairEngine");
 
 const MAX_PROMPT_LENGTH = 32000;
 
@@ -496,7 +500,7 @@ function extractProjectPayloadRobustly(rawText, rawPrompt, model) {
 }
 
 /**
- * Call OpenRouter API to generate a multi-file project.
+ * Call OpenRouter API to generate a multi-file project adhering strictly to stack requirements.
  * Returns parsed JSON with steps + files array.
  */
 async function generateProject(rawPrompt, framework = "auto") {
@@ -504,11 +508,11 @@ async function generateProject(rawPrompt, framework = "auto") {
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   if (!apiKey) {
-    console.warn("OPENROUTER_API_KEY is not set. Engaging AutoGenesis Autonomous Engine...");
-    return generateAutonomousFallback(rawPrompt, framework);
+    throw new Error("OPENROUTER_API_KEY is not configured on the server. Real LLM generation requires an active API key.");
   }
 
-  // Try models in order until one succeeds under bounded candidate deadline
+  const spec = extractRequirements(prompt, framework);
+  const systemPrompt = buildStackSystemPrompt(spec);
   const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
   const candidateStartTime = Date.now();
@@ -516,277 +520,292 @@ async function generateProject(rawPrompt, framework = "auto") {
 
   for (const model of modelsToTry) {
     if (Date.now() >= candidateDeadline) {
-      console.warn(`[GenerationService] Candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms). Engaging AutoGenesis Autonomous Engine...`);
+      console.warn(`[GenerationService] Candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms).`);
       break;
     }
 
-    let retries = 1;
+    const controller = new AbortController();
+    const timeoutMs = aiModels.MODEL_RESPONSE_TIMEOUT_MS || 35000;
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-    while (retries >= 0) {
-      const controller = new AbortController();
-      const timeoutMs = aiModels.MODEL_RESPONSE_TIMEOUT_MS || 25000;
-      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(OPENROUTER_API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+          "X-Title": "AutoGenesis Real Engine",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `Generate project for user prompt: "${prompt}"` },
+          ],
+          max_tokens: 12000,
+          temperature: 0.2,
+        }),
+        signal: controller.signal,
+      });
 
-      try {
-        const response = await fetch(OPENROUTER_API_URL, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-            "X-Title": "AutoGenesis AI Builder",
-          },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: "system", content: getSystemPrompt(framework) },
-              { role: "user", content: prompt },
-            ],
-            max_tokens: 12000,
-            temperature: 0.3,
-            reasoning: { effort: "none" },
-          }),
-          signal: controller.signal,
-        });
-
-        if (response.status === 429) {
-          aiModels.recordModelFailure(model, 429, "Rate-limited (HTTP 429)");
-          console.warn(`Model ${model} rate-limited (HTTP 429). Fast failover to next candidate...`);
-          errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
-          break;
-        }
-
-        if (!response.ok) {
-          const errorBody = await response.text();
-          const classification = aiModels.recordModelFailure(model, response.status, errorBody);
-          console.error(`OpenRouter ${model} returned ${response.status} (${classification.code}):`, errorBody.slice(0, 150));
-          errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
-
-          if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
-            console.error("[GenerationService] Non-retryable authentication failure. Aborting external attempts.");
-            return generateAutonomousFallback(rawPrompt, framework);
-          }
-          if (!classification.retryable) {
-            break;
-          }
-          break;
-        }
-
-        const data = await response.json();
-        const textContent =
-          data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
-
-        if (!textContent) {
-          aiModels.recordModelFailure(model, "NO_CONTENT", "No content returned");
-          errorsReport.push(`${model}: No content returned`);
-          break;
-        }
-
-        // Parse and salvage JSON/files robustly
-        const projectPayload = extractProjectPayloadRobustly(textContent, prompt, model);
-        if (!projectPayload || !projectPayload.files || projectPayload.files.length === 0) {
-          aiModels.recordModelFailure(model, "INVALID_PAYLOAD", "Could not extract valid files from response");
-          errorsReport.push(`${model}: Could not extract valid files from response`);
-          break;
-        }
-
-        // Record successful model inference
-        aiModels.recordModelSuccess(model);
-        return projectPayload;
-      } catch (err) {
-        const isTimeout = err.name === "AbortError";
-        aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", err.message);
-        errorsReport.push(`${model}: ${isTimeout ? "Response timed out" : err.message}`);
-        console.error(`Error with model ${model}:`, err.message);
-        break;
-      } finally {
-        clearTimeout(timeoutId);
+      if (response.status === 429) {
+        aiModels.recordModelFailure(model, 429, "Rate-limited (HTTP 429)");
+        errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
+        continue;
       }
+
+      if (!response.ok) {
+        const errorBody = await response.text();
+        const classification = aiModels.recordModelFailure(model, response.status, errorBody);
+        errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
+        if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
+          throw new Error(`Authentication failure with OpenRouter (${response.status}). Verify OPENROUTER_API_KEY.`);
+        }
+        continue;
+      }
+
+      const data = await response.json();
+      const textContent = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
+
+      if (!textContent) {
+        aiModels.recordModelFailure(model, "NO_CONTENT", "No content returned");
+        errorsReport.push(`${model}: No content returned`);
+        continue;
+      }
+
+      let projectPayload = extractJsonPayload(textContent) || extractProjectPayloadRobustly(textContent, prompt, model);
+      if (!projectPayload || !projectPayload.files || projectPayload.files.length === 0) {
+        aiModels.recordModelFailure(model, "INVALID_PAYLOAD", "Could not extract valid files from response");
+        errorsReport.push(`${model}: Could not extract valid files from response`);
+        continue;
+      }
+
+      // Validate Stack Fidelity & Code Integrity
+      let validation = validateGeneratedProject(spec, projectPayload.files);
+      if (!validation.valid) {
+        console.warn(`[GenerationService] Output failed validation with ${model}:`, validation.issues);
+        const repairRes = await runSelfRepairLoop(projectPayload, spec, validation, { maxAttempts: 2 });
+        projectPayload = repairRes.project;
+        validation = repairRes.finalValidation;
+      }
+
+      if (!validation.valid) {
+        errorsReport.push(`${model}: Validation failed (${validation.issues.map((i) => i.message).join(", ")})`);
+        continue;
+      }
+
+      aiModels.recordModelSuccess(model);
+      return projectPayload;
+    } catch (err) {
+      const isTimeout = err.name === "AbortError";
+      aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", err.message);
+      errorsReport.push(`${model}: ${isTimeout ? "Response timed out" : err.message}`);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
-  console.warn("All external LLM endpoints rate-limited or failed. Engaging AutoGenesis Autonomous Engine...");
-  return generateAutonomousFallback(rawPrompt, framework);
+  // Rule #14: Explicit failure, NO RANDOM TEMPLATE FALLBACK!
+  throw new Error(`All LLM models failed to generate project for "${prompt}". Errors: [${errorsReport.join("; ")}]`);
 }
 
 /**
  * Stream a project generation using Server-Sent Events.
- * Sends status updates as the generation progresses.
+ * Sends status updates as the generation progresses with full stack fidelity.
  */
 async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
   const prompt = validatePrompt(rawPrompt);
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   if (!apiKey) {
-    console.warn("OPENROUTER_API_KEY is missing. Engaging AutoGenesis Autonomous Engine...");
-    return generateAutonomousFallback(rawPrompt, framework, onEvent);
+    throw new Error("OPENROUTER_API_KEY is missing. Real LLM generation requires an active API key.");
   }
 
+  const spec = extractRequirements(prompt, framework);
+  const systemPrompt = buildStackSystemPrompt(spec);
   const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
   const candidateStartTime = Date.now();
   const candidateDeadline = candidateStartTime + (aiModels.MODEL_CANDIDATE_DEADLINE_MS || 60000);
 
+  if (typeof onEvent === "function") {
+    onEvent({
+      type: "status",
+      stage: "planning",
+      message: `Analyzing architecture requirements for ${spec.language} (${spec.backend || spec.frontend || "Core"})...`,
+    });
+  }
+
   for (const model of modelsToTry) {
     if (Date.now() >= candidateDeadline) {
-      console.warn(`[generateProjectStream] Candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms). Engaging AutoGenesis Autonomous Engine...`);
+      console.warn(`[generateProjectStream] Candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms).`);
       break;
     }
 
-    let retries = 1;
+    const controller = new AbortController();
+    const connectionTimeout = setTimeout(() => controller.abort(), aiModels.MODEL_RESPONSE_TIMEOUT_MS || 35000);
 
-    while (retries >= 0) {
-      const controller = new AbortController();
-      const connectionTimeout = setTimeout(() => controller.abort(), aiModels.MODEL_RESPONSE_TIMEOUT_MS || 25000);
+    try {
+      if (typeof onEvent === "function") {
+        onEvent({ type: "status", stage: "generating", message: `Connecting to AI model: ${model}...` });
+      }
+
+      const response = await fetch(OPENROUTER_API_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+          "X-Title": "AutoGenesis Real Stream",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `Generate project for user prompt: "${prompt}"` },
+          ],
+          max_tokens: 12000,
+          temperature: 0.2,
+          stream: true,
+        }),
+        signal: controller.signal,
+      });
+
+      clearTimeout(connectionTimeout);
+
+      if (response.status === 429) {
+        aiModels.recordModelFailure(model, 429, "Rate-limited (HTTP 429)");
+        errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
+        continue;
+      }
+
+      if (!response.ok) {
+        const errorBody = await response.text();
+        const classification = aiModels.recordModelFailure(model, response.status, errorBody);
+        errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
+        if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
+          throw new Error(`Authentication failure with OpenRouter (${response.status}). Verify OPENROUTER_API_KEY.`);
+        }
+        continue;
+      }
+
+      if (typeof onEvent === "function") {
+        onEvent({ type: "status", stage: "generating", message: `Generating project files using ${model}...` });
+      }
+
+      let fullText = "";
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let hasError = false;
+
+      let inactivityTimeout;
+      const resetInactivityTimeout = () => {
+        if (inactivityTimeout) clearTimeout(inactivityTimeout);
+        inactivityTimeout = setTimeout(() => {
+          if (!hasError) {
+            hasError = true;
+            errorsReport.push(`${model}: Inactivity timeout (25s)`);
+            reader.cancel().catch(() => {});
+          }
+        }, 25000);
+      };
+
+      resetInactivityTimeout();
 
       try {
-        onEvent({ type: "status", stage: "planning", message: `Connecting to AI model: ${model}...` });
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
 
-        const response = await fetch(OPENROUTER_API_URL, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-            "X-Title": "AutoGenesis AI Builder",
-          },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: "system", content: getSystemPrompt(framework) },
-              { role: "user", content: prompt },
-            ],
-            max_tokens: 12000,
-            temperature: 0.3,
-            stream: true,
-            reasoning: { effort: "none" },
-          }),
-          signal: controller.signal,
-        });
+          resetInactivityTimeout();
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
 
-        clearTimeout(connectionTimeout);
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("data: ")) continue;
+            const data = trimmed.slice(6).trim();
+            if (data === "[DONE]") continue;
 
-        if (response.status === 429) {
-          aiModels.recordModelFailure(model, 429, "Rate-limited (HTTP 429)");
-          console.warn(`Model ${model} rate-limited (HTTP 429). Fast failover to next candidate...`);
-          errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
-          break;
-        }
-
-        if (!response.ok) {
-          const errorBody = await response.text();
-          const classification = aiModels.recordModelFailure(model, response.status, errorBody);
-          console.error(`Model ${model} returned HTTP ${response.status} (${classification.code}):`, errorBody.slice(0, 150));
-          errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
-
-          if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
-            console.error("[generateProjectStream] Non-retryable authentication failure. Aborting external attempts.");
-            return generateAutonomousFallback(rawPrompt, framework, onEvent);
-          }
-          break;
-        }
-
-        onEvent({ type: "status", stage: "coding", message: `AI is generating your project files using ${model}...` });
-
-        let fullText = "";
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let hasError = false;
-
-        // Reset inactivity timer whenever bytes arrive from the stream
-        let inactivityTimeout;
-        const resetInactivityTimeout = () => {
-          if (inactivityTimeout) clearTimeout(inactivityTimeout);
-          inactivityTimeout = setTimeout(() => {
-            if (!hasError) {
-              console.warn(`Model ${model} stream hung (no activity in 20s). Cancelling reader...`);
-              hasError = true;
-              errorsReport.push(`${model}: Inactivity timeout (20s)`);
-              reader.cancel().catch(() => {});
+            let parsed;
+            try {
+              parsed = JSON.parse(data);
+            } catch {
+              continue;
             }
-          }, 20000); // 20s idle timeout
-        };
 
-        resetInactivityTimeout();
+            if (parsed.error) {
+              errorsReport.push(`${model}: SSE Error (${parsed.error.message || "Unknown"})`);
+              hasError = true;
+              break;
+            }
 
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            // Reset inactivity timeout on any incoming stream activity (including SSE keep-alive pings)
-            resetInactivityTimeout();
-
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split("\n");
-            buffer = lines.pop() || "";
-
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith("data: ")) continue;
-              const data = trimmed.slice(6).trim();
-              if (data === "[DONE]") continue;
-
-              let parsed;
-              try {
-                parsed = JSON.parse(data);
-              } catch {
-                continue; // Skip malformed SSE lines
-              }
-
-              if (parsed.error) {
-                console.error(`Stream error in model ${model}:`, parsed.error);
-                errorsReport.push(`${model}: SSE Error (${parsed.error.message || "Unknown"})`);
-                hasError = true;
-                break;
-              }
-
-              const delta = parsed.choices?.[0]?.delta?.content || parsed.choices?.[0]?.text;
-              if (delta) {
-                fullText += delta;
+            const delta = parsed.choices?.[0]?.delta?.content || parsed.choices?.[0]?.text;
+            if (delta) {
+              fullText += delta;
+              if (typeof onEvent === "function") {
                 onEvent({ type: "token", content: delta });
               }
             }
-            if (hasError) break;
           }
-        } finally {
-          if (inactivityTimeout) clearTimeout(inactivityTimeout);
+          if (hasError) break;
         }
-
-        if (hasError || fullText.length === 0) {
-          break; // Break retry, go to next model
-        }
-
-        onEvent({ type: "status", stage: "coding", message: "Parsing generated files..." });
-
-        // Parse and salvage JSON/files robustly
-        const projectPayload = extractProjectPayloadRobustly(fullText, rawPrompt, model);
-        if (!projectPayload || !projectPayload.files || projectPayload.files.length === 0) {
-          errorsReport.push(`${model}: Could not extract valid files from stream`);
-          break;
-        }
-
-        // Record successful model inference in circuit breaker
-        aiModels.recordModelSuccess(model);
-        return projectPayload;
-      } catch (err) {
-        clearTimeout(connectionTimeout);
-        const isTimeout = err.name === "AbortError";
-        aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", err.message);
-        errorsReport.push(`${model}: ${isTimeout ? "Connection/response timed out" : err.message}`);
-        console.error(`Error with model ${model}:`, err.message);
-        break;
+      } finally {
+        if (inactivityTimeout) clearTimeout(inactivityTimeout);
       }
-    }
 
-    if (retries === 0 && hitRateLimit) {
-      errorsReport.push(`${model}: Rate-limited (HTTP 429) after multiple retries`);
+      if (hasError || fullText.length === 0) {
+        continue;
+      }
+
+      if (typeof onEvent === "function") {
+        onEvent({ type: "status", stage: "writing", message: "Parsing and validating generated files..." });
+      }
+
+      let projectPayload = extractJsonPayload(fullText) || extractProjectPayloadRobustly(fullText, rawPrompt, model);
+      if (!projectPayload || !projectPayload.files || projectPayload.files.length === 0) {
+        errorsReport.push(`${model}: Could not extract valid files from stream`);
+        continue;
+      }
+
+      // Validate Stack Fidelity & Code Integrity
+      let validation = validateGeneratedProject(spec, projectPayload.files);
+      if (!validation.valid) {
+        if (typeof onEvent === "function") {
+          onEvent({ type: "status", stage: "repairing", message: "Discrepancies detected, executing AI repair pass..." });
+        }
+        const repairRes = await runSelfRepairLoop(projectPayload, spec, validation, {
+          maxAttempts: 2,
+          onProgress: (attempt, msg) => {
+            if (typeof onEvent === "function") {
+              onEvent({ type: "status", stage: "repairing", message: msg });
+            }
+          },
+        });
+        projectPayload = repairRes.project;
+        validation = repairRes.finalValidation;
+      }
+
+      if (!validation.valid) {
+        errorsReport.push(`${model}: Validation failed (${validation.issues.map((i) => i.message).join(", ")})`);
+        continue;
+      }
+
+      aiModels.recordModelSuccess(model);
+      return projectPayload;
+    } catch (err) {
+      clearTimeout(connectionTimeout);
+      const isTimeout = err.name === "AbortError";
+      aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", err.message);
+      errorsReport.push(`${model}: ${isTimeout ? "Connection/response timed out" : err.message}`);
     }
   }
 
-  console.warn("All external LLM endpoints rate-limited. Engaging AutoGenesis Autonomous Engine...");
-  return generateAutonomousFallback(rawPrompt, framework, onEvent);
+  // Rule #14: Explicit failure, NO RANDOM TEMPLATE FALLBACK!
+  throw new Error(`All LLM models failed to generate project for "${prompt}". Errors: [${errorsReport.join("; ")}]`);
 }
 
 /**
