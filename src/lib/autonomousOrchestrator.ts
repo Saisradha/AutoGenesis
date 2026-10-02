@@ -160,6 +160,22 @@ Respond ONLY with a JSON object: {"mode":"explain","goal":"Answer user question"
     }
 
     const plan = applyContextAwareEdit(p, existingFiles);
+    if (plan.files && plan.files.length > 0) {
+      return {
+        mode: "edit",
+        goal: plan.goal,
+        explanation: plan.explanation,
+        files: plan.files.map((f: any) => ({
+          path: f.path,
+          action: f.action || "modify",
+          content: f.content,
+          afterContent: f.content,
+          beforeContent: f.beforeContent,
+          diff: f.diff || computeStructuredDiff(f.beforeContent || "", f.content),
+          stats: f.stats,
+        })),
+      };
+    }
     return {
       mode: "explain",
       goal: p,
@@ -303,7 +319,7 @@ IMPORTANT: Output ONLY valid, raw JSON. Do not wrap in markdown code blocks (\`\
   }
 
   return {
-    mode: plan.intent === "explain" ? "explain" : "edit",
+    mode: files.length > 0 ? "edit" : (plan.intent === "explain" ? "explain" : "edit"),
     goal: plan.goal,
     explanation: plan.explanation,
     files,

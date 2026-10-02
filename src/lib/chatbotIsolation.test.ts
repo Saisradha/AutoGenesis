@@ -140,4 +140,38 @@ describe("Chatbot Context Isolation & Targeted Code Modification", () => {
       expect(anyComments).toBe(false);
     });
   });
+
+  describe("Stub Replacement & Full Code Generation", () => {
+    const stubFiles = [
+      { path: "shoposphere_project/auth_templates/login.html", content: "# Application file" },
+      { path: "shoposphere_project/auth_templates/register.html", content: "# Application file" },
+      { path: "shoposphere_project/frontend/app.js", content: "# Application file" },
+    ];
+
+    it("generates full working code for login.html and register.html when requested", () => {
+      const plan = applyContextAwareEdit("Generate complete code for login.html and register.html", stubFiles);
+      expect(plan.files.length).toBeGreaterThanOrEqual(2);
+
+      const loginFile = plan.files.find(f => f.path.includes("login.html"));
+      expect(loginFile).toBeDefined();
+      expect(loginFile?.content).toContain("<!DOCTYPE html>");
+      expect(loginFile?.content).toContain("Sign In");
+      expect(loginFile?.content).not.toContain("# Application file");
+
+      const registerFile = plan.files.find(f => f.path.includes("register.html"));
+      expect(registerFile).toBeDefined();
+      expect(registerFile?.content).toContain("Create Account");
+      expect(registerFile?.content).not.toContain("# Application file");
+    });
+
+    it("generates complete code for all stub files when user asks 'Give complete code for all the files'", () => {
+      const plan = applyContextAwareEdit("Give complete code for all the files", stubFiles);
+      expect(plan.files.length).toBe(3);
+
+      for (const file of plan.files) {
+        expect(file.content.length).toBeGreaterThan(100);
+        expect(file.content).not.toBe("# Application file");
+      }
+    });
+  });
 });

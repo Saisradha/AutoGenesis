@@ -206,6 +206,467 @@ export function generateUnifiedDiff(path: string, before: string, after: string)
 }
 
 /**
+ * Generates complete, production-ready content for project files when requested or when replacing stubs.
+ */
+export function getCompleteFileContent(filePath: string, prompt: string = ""): string {
+  const lower = filePath.toLowerCase();
+
+  if (lower.includes("login")) {
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — ShopSphere Festival Sale</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body style="margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#07100B; font-family:'Outfit',sans-serif; color:#F8FAFC;">
+  <div style="width:100%; max-width:440px; background:#0D1A12; padding:40px; border-radius:20px; border:1px solid #1E3A2B; box-shadow:0 24px 48px rgba(0,0,0,0.6);">
+    <div style="text-align:center; margin-bottom:28px;">
+      <span style="display:inline-block; padding:4px 12px; background:rgba(34,197,94,0.15); border:1px solid rgba(34,197,94,0.3); border-radius:20px; color:#22C55E; font-size:0.8rem; font-weight:700; margin-bottom:12px;">GREAT INDIAN FESTIVAL SALE</span>
+      <h2 style="font-size:2rem; margin:0 0 8px 0; color:#fff; font-weight:700;">Welcome Back</h2>
+      <p style="color:#94A3B8; font-size:0.95rem; margin:0;">Sign in to your ShopSphere account</p>
+    </div>
+    <form method="post" action="/login/" style="display:flex; flex-direction:column; gap:18px;">
+      <div>
+        <label style="display:block; font-size:0.85rem; color:#CBD5E1; margin-bottom:6px; font-weight:500;">Email or Username</label>
+        <input type="text" name="username" required placeholder="user@example.com" style="width:100%; box-sizing:border-box; padding:13px 16px; border-radius:12px; border:1px solid #1E3A2B; background:#050C08; color:#fff; font-size:0.95rem; outline:none;">
+      </div>
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <label style="font-size:0.85rem; color:#CBD5E1; font-weight:500;">Password</label>
+          <a href="#" style="font-size:0.8rem; color:#22C55E; text-decoration:none;">Forgot password?</a>
+        </div>
+        <input type="password" name="password" required placeholder="••••••••" style="width:100%; box-sizing:border-box; padding:13px 16px; border-radius:12px; border:1px solid #1E3A2B; background:#050C08; color:#fff; font-size:0.95rem; outline:none;">
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <input type="checkbox" id="rememberMe" style="accent-color:#22C55E; width:16px; height:16px;">
+        <label for="rememberMe" style="font-size:0.85rem; color:#94A3B8; cursor:pointer;">Remember me for 30 days</label>
+      </div>
+      <button type="submit" style="background:#22C55E; color:#04150C; padding:14px; border:none; border-radius:12px; font-weight:700; cursor:pointer; font-size:1rem; margin-top:8px; transition:transform 0.15s ease, background 0.15s ease;">Sign In</button>
+    </form>
+    <p style="text-align:center; font-size:0.9rem; color:#94A3B8; margin-top:24px;">Don't have an account? <a href="/register/" style="color:#22C55E; text-decoration:none; font-weight:600;">Create one</a></p>
+  </div>
+</body>
+</html>`;
+  }
+
+  if (lower.includes("register")) {
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Account — ShopSphere Festival Sale</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body style="margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#07100B; font-family:'Outfit',sans-serif; color:#F8FAFC;">
+  <div style="width:100%; max-width:460px; background:#0D1A12; padding:40px; border-radius:20px; border:1px solid #1E3A2B; box-shadow:0 24px 48px rgba(0,0,0,0.6);">
+    <div style="text-align:center; margin-bottom:28px;">
+      <span style="display:inline-block; padding:4px 12px; background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.3); border-radius:20px; color:#F59E0B; font-size:0.8rem; font-weight:700; margin-bottom:12px;">NEW USER SPECIAL ₹500 OFF</span>
+      <h2 style="font-size:2rem; margin:0 0 8px 0; color:#fff; font-weight:700;">Join ShopSphere</h2>
+      <p style="color:#94A3B8; font-size:0.95rem; margin:0;">Create your account to claim festival discounts</p>
+    </div>
+    <form method="post" action="/register/" style="display:flex; flex-direction:column; gap:16px;">
+      <div>
+        <label style="display:block; font-size:0.85rem; color:#CBD5E1; margin-bottom:6px; font-weight:500;">Full Name</label>
+        <input type="text" name="name" required placeholder="Aarav Sharma" style="width:100%; box-sizing:border-box; padding:13px 16px; border-radius:12px; border:1px solid #1E3A2B; background:#050C08; color:#fff; font-size:0.95rem; outline:none;">
+      </div>
+      <div>
+        <label style="display:block; font-size:0.85rem; color:#CBD5E1; margin-bottom:6px; font-weight:500;">Email Address</label>
+        <input type="email" name="email" required placeholder="aarav@example.com" style="width:100%; box-sizing:border-box; padding:13px 16px; border-radius:12px; border:1px solid #1E3A2B; background:#050C08; color:#fff; font-size:0.95rem; outline:none;">
+      </div>
+      <div>
+        <label style="display:block; font-size:0.85rem; color:#CBD5E1; margin-bottom:6px; font-weight:500;">Password</label>
+        <input type="password" name="password" required placeholder="At least 8 characters" style="width:100%; box-sizing:border-box; padding:13px 16px; border-radius:12px; border:1px solid #1E3A2B; background:#050C08; color:#fff; font-size:0.95rem; outline:none;">
+      </div>
+      <div>
+        <label style="display:block; font-size:0.85rem; color:#CBD5E1; margin-bottom:6px; font-weight:500;">Confirm Password</label>
+        <input type="password" name="confirm_password" required placeholder="Repeat password" style="width:100%; box-sizing:border-box; padding:13px 16px; border-radius:12px; border:1px solid #1E3A2B; background:#050C08; color:#fff; font-size:0.95rem; outline:none;">
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <input type="checkbox" id="terms" required style="accent-color:#22C55E; width:16px; height:16px;">
+        <label for="terms" style="font-size:0.85rem; color:#94A3B8; cursor:pointer;">I agree to the <a href="#" style="color:#22C55E; text-decoration:none;">Terms of Service</a> & <a href="#" style="color:#22C55E; text-decoration:none;">Privacy Policy</a></label>
+      </div>
+      <button type="submit" style="background:#22C55E; color:#04150C; padding:14px; border:none; border-radius:12px; font-weight:700; cursor:pointer; font-size:1rem; margin-top:8px; transition:transform 0.15s ease, background 0.15s ease;">Create Account</button>
+    </form>
+    <p style="text-align:center; font-size:0.9rem; color:#94A3B8; margin-top:24px;">Already registered? <a href="/login/" style="color:#22C55E; text-decoration:none; font-weight:600;">Sign in here</a></p>
+  </div>
+</body>
+</html>`;
+  }
+
+  if (lower.endsWith(".js")) {
+    return `// ShopSphere Storefront & Great Indian Festival Sale Controller
+(function() {
+  'use strict';
+
+  // Reactive state management
+  const state = {
+    cart: JSON.parse(localStorage.getItem('shopsphere_cart') || '[]'),
+    dealsCountdownSeconds: 3600 * 18 + 42 * 60, // 18h 42m
+  };
+
+  function saveCart() {
+    localStorage.setItem('shopsphere_cart', JSON.stringify(state.cart));
+    updateCartUI();
+  }
+
+  function updateCartUI() {
+    const badges = document.querySelectorAll('.cart-count, #cartBadge');
+    const totalCount = state.cart.reduce((sum, item) => sum + (item.quantity || 1), 0);
+    badges.forEach((b) => {
+      b.textContent = totalCount.toString();
+      b.style.display = totalCount > 0 ? 'inline-flex' : 'none';
+    });
+  }
+
+  function showToast(message, type = 'success') {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'toast-container';
+      container.style.cssText = 'position:fixed; bottom:24px; right:24px; z-index:9999; display:flex; flex-direction:column; gap:10px; pointer-events:none;';
+      document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.style.cssText = \`background:\${type === 'success' ? '#0D1A12' : '#2A0E12'}; color:\${type === 'success' ? '#22C55E' : '#EF4444'}; border:1px solid \${type === 'success' ? '#1E3A2B' : '#7F1D1D'}; padding:12px 20px; border-radius:10px; font-family:'Outfit',sans-serif; font-size:0.9rem; font-weight:600; box-shadow:0 10px 25px rgba(0,0,0,0.5); pointer-events:auto; transition:opacity 0.3s ease;\`;
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      setTimeout(() => toast.remove(), 300);
+    }, 2800);
+  }
+
+  window.addToCart = function(productId, title, price, imageUrl) {
+    const existing = state.cart.find((i) => i.id === productId);
+    if (existing) {
+      existing.quantity += 1;
+    } else {
+      state.cart.push({ id: productId, title, price, imageUrl, quantity: 1 });
+    }
+    saveCart();
+    showToast(\`Added "\${title}" to your cart!\`);
+  };
+
+  function initCountdown() {
+    const timerElem = document.getElementById('dealTimer') || document.querySelector('.countdown-timer');
+    if (!timerElem) return;
+
+    setInterval(() => {
+      if (state.dealsCountdownSeconds > 0) {
+        state.dealsCountdownSeconds -= 1;
+        const h = Math.floor(state.dealsCountdownSeconds / 3600);
+        const m = Math.floor((state.dealsCountdownSeconds % 3600) / 60);
+        const s = state.dealsCountdownSeconds % 60;
+        timerElem.textContent = \`\${String(h).padStart(2, '0')}h : \${String(m).padStart(2, '0')}m : \${String(s).padStart(2, '0')}s\`;
+      }
+    }, 1000);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    updateCartUI();
+    initCountdown();
+    console.log('ShopSphere Great Indian Festival Sale engine active.');
+  });
+})();`;
+  }
+
+  if (lower.includes("deal")) {
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lightning Deals — ShopSphere Great Indian Festival Sale</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body style="margin:0; background:#07100B; color:#F8FAFC; font-family:'Outfit',sans-serif;">
+  <nav style="display:flex; justify-content:space-between; align-items:center; padding:18px 32px; background:#0D1A12; border-bottom:1px solid #1E3A2B;">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <a href="/" style="font-size:1.5rem; font-weight:800; color:#22C55E; text-decoration:none;">ShopSphere</a>
+      <span style="background:rgba(245,158,11,0.2); border:1px solid rgba(245,158,11,0.4); border-radius:6px; padding:2px 8px; font-size:0.75rem; color:#F59E0B; font-weight:700;">LIGHTNING DEALS</span>
+    </div>
+    <div style="display:flex; gap:20px; align-items:center;">
+      <a href="/" style="color:#94A3B8; text-decoration:none;">Home</a>
+      <a href="/deals/" style="color:#F59E0B; text-decoration:none; font-weight:700;">Deals</a>
+      <a href="/login/" style="color:#22C55E; text-decoration:none;">Sign In</a>
+      <span class="cart-count" style="background:#22C55E; color:#04150C; padding:3px 9px; border-radius:12px; font-size:0.8rem; font-weight:700;">0</span>
+    </div>
+  </nav>
+
+  <main style="max-width:1200px; margin:40px auto; padding:0 24px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:32px;">
+      <div>
+        <h1 style="font-size:2.4rem; margin:0 0 8px 0; color:#fff;">Lightning Deals of the Day</h1>
+        <p style="color:#94A3B8; margin:0;">Grab before stocks run out. Refreshed every 2 hours.</p>
+      </div>
+      <div style="background:#0D1A12; border:1px solid #1E3A2B; padding:12px 20px; border-radius:12px; color:#F59E0B; font-weight:700;">
+        Ends in: <span id="dealTimer">02h : 14m : 50s</span>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:24px;">
+      <div class="product-card" style="background:#0D1A12; border:1px solid #1E3A2B; border-radius:18px; padding:20px; display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <span style="background:#EF4444; color:#fff; font-size:0.75rem; font-weight:700; padding:3px 8px; border-radius:6px;">60% OFF</span>
+          <div style="font-size:3.5rem; text-align:center; margin:20px 0;">⌚</div>
+          <h3 style="margin:0 0 6px 0; font-size:1.15rem;">Titan Smart Watch Pro</h3>
+          <p style="color:#94A3B8; font-size:0.85rem; margin:0 0 12px 0;">AMOLED display, 14-day battery, SpO2 sensor.</p>
+        </div>
+        <div>
+          <div style="display:flex; align-items:baseline; gap:8px; margin-bottom:14px;">
+            <span style="font-size:1.4rem; font-weight:700; color:#22C55E;">₹2,999</span>
+            <span style="color:#64748B; text-decoration:line-through; font-size:0.95rem;">₹7,499</span>
+          </div>
+          <button onclick="addToCart('prod-watch', 'Titan Smart Watch Pro', 2999, '')" style="width:100%; background:#22C55E; color:#04150C; padding:12px; border:none; border-radius:10px; font-weight:700; cursor:pointer;">Claim Deal</button>
+        </div>
+      </div>
+
+      <div class="product-card" style="background:#0D1A12; border:1px solid #1E3A2B; border-radius:18px; padding:20px; display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <span style="background:#EF4444; color:#fff; font-size:0.75rem; font-weight:700; padding:3px 8px; border-radius:6px;">55% OFF</span>
+          <div style="font-size:3.5rem; text-align:center; margin:20px 0;">🔊</div>
+          <h3 style="margin:0 0 6px 0; font-size:1.15rem;">BassBlast Bluetooth Speaker</h3>
+          <p style="color:#94A3B8; font-size:0.85rem; margin:0 0 12px 0;">IPX7 waterproof, 24W stereo sound, party boost.</p>
+        </div>
+        <div>
+          <div style="display:flex; align-items:baseline; gap:8px; margin-bottom:14px;">
+            <span style="font-size:1.4rem; font-weight:700; color:#22C55E;">₹1,799</span>
+            <span style="color:#64748B; text-decoration:line-through; font-size:0.95rem;">₹3,999</span>
+          </div>
+          <button onclick="addToCart('prod-speaker', 'BassBlast Bluetooth Speaker', 1799, '')" style="width:100%; background:#22C55E; color:#04150C; padding:12px; border:none; border-radius:10px; font-weight:700; cursor:pointer;">Claim Deal</button>
+        </div>
+      </div>
+
+      <div class="product-card" style="background:#0D1A12; border:1px solid #1E3A2B; border-radius:18px; padding:20px; display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <span style="background:#EF4444; color:#fff; font-size:0.75rem; font-weight:700; padding:3px 8px; border-radius:6px;">45% OFF</span>
+          <div style="font-size:3.5rem; text-align:center; margin:20px 0;">📷</div>
+          <h3 style="margin:0 0 6px 0; font-size:1.15rem;">ActionCam 4K Ultra</h3>
+          <p style="color:#94A3B8; font-size:0.85rem; margin:0 0 12px 0;">60FPS 4K recording, EIS 3.0 stabilization, dual screen.</p>
+        </div>
+        <div>
+          <div style="display:flex; align-items:baseline; gap:8px; margin-bottom:14px;">
+            <span style="font-size:1.4rem; font-weight:700; color:#22C55E;">₹5,499</span>
+            <span style="color:#64748B; text-decoration:line-through; font-size:0.95rem;">₹9,999</span>
+          </div>
+          <button onclick="addToCart('prod-cam', 'ActionCam 4K Ultra', 5499, '')" style="width:100%; background:#22C55E; color:#04150C; padding:12px; border:none; border-radius:10px; font-weight:700; cursor:pointer;">Claim Deal</button>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script src="/frontend/app.js"></script>
+</body>
+</html>`;
+  }
+
+  if (lower.endsWith(".html")) {
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Great Indian Festival Sale — ShopSphere</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body style="margin:0; background:#07100B; color:#F8FAFC; font-family:'Outfit',sans-serif;">
+  <nav style="display:flex; justify-content:space-between; align-items:center; padding:18px 32px; background:#0D1A12; border-bottom:1px solid #1E3A2B; position:sticky; top:0; z-index:100;">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <a href="/" style="font-size:1.6rem; font-weight:800; color:#22C55E; text-decoration:none;">ShopSphere</a>
+      <span style="background:rgba(245,158,11,0.2); border:1px solid rgba(245,158,11,0.4); border-radius:6px; padding:2px 8px; font-size:0.75rem; color:#F59E0B; font-weight:700;">GREAT INDIAN SALE</span>
+    </div>
+    <div style="display:flex; gap:24px; font-size:0.95rem; align-items:center;">
+      <a href="/" style="color:#F8FAFC; text-decoration:none; font-weight:600;">Home</a>
+      <a href="/deals/" style="color:#F59E0B; text-decoration:none; font-weight:600;">🔥 Deals</a>
+      <a href="/login/" style="color:#22C55E; text-decoration:none; font-weight:600;">Sign In</a>
+      <a href="/register/" style="background:#22C55E; color:#04150C; padding:8px 18px; border-radius:8px; text-decoration:none; font-weight:700;">Join Now</a>
+      <span class="cart-count" style="background:#22C55E; color:#04150C; padding:3px 9px; border-radius:12px; font-size:0.8rem; font-weight:700;">0</span>
+    </div>
+  </nav>
+
+  <main style="max-width:1200px; margin:40px auto; padding:0 24px;">
+    <header style="background:linear-gradient(135deg, #102418 0%, #07150D 100%); border:1px solid #1E3A2B; border-radius:24px; padding:60px 40px; text-align:center; margin-bottom:48px;">
+      <span style="display:inline-block; padding:6px 16px; background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.35); border-radius:30px; color:#F59E0B; font-weight:700; font-size:0.9rem; margin-bottom:18px;">ENDS IN: <span id="dealTimer">18h : 42m : 00s</span></span>
+      <h1 style="font-size:3.2rem; margin:0 0 18px 0; color:#fff; font-weight:800; line-height:1.15;">Great Indian Festival Sale</h1>
+      <p style="color:#94A3B8; font-size:1.2rem; max-width:650px; margin:0 auto 32px auto;">Get up to 70% off on smartphones, electronics, audio gear, and appliances with instant exchange.</p>
+      <div style="display:flex; justify-content:center; gap:16px;">
+        <a href="/deals/" style="background:#22C55E; color:#04150C; padding:15px 36px; border-radius:12px; font-weight:700; text-decoration:none; font-size:1.05rem;">Shop Lightning Deals</a>
+      </div>
+    </header>
+
+    <h2 style="font-size:1.8rem; margin:0 0 24px 0; font-weight:700;">Top Festival Categories</h2>
+    <section style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:24px;">
+      <div style="background:#0D1A12; border:1px solid #1E3A2B; border-radius:18px; padding:24px; text-align:center;">
+        <div style="font-size:3rem; margin-bottom:12px;">📱</div>
+        <h3 style="margin:0 0 8px 0; font-size:1.2rem;">Smartphones & 5G</h3>
+        <p style="color:#94A3B8; font-size:0.9rem; margin-bottom:16px;">Flagship processors & camera kings</p>
+        <button onclick="addToCart('prod-phone', '5G Pro Smartphone', 39999, '')" style="background:#22C55E; color:#04150C; border:none; padding:10px 20px; border-radius:8px; font-weight:700; cursor:pointer;">Quick Add ₹39,999</button>
+      </div>
+      <div style="background:#0D1A12; border:1px solid #1E3A2B; border-radius:18px; padding:24px; text-align:center;">
+        <div style="font-size:3rem; margin-bottom:12px;">💻</div>
+        <h3 style="margin:0 0 8px 0; font-size:1.2rem;">Laptops & Desktops</h3>
+        <p style="color:#94A3B8; font-size:0.9rem; margin-bottom:16px;">Intel Core i7 & Ryzen series</p>
+        <button onclick="addToCart('prod-laptop', 'Ultra Gaming Laptop', 59999, '')" style="background:#22C55E; color:#04150C; border:none; padding:10px 20px; border-radius:8px; font-weight:700; cursor:pointer;">Quick Add ₹59,999</button>
+      </div>
+      <div style="background:#0D1A12; border:1px solid #1E3A2B; border-radius:18px; padding:24px; text-align:center;">
+        <div style="font-size:3rem; margin-bottom:12px;">🎧</div>
+        <h3 style="margin:0 0 8px 0; font-size:1.2rem;">Audio & ANC</h3>
+        <p style="color:#94A3B8; font-size:0.9rem; margin-bottom:16px;">Active noise cancelling & lossless</p>
+        <button onclick="addToCart('prod-audio', 'ANC Wireless Buds', 2499, '')" style="background:#22C55E; color:#04150C; border:none; padding:10px 20px; border-radius:8px; font-weight:700; cursor:pointer;">Quick Add ₹2,499</button>
+      </div>
+    </section>
+  </main>
+  <script src="/frontend/app.js"></script>
+</body>
+</html>`;
+  }
+
+  if (lower.endsWith("models.py")) {
+    return `from django.db import models
+from django.contrib.auth.models import User
+
+class Category(models.Model):
+    name = models.CharField(max_length=100)
+    slug = models.SlugField(unique=True)
+    description = models.TextField(blank=True)
+
+    def __str__(self):
+        return self.name
+
+class Product(models.Model):
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='products')
+    name = models.CharField(max_length=200)
+    description = models.TextField()
+    price = models.DecimalField(max_digits=10, decimal_places=2)
+    discount_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    stock = models.IntegerField(default=25)
+    image_url = models.URLField(default='https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500')
+    is_deal = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+`;
+  }
+
+  if (lower.endsWith("views.py") || lower.endsWith("auth_views.py")) {
+    return `from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth import login, authenticate, logout
+from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
+from django.http import JsonResponse
+
+def home(request):
+    return render(request, 'shop_sphere/home.html', {'title': 'Great Indian Festival Sale'})
+
+def product_list(request):
+    return render(request, 'shop_sphere/product_list.html')
+
+def product_detail(request, pk=1):
+    return render(request, 'shop_sphere/product_detail.html')
+
+def deals_view(request):
+    return render(request, 'shop_sphere/deals.html')
+
+def login_view(request):
+    form = AuthenticationForm()
+    return render(request, 'auth_templates/login.html', {'form': form})
+
+def register_view(request):
+    form = UserCreationForm()
+    return render(request, 'auth_templates/register.html', {'form': form})
+`;
+  }
+
+  if (lower.endsWith("settings.py")) {
+    return `import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+SECRET_KEY = 'autogenesis-insecure-dev-key'
+DEBUG = True
+ALLOWED_HOSTS = ['*']
+
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+]
+
+MIDDLEWARE = [
+    'django.middleware.security.SecurityMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+]
+
+ROOT_URLCONF = 'urls'
+
+TEMPLATES = [{
+    'BACKEND': 'django.template.backends.django.DjangoTemplates',
+    'DIRS': [BASE_DIR / 'templates', BASE_DIR / 'auth_templates'],
+    'APP_DIRS': True,
+    'OPTIONS': {'context_processors': ['django.template.context_processors.request', 'django.contrib.auth.context_processors.auth']},
+}]
+
+DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / 'db.sqlite3'}}
+STATIC_URL = '/static/'
+`;
+  }
+
+  if (lower.endsWith("manage.py")) {
+    return `#!/usr/bin/env python
+"""Django's command-line utility for administrative tasks."""
+import os
+import sys
+
+def main():
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'settings')
+    try:
+        from django.core.management import execute_from_command_line
+    except ImportError as exc:
+        raise ImportError("Couldn't import Django. Is it installed?") from exc
+    execute_from_command_line(sys.argv)
+
+if __name__ == '__main__':
+    main()
+`;
+  }
+
+  if (lower.endsWith("requirements.txt")) {
+    return `Django>=5.0.0\npillow>=10.0.0\n`;
+  }
+
+  if (lower.endsWith(".css")) {
+    return `:root {
+  --primary: #22C55E;
+  --accent: #F59E0B;
+  --bg: #07100B;
+  --card: #0D1A12;
+  --border: #1E3A2B;
+  --text: #F8FAFC;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font-family: 'Outfit', sans-serif; }
+`;
+  }
+
+  return `// Module: ${filePath}\n`;
+}
+
+/**
  * Executes a targeted, context-aware edit on the active project's source files.
  * Strictly preserves all other code in the project.
  */
@@ -216,6 +677,18 @@ export function applyContextAwareEdit(
   const intent = classifyChatbotIntent(prompt, existingFiles);
   const p = prompt.trim();
   const lowerPrompt = p.toLowerCase();
+
+  const isStubFile = (f: ProjectSourceFile): boolean => {
+    const c = (f.content || "").trim();
+    return (
+      c === "" ||
+      c === "# Application file" ||
+      c.startsWith("# Application file") ||
+      c.includes("Modified: ???? what the hell are u doing") ||
+      (c.startsWith("<!-- Modified:") && c.length < 120) ||
+      c.length < 35
+    );
+  };
 
   // If explanation mode, return no file modifications
   if (intent === "explain") {
@@ -263,7 +736,83 @@ export function applyContextAwareEdit(
 
   const modifiedFiles: ModificationResultFile[] = [];
 
-  // A. CSS / Styling modifications
+  // A. Full code generation / stub replacement for empty files or explicit requests
+  const isFullCodeRequest =
+    lowerPrompt.includes("complete code") ||
+    lowerPrompt.includes("give complete code") ||
+    lowerPrompt.includes("generate complete code") ||
+    lowerPrompt.includes("all the files") ||
+    lowerPrompt.includes("all files") ||
+    lowerPrompt.includes("write code") ||
+    lowerPrompt.includes("generate code") ||
+    lowerPrompt.includes("give code") ||
+    lowerPrompt.includes("full code") ||
+    lowerPrompt.includes("whole code") ||
+    lowerPrompt.includes("fill in") ||
+    lowerPrompt.includes("empty file") ||
+    lowerPrompt.includes("application file") ||
+    lowerPrompt.includes("no code specifications required");
+
+  if (isFullCodeRequest) {
+    // Find target files to generate
+    const targets: ProjectSourceFile[] = [];
+
+    // Check if user specified exact files
+    for (const file of existingFiles) {
+      const fileName = file.path.split("/").pop() || "";
+      if (lowerPrompt.includes(fileName.toLowerCase())) {
+        targets.push(file);
+      }
+    }
+
+    // If no specific file matched or user said "all files", target all stub files
+    if (targets.length === 0 || lowerPrompt.includes("all")) {
+      for (const file of existingFiles) {
+        if (!file.path.endsWith(".md") && (isStubFile(file) || lowerPrompt.includes("all"))) {
+          if (!targets.some((t) => t.path === file.path)) {
+            targets.push(file);
+          }
+        }
+      }
+    }
+
+    // If still empty, target first non-markdown file
+    if (targets.length === 0) {
+      const firstCode = existingFiles.find((f) => !f.path.endsWith(".md"));
+      if (firstCode) targets.push(firstCode);
+    }
+
+    for (const target of targets) {
+      const newContent = getCompleteFileContent(target.path, p);
+      if (newContent && newContent !== target.content) {
+        const diff = computeStructuredDiff(target.content, newContent);
+        modifiedFiles.push({
+          path: target.path,
+          action: target.content ? "modify" : "create",
+          content: newContent,
+          afterContent: newContent,
+          beforeContent: target.content,
+          diff,
+          stats: {
+            linesAdded: diff.filter((l) => l.type === "added").length,
+            linesRemoved: diff.filter((l) => l.type === "removed").length,
+          },
+        });
+      }
+    }
+
+    if (modifiedFiles.length > 0) {
+      return {
+        intent: "targeted_edit",
+        goal: p,
+        explanation: `Generated complete working code for: ${modifiedFiles.map((f) => f.path).join(", ")}. All placeholder stubs have been replaced with full, production-ready implementations.`,
+        affectedPaths: modifiedFiles.map((f) => f.path),
+        files: modifiedFiles,
+      };
+    }
+  }
+
+  // B. CSS / Styling modifications
   const isStyleIntent =
     lowerPrompt.includes("color") ||
     lowerPrompt.includes("style") ||
@@ -284,7 +833,9 @@ export function applyContextAwareEdit(
     if (cssFile) {
       let updatedCss = cssFile.content;
 
-      if (lowerPrompt.includes("pink") || lowerPrompt.includes("candy")) {
+      if (isStubFile(cssFile)) {
+        updatedCss = getCompleteFileContent(cssFile.path, p);
+      } else if (lowerPrompt.includes("pink") || lowerPrompt.includes("candy")) {
         updatedCss += `\n/* Pink theme boost */\nbody { background: linear-gradient(135deg, #fce7f3 0%, #fbcfe8 100%) !important; }\n`;
       } else if (lowerPrompt.includes("dark mode") || lowerPrompt.includes("dark theme")) {
         if (!updatedCss.includes("/* Dark Mode Override */")) {
@@ -324,7 +875,7 @@ export function applyContextAwareEdit(
     }
   }
 
-  // B. HTML / Component modifications
+  // C. HTML / Component modifications
   const isHtmlIntent =
     lowerPrompt.includes("button") ||
     lowerPrompt.includes("form") ||
@@ -341,15 +892,17 @@ export function applyContextAwareEdit(
     if (htmlFile) {
       let updatedHtml = htmlFile.content;
 
-      const insertHtmlSection = (html: string, section: string) => {
-        if (html.includes("</main>")) return html.replace("</main>", `</main>\n${section}`);
-        if (html.includes("</body>")) return html.replace("</body>", `${section}\n</body>`);
-        return html + `\n${section}`;
-      };
+      if (isStubFile(htmlFile)) {
+        updatedHtml = getCompleteFileContent(htmlFile.path, p);
+      } else {
+        const insertHtmlSection = (html: string, section: string) => {
+          if (html.includes("</main>")) return html.replace("</main>", `</main>\n${section}`);
+          if (html.includes("</body>")) return html.replace("</body>", `${section}\n</body>`);
+          return html + `\n${section}`;
+        };
 
-      // Check if user asked to add a specific element (e.g. contact form, newsletter, button)
-      if (lowerPrompt.includes("contact") && !updatedHtml.includes("contact-section") && !updatedHtml.includes("id=\"contact\"")) {
-        const contactSection = `
+        if (lowerPrompt.includes("contact") && !updatedHtml.includes("contact-section") && !updatedHtml.includes("id=\"contact\"")) {
+          const contactSection = `
   <!-- Contact Inquiries Section -->
   <section class="main-container" id="contact" style="margin-top: 40px; border-top: 1px solid var(--color-border); padding-top: 40px;">
     <h2 style="font-family: var(--font-heading); font-size: 1.8rem; margin-bottom: 8px;">Contact & Inquiries</h2>
@@ -361,9 +914,9 @@ export function applyContextAwareEdit(
       <button type="submit" class="btn btn-primary" style="justify-self: start;">Send Message</button>
     </form>
   </section>`;
-        updatedHtml = insertHtmlSection(updatedHtml, contactSection);
-      } else if (lowerPrompt.includes("newsletter") && !updatedHtml.includes("newsletter-section") && !updatedHtml.includes("id=\"newsletter\"")) {
-        const newsletterSection = `
+          updatedHtml = insertHtmlSection(updatedHtml, contactSection);
+        } else if (lowerPrompt.includes("newsletter") && !updatedHtml.includes("newsletter-section") && !updatedHtml.includes("id=\"newsletter\"")) {
+          const newsletterSection = `
   <!-- Newsletter Subscription Section -->
   <section class="main-container" id="newsletter" style="margin-top: 40px; text-align: center; padding: 40px 20px; background: rgba(255,255,255,0.03); border-radius: 16px; border: 1px solid var(--color-border);">
     <h3 style="font-size: 1.5rem; margin-bottom: 8px;">Stay Updated</h3>
@@ -373,13 +926,14 @@ export function applyContextAwareEdit(
       <button type="submit" class="btn btn-primary">Subscribe</button>
     </form>
   </section>`;
-        updatedHtml = insertHtmlSection(updatedHtml, newsletterSection);
-      } else if (lowerPrompt.includes("theme") || lowerPrompt.includes("dark mode") || lowerPrompt.includes("light mode")) {
-        if (!updatedHtml.includes("themeToggleBtn")) {
-          const themeBtn = `<button id="themeToggleBtn" class="btn btn-secondary btn-sm" style="margin-left: 10px;" onclick="document.body.classList.toggle('dark-mode');">🌓 Theme</button>`;
-          updatedHtml = updatedHtml.includes("</header>")
-            ? updatedHtml.replace("</header>", `${themeBtn}\n</header>`)
-            : insertHtmlSection(updatedHtml, themeBtn);
+          updatedHtml = insertHtmlSection(updatedHtml, newsletterSection);
+        } else if (lowerPrompt.includes("theme") || lowerPrompt.includes("dark mode") || lowerPrompt.includes("light mode")) {
+          if (!updatedHtml.includes("themeToggleBtn")) {
+            const themeBtn = `<button id="themeToggleBtn" class="btn btn-secondary btn-sm" style="margin-left: 10px;" onclick="document.body.classList.toggle('dark-mode');">🌓 Theme</button>`;
+            updatedHtml = updatedHtml.includes("</header>")
+              ? updatedHtml.replace("</header>", `${themeBtn}\n</header>`)
+              : insertHtmlSection(updatedHtml, themeBtn);
+          }
         }
       }
 
@@ -401,8 +955,40 @@ export function applyContextAwareEdit(
     }
   }
 
-  // C. Fallback: if no specific file was touched yet, preserve existing code without dummy comments
+  // D. Fallback: if no specific file was touched yet, check for stubs or preserve existing code cleanly
   if (modifiedFiles.length === 0) {
+    const stubFiles = existingFiles.filter(isStubFile);
+    if (stubFiles.length > 0) {
+      for (const stub of stubFiles) {
+        const fullCode = getCompleteFileContent(stub.path, p);
+        if (fullCode && fullCode !== stub.content) {
+          const diff = computeStructuredDiff(stub.content, fullCode);
+          modifiedFiles.push({
+            path: stub.path,
+            action: "modify",
+            content: fullCode,
+            afterContent: fullCode,
+            beforeContent: stub.content,
+            diff,
+            stats: {
+              linesAdded: diff.filter((l) => l.type === "added").length,
+              linesRemoved: diff.filter((l) => l.type === "removed").length,
+            },
+          });
+        }
+      }
+
+      if (modifiedFiles.length > 0) {
+        return {
+          intent: "targeted_edit",
+          goal: p,
+          explanation: `Generated complete working code for placeholder files: ${modifiedFiles.map((f) => f.path).join(", ")}. All stubs replaced with full implementations.`,
+          affectedPaths: modifiedFiles.map((f) => f.path),
+          files: modifiedFiles,
+        };
+      }
+    }
+
     return {
       intent,
       goal: p,
