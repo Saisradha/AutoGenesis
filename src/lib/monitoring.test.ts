@@ -8,7 +8,7 @@
  * 4. No secret values appear in expected public configs
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ─── Analytics Tests ──────────────────────────────────────────────────────────
 
@@ -99,21 +99,27 @@ describe("Analytics utility", () => {
 // ─── Sentry Tests ─────────────────────────────────────────────────────────────
 
 describe("Sentry utility", () => {
-  it("captureAppError() does not throw when DSN is not configured", async () => {
-    // Unset DSN environment variable
-    const originalDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
-    delete process.env.NEXT_PUBLIC_SENTRY_DSN;
+  const originalPublicDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+  const originalDsn = process.env.SENTRY_DSN;
 
+  beforeEach(() => {
+    delete process.env.NEXT_PUBLIC_SENTRY_DSN;
+    delete process.env.SENTRY_DSN;
+  });
+
+  afterEach(() => {
+    if (originalPublicDsn !== undefined) process.env.NEXT_PUBLIC_SENTRY_DSN = originalPublicDsn;
+    if (originalDsn !== undefined) process.env.SENTRY_DSN = originalDsn;
+  });
+
+  it("captureAppError() does not throw when DSN is not configured", async () => {
     const { captureAppError } = await import("@/lib/sentry");
     expect(() =>
       captureAppError(new Error("test error"), { operation: "test" })
     ).not.toThrow();
-
-    process.env.NEXT_PUBLIC_SENTRY_DSN = originalDsn;
   });
 
   it("captureAuthError() does not throw when DSN is not configured", async () => {
-    delete process.env.NEXT_PUBLIC_SENTRY_DSN;
     const { captureAuthError } = await import("@/lib/sentry");
     expect(() =>
       captureAuthError(new Error("auth error"), { operation: "signInWithPassword" })
@@ -121,7 +127,6 @@ describe("Sentry utility", () => {
   });
 
   it("captureAIError() does not throw when DSN is not configured", async () => {
-    delete process.env.NEXT_PUBLIC_SENTRY_DSN;
     const { captureAIError } = await import("@/lib/sentry");
     expect(() =>
       captureAIError(new Error("ai error"), "project-123", "orchestrate")
@@ -129,7 +134,6 @@ describe("Sentry utility", () => {
   });
 
   it("setSentryUser() and clearSentryUser() do not throw", async () => {
-    delete process.env.NEXT_PUBLIC_SENTRY_DSN;
     const { setSentryUser, clearSentryUser } = await import("@/lib/sentry");
     expect(() => setSentryUser("user-abc-123")).not.toThrow();
     expect(() => clearSentryUser()).not.toThrow();
