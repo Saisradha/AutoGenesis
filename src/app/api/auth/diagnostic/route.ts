@@ -25,6 +25,7 @@ export async function GET() {
     );
   }
 
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
   const startTime = Date.now();
   try {
     const healthTarget = `${supabaseUrl}/auth/v1/health`;
@@ -34,6 +35,7 @@ export async function GET() {
     const res = await fetch(healthTarget, {
       signal: controller.signal,
       cache: "no-store",
+      headers: anonKey ? { apikey: anonKey } : undefined,
     });
     clearTimeout(timeoutId);
 
