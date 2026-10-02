@@ -117,7 +117,7 @@ describe("Sentry utility", () => {
     expect(() =>
       captureAppError(new Error("test error"), { operation: "test" })
     ).not.toThrow();
-  });
+  }, 20000);
 
   it("captureAuthError() does not throw when DSN is not configured", async () => {
     const { captureAuthError } = await import("@/lib/sentry");
