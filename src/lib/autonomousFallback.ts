@@ -1456,15 +1456,13 @@ body {
   }
 
   const isRomantic =
-    prompt.includes("girlfriend") ||
-    prompt.includes("boyfriend") ||
-    prompt.includes("miss you") ||
-    prompt.includes("love") ||
-    prompt.includes("romantic") ||
-    prompt.includes("valentine") ||
-    prompt.includes("anniversary") ||
-    prompt.includes("wedding") ||
-    prompt.includes("crush");
+    !prompt.includes("food") &&
+    !prompt.includes("restaurant") &&
+    !prompt.includes("eat") &&
+    !prompt.includes("game") &&
+    !prompt.includes("movie") &&
+    (/\b(girlfriend|boyfriend|love letter|valentine)\b/i.test(prompt) ||
+      (/\b(miss you|romantic)\b/i.test(prompt) && !prompt.includes("code")));
 
   if (isRomantic) {
     return {
@@ -3422,12 +3420,13 @@ WonderPlay-Game-Land/
   }
 
   const isRomantic =
-    p.includes("girlfriend") ||
-    p.includes("boyfriend") ||
-    p.includes("miss you") ||
-    p.includes("love") ||
-    p.includes("romantic") ||
-    p.includes("valentine");
+    !p.includes("food") &&
+    !p.includes("restaurant") &&
+    !p.includes("eat") &&
+    !p.includes("game") &&
+    !p.includes("movie") &&
+    (/\b(girlfriend|boyfriend|love letter|valentine)\b/i.test(p) ||
+      (/\b(miss you|romantic)\b/i.test(p) && !p.includes("code")));
 
   if (isRomantic) {
     return `# Product Requirements Document (PRD)

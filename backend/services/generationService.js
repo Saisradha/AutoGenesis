@@ -2292,15 +2292,15 @@ body {
   }
 
   const isRomantic =
-    rawPrompt.toLowerCase().includes("girlfriend") ||
-    rawPrompt.toLowerCase().includes("boyfriend") ||
-    rawPrompt.toLowerCase().includes("miss you") ||
-    rawPrompt.toLowerCase().includes("love") ||
-    rawPrompt.toLowerCase().includes("romantic") ||
-    rawPrompt.toLowerCase().includes("valentine") ||
-    rawPrompt.toLowerCase().includes("anniversary") ||
-    rawPrompt.toLowerCase().includes("wedding") ||
-    rawPrompt.toLowerCase().includes("crush");
+    !rawPrompt.toLowerCase().includes("food") &&
+    !rawPrompt.toLowerCase().includes("restaurant") &&
+    !rawPrompt.toLowerCase().includes("eat") &&
+    !rawPrompt.toLowerCase().includes("order") &&
+    (rawPrompt.toLowerCase().includes("girlfriend") ||
+      rawPrompt.toLowerCase().includes("boyfriend") ||
+      rawPrompt.toLowerCase().includes("love letter") ||
+      rawPrompt.toLowerCase().includes("valentine") ||
+      (rawPrompt.toLowerCase().includes("miss you") && !rawPrompt.toLowerCase().includes("code")));
 
   if (isRomantic) {
     return {

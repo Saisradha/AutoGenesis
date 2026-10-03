@@ -322,20 +322,21 @@ Write clean, highly detailed Markdown without wrapper code block fences around t
 function detectPlannerDomain(prompt = "") {
   const p = prompt.toLowerCase();
   if (
-    p.includes("girlfriend") ||
-    p.includes("boyfriend") ||
-    p.includes("miss you") ||
-    p.includes("love") ||
-    p.includes("romantic") ||
-    p.includes("valentine") ||
-    p.includes("anniversary") ||
-    p.includes("wedding") ||
-    p.includes("proposal") ||
-    p.includes("crush") ||
-    p.includes("relationship") ||
-    p.includes("heart")
+    p.includes("chicken") ||
+    p.includes("burger") ||
+    p.includes("pizza") ||
+    p.includes("restaurant") ||
+    p.includes("cafe") ||
+    p.includes("food") ||
+    p.includes("dining") ||
+    p.includes("bakery") ||
+    p.includes("cluck") ||
+    p.includes("eat") ||
+    p.includes("order") ||
+    p.includes("menu") ||
+    p.includes("delivery")
   ) {
-    return "romantic";
+    return "food";
   }
   if (
     p.includes("cricket") ||
@@ -348,19 +349,6 @@ function detectPlannerDomain(prompt = "") {
     return "sports";
   }
   if (
-    p.includes("chicken") ||
-    p.includes("burger") ||
-    p.includes("pizza") ||
-    p.includes("restaurant") ||
-    p.includes("cafe") ||
-    p.includes("food") ||
-    p.includes("dining") ||
-    p.includes("bakery") ||
-    p.includes("cluck")
-  ) {
-    return "food";
-  }
-  if (
     p.includes("movie") ||
     p.includes("cinema") ||
     p.includes("film") ||
@@ -369,6 +357,18 @@ function detectPlannerDomain(prompt = "") {
     p.includes("video")
   ) {
     return "entertainment";
+  }
+  if (
+    !p.includes("food") &&
+    !p.includes("eat") &&
+    !p.includes("restaurant") &&
+    (p.includes("girlfriend") ||
+      p.includes("boyfriend") ||
+      p.includes("love letter") ||
+      p.includes("valentine") ||
+      (p.includes("miss you") && !p.includes("code")))
+  ) {
+    return "romantic";
   }
   return "general";
 }

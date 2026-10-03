@@ -333,9 +333,15 @@ function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
 
   const isRomanticDomain = (promptText.includes("girlfriend") ||
                            promptText.includes("boyfriend") ||
+                           promptText.includes("love letter") ||
                            promptText.includes("romantic") ||
                            promptText.includes("miss you") ||
-                           existingHtml.includes("Dearest Love")) && !promptText.includes("car") && !promptText.includes("vehicle");
+                           existingHtml.includes("Dearest Love")) &&
+                           !promptText.includes("food") &&
+                           !promptText.includes("restaurant") &&
+                           !promptText.includes("eat") &&
+                           !promptText.includes("car") &&
+                           !promptText.includes("vehicle");
 
   let fileChanges = [];
 
