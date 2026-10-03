@@ -6,6 +6,7 @@ import { generateProjectWithLLM, type LLMStreamEvent } from "@/lib/ai/llmProvide
 import { validateGeneratedProject } from "@/lib/ai/codeValidator";
 import { runSelfRepairLoop } from "@/lib/ai/repairEngine";
 import { createGenerationIdentity } from "@/lib/ai/fingerprint";
+import { TransactionalGenerationWorkspace } from "@/lib/ai/transactionalWorkspace";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -111,22 +112,36 @@ function streamDirectLLMGeneration(
           validation = repairResult.finalValidation;
         }
 
-        // 4. Output final results
-        if (validation.valid) {
+        // 4. Transactional Generation Workspace Quality Gate (Contract, Stack, Semantic Relevance, Provenance)
+        const workspace = new TransactionalGenerationWorkspace({
+          projectId: projectId || "anonymous",
+          generationId,
+          userId: userId || "anonymous",
+          prompt,
+          framework,
+          provider: "openrouter",
+          model: finalProject.modelUsed || "openai/gpt-4o-mini",
+        });
+        workspace.stageFiles(finalProject.files);
+
+        const qualityGate = workspace.verifyAndPromote();
+
+        if (qualityGate.passed && qualityGate.promotedFiles) {
           sendEvent({
             type: "complete",
             projectName: finalProject.projectName,
             description: finalProject.description,
             steps: finalProject.steps,
-            files: finalProject.files,
+            files: qualityGate.promotedFiles,
             model: finalProject.modelUsed,
             generationId,
             promptHash,
+            provenance: qualityGate.provenance,
           });
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         } else {
-          // Rule #14: Never fake success or fall back to templates
-          const errorMsg = `Code generation failed validation: ${validation.issues.map((i) => i.message).join("; ")}`;
+          // Non-negotiable: Never fake success or fall back to templates
+          const errorMsg = `Code generation quality gate failed: ${qualityGate.error}`;
           sendEvent({
             type: "error",
             stage: "failed",
