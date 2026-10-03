@@ -5,8 +5,10 @@ import { extractRequirements } from "@/lib/ai/stackDetector";
 import { generateProjectWithLLM, type LLMStreamEvent } from "@/lib/ai/llmProvider";
 import { validateGeneratedProject } from "@/lib/ai/codeValidator";
 import { runSelfRepairLoop } from "@/lib/ai/repairEngine";
+import { createGenerationIdentity } from "@/lib/ai/fingerprint";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 /**
  * Executes direct serverless LLM generation pipeline with streaming SSE,
@@ -26,7 +28,9 @@ function streamDirectLLMGeneration(
   correlationId?: string
 ) {
   const encoder = new TextEncoder();
-  const generationId = correlationId || `gen_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  const identity = createGenerationIdentity(projectId || "anonymous", prompt, correlationId);
+  const generationId = identity.generationId;
+  const promptHash = identity.promptHash;
   const spec = extractRequirements(prompt, framework);
 
   const stream = new ReadableStream({
@@ -117,6 +121,7 @@ function streamDirectLLMGeneration(
             files: finalProject.files,
             model: finalProject.modelUsed,
             generationId,
+            promptHash,
           });
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         } else {
@@ -127,6 +132,7 @@ function streamDirectLLMGeneration(
             stage: "failed",
             message: errorMsg,
             generationId,
+            promptHash,
           });
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         }
