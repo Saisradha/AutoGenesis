@@ -15,6 +15,7 @@ import { createProjectPreviewBlobUrl, bundleProjectFiles } from "@/lib/projectPr
 import { trackAIGenerationStarted, trackAIGenerationCompleted, trackAIGenerationFailed, trackAIGenerationRetried, trackWorkspaceOpened } from "@/lib/analytics";
 import { captureAIError, addSentryBreadcrumb } from "@/lib/sentry";
 import { generatePromptPRD, generatePromptPlan } from "@/lib/domainAwarePlanner";
+import { createGenerationIdentity } from "@/lib/ai/fingerprint";
 
 import type { Project } from "@/types/project";
 import type { ProjectFile, UnsavedFile } from "@/types/file";
@@ -846,11 +847,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     if (!trimmed) return;
 
     const generationStartTime = Date.now();
-    const correlationId = `corr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const identity = createGenerationIdentity(project.id, trimmed);
+    const correlationId = identity.generationId;
 
     setIsGenerating(true);
     setTerminalTab("terminal");
-    addLog(`Initiating generation pipeline for prompt: "${trimmed}"`, "info");
+    addLog(`Initiating isolated generation pipeline [GenID: ${identity.generationId.slice(0, 8)}...] for prompt: "${trimmed}"`, "info");
     addLog(`Targeting selected framework: ${project.framework}`, "reasoning");
 
     trackAIGenerationStarted({
@@ -861,6 +863,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     addSentryBreadcrumb("Initial AI project generation started", "ai", "info", {
       project_id: project.id,
       framework: project.framework,
+      generationId: identity.generationId,
+      promptHash: identity.promptHash,
     });
 
     try {
@@ -873,6 +877,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       for await (const event of generateProject(trimmed, project.framework, {
         projectId: project.id,
         userId: project.user_id,
+        generationId: identity.generationId,
+        promptHash: identity.promptHash,
       })) {
         if (event.type === "status") {
           addLog(event.message || "", event.stage === "planning" ? "reasoning" : "info");
@@ -888,84 +894,87 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         }
       }
 
-      if (generatedFiles.length > 0) {
-        // Merge planning documents into workspace files alongside generated code
-        const planningDocs: UnsavedFile[] = [];
-        if (prompt) planningDocs.push({ path: "Prompt.md", content: prompt });
-        if (prdContent) planningDocs.push({ path: "PRD.md", content: prdContent });
-        if (implementationPlanContent) planningDocs.push({ path: "ImplementationPlan.md", content: implementationPlanContent });
-
-        const allFilesToSave = [...planningDocs, ...generatedFiles];
-        addLog(`Synchronizing ${allFilesToSave.length} workspace files...`, "info");
-        const saved = await batchUpsertFiles(supabase, project.id, allFilesToSave, project.user_id);
-        setFiles(saved);
-
-        const entry = saved.find(
-          (f) =>
-            f.path === "src/app/page.tsx" ||
-            f.path === "src/App.tsx" ||
-            f.path === "App.tsx" ||
-            f.path === "index.html"
-        ) || saved[0];
-
-        setOpenFilePaths([entry.path]);
-        setActiveFilePath(entry.path);
-
-        // Auto-expand dirs
-        const dirs = new Set<string>();
-        saved.forEach((f) => {
-          const parts = f.path.split("/");
-          if (parts.length > 1) dirs.add(parts[0]);
-        });
-        setExpandedDirs(dirs);
-
-        await updateProjectStatus(supabase, project.id, "completed");
-        setProject((prev) => ({ ...prev, status: "completed" }));
-        addLog("Workspace updated successfully.", "success");
-
-        trackAIGenerationCompleted({
-          project_id: project.id,
-          agent_mode: "initial-generation",
-          file_count: saved.length,
-          duration_ms: Date.now() - generationStartTime,
-          correlation_id: correlationId,
-        });
-
-        // Sync & auto-commit AI generation
-        triggerAutoSync(`feat: AI generated project - ${trimmed}`, saved);
+      if (!generatedFiles || generatedFiles.length === 0) {
+        throw new Error("AI code generation did not produce any valid files. Please retry generation.");
       }
+
+      // Merge planning documents into workspace files alongside generated code
+      const planningDocs: UnsavedFile[] = [];
+      if (prompt) planningDocs.push({ path: "Prompt.md", content: prompt });
+      if (prdContent) planningDocs.push({ path: "PRD.md", content: prdContent });
+      if (implementationPlanContent) planningDocs.push({ path: "ImplementationPlan.md", content: implementationPlanContent });
+
+      const allFilesToSave = [...planningDocs, ...generatedFiles];
+      addLog(`Synchronizing ${allFilesToSave.length} workspace files...`, "info");
+      const saved = await batchUpsertFiles(supabase, project.id, allFilesToSave, project.user_id);
+      setFiles(saved);
+
+      const entry = saved.find(
+        (f) =>
+          f.path === "src/app/page.tsx" ||
+          f.path === "src/App.tsx" ||
+          f.path === "App.tsx" ||
+          f.path === "app/main.py" ||
+          f.path === "main.py" ||
+          f.path === "index.html"
+      ) || saved[0];
+
+      setOpenFilePaths([entry.path]);
+      setActiveFilePath(entry.path);
+
+      // Auto-expand dirs
+      const dirs = new Set<string>();
+      saved.forEach((f) => {
+        const parts = f.path.split("/");
+        if (parts.length > 1) dirs.add(parts[0]);
+      });
+      setExpandedDirs(dirs);
+
+      await updateProjectStatus(supabase, project.id, "completed");
+      setProject((prev) => ({ ...prev, status: "completed" }));
+      addLog("Workspace updated successfully.", "success");
+
+      trackAIGenerationCompleted({
+        project_id: project.id,
+        agent_mode: "initial-generation",
+        file_count: saved.length,
+        duration_ms: Date.now() - generationStartTime,
+        correlation_id: correlationId,
+      });
+
+      // Sync & auto-commit AI generation
+      triggerAutoSync(`feat: AI generated project - ${trimmed}`, saved);
     } catch (err: unknown) {
       const isAbort =
         err instanceof Error &&
         (err.name === "AbortError" ||
           err.message.toLowerCase().includes("aborted") ||
-          err.message.toLowerCase().includes("cancelled"));
+          err.message.toLowerCase().includes("cancelled") ||
+          err.message.toLowerCase().includes("timed out"));
 
-      const errMsg = err instanceof Error ? err.message : "AI generation stream went offline or failed.";
+      const errMsg = isAbort
+        ? "AI code generation stream was interrupted or timed out. Click Retry Generation below to synthesize again."
+        : (err instanceof Error ? err.message : "AI generation stream went offline or failed.");
 
-      if (isAbort) {
-        addLog("Generation stream was cancelled or timed out.", "info");
-      } else {
-        console.error(err);
-        addLog(`[AI OFFLINE / DISCONNECT] ${errMsg}`, "error");
-        await updateProjectStatus(supabase, project.id, "failed");
-        setProject((prev) => ({ ...prev, status: "failed" }));
+      console.error(err);
+      addLog(`[AI GENERATION FAILED] ${errMsg}`, "error");
+      await updateProjectStatus(supabase, project.id, "failed");
+      setProject((prev) => ({ ...prev, status: "failed" }));
 
-        trackAIGenerationFailed({
-          project_id: project.id,
-          agent_mode: "initial-generation",
-          error_type: err instanceof Error ? err.name : "UnknownError",
-          duration_ms: Date.now() - generationStartTime,
-          correlation_id: correlationId,
-        });
-        captureAIError(err, project.id, "generate", { correlationId, agentMode: "initial-generation" });
+      trackAIGenerationFailed({
+        project_id: project.id,
+        agent_mode: "initial-generation",
+        error_type: err instanceof Error ? err.name : "UnknownError",
+        duration_ms: Date.now() - generationStartTime,
+        correlation_id: correlationId,
+      });
+      captureAIError(err, project.id, "generate", { correlationId, agentMode: "initial-generation" });
 
-        // Trigger error alert modal with retry option
-        setGenerationErrorMessage(errMsg);
-        setGenerationErrorStage("Code Generation");
-        setRetryHandler(() => () => handleGenerateProject());
-        setIsGenerationErrorOpen(true);
-      }
+      // Trigger error alert modal with fresh retry option
+      setGenerationErrorMessage(errMsg);
+      setGenerationErrorStage("Code Generation");
+      setRetryHandler(() => () => handleGenerateProject());
+      setIsGenerationErrorOpen(true);
     } finally {
       setIsGenerating(false);
     }

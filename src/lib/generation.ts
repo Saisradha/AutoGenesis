@@ -10,6 +10,8 @@ export interface GenerationEvent {
   projectName?: string;
   description?: string;
   model?: string;
+  generationId?: string;
+  promptHash?: string;
 }
 
 /**
@@ -22,7 +24,13 @@ export interface GenerationEvent {
 export async function* generateProject(
   prompt: string,
   framework?: string,
-  options?: { projectId?: string; userId?: string }
+  options?: {
+    projectId?: string;
+    userId?: string;
+    generationId?: string;
+    promptHash?: string;
+    signal?: AbortSignal;
+  }
 ): AsyncGenerator<GenerationEvent> {
   let response: Response;
   try {
@@ -30,11 +38,14 @@ export async function* generateProject(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       cache: "no-store",
+      signal: options?.signal,
       body: JSON.stringify({
         prompt,
         framework,
         projectId: options?.projectId,
         userId: options?.userId,
+        generationId: options?.generationId,
+        promptHash: options?.promptHash,
       }),
     });
   } catch (err) {
