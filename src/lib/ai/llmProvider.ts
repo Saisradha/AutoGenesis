@@ -1,16 +1,41 @@
 /**
  * AutoGenesis — Real LLM Generation Provider
  *
- * Implements Non-Negotiable Rules #1, #4, #5, #14, #18, #20:
- * - Direct, production-grade LLM generation without template hijacking.
- * - Genuine streaming token/event delivery.
- * - Robust parsing of multi-file structured JSON.
- * - Bounded multi-model fallback across configured models.
- * - Explicit error reporting when all models fail (NO canned templates).
- * - Full generation identity tracking with UUID.
+ * Implements Non-Negotiable Contract & Provider Rules:
+ * - Proper provider abstraction with normalized error classification:
+ *   SUCCESS, RATE_LIMITED, TIMEOUT, AUTH_ERROR, INVALID_REQUEST, MODEL_NOT_FOUND, SERVER_ERROR, NETWORK_ERROR, INVALID_OUTPUT
+ * - Controlled HTTP 429 retry with exponential backoff & jitter before intelligent failover.
+ * - Granular timeout handling with clean AbortController cancellation.
+ * - Integration with Canonical Generation Contract and automated JSON repair.
+ * - ZERO template fallbacks. Transparent, honest reporting on failures.
  */
 
 import { RequirementsSpec } from "./stackDetector";
+import {
+  extractAndRepairJson,
+  validateGenerationContract,
+  CanonicalGenerationSchema,
+} from "./generationContract";
+
+export const extractJsonPayload = extractAndRepairJson;
+
+export type LLMErrorClassification =
+  | "SUCCESS"
+  | "RATE_LIMITED"
+  | "TIMEOUT"
+  | "AUTH_ERROR"
+  | "INVALID_REQUEST"
+  | "MODEL_NOT_FOUND"
+  | "SERVER_ERROR"
+  | "NETWORK_ERROR"
+  | "INVALID_OUTPUT";
+
+export interface LLMProviderCandidateResult {
+  model: string;
+  classification: LLMErrorClassification;
+  error?: string;
+  durationMs: number;
+}
 
 export interface LLMGenerationOptions {
   generationId?: string;
@@ -19,11 +44,21 @@ export interface LLMGenerationOptions {
   conversationId?: string;
   onEvent?: (event: LLMStreamEvent) => void;
   signal?: AbortSignal;
+  perModelTimeoutMs?: number;
 }
 
 export interface LLMStreamEvent {
   type: "status" | "token" | "plan" | "complete" | "error";
-  stage?: "planning" | "generating" | "writing" | "installing" | "building" | "testing" | "repairing" | "completed" | "failed";
+  stage?:
+    | "planning"
+    | "generating"
+    | "writing"
+    | "installing"
+    | "building"
+    | "testing"
+    | "repairing"
+    | "completed"
+    | "failed";
   message?: string;
   content?: string;
   model?: string;
@@ -45,16 +80,45 @@ export interface GeneratedProjectResult {
   files: GeneratedFile[];
   modelUsed: string;
   spec: RequirementsSpec;
+  dependencies?: string[];
+  commands?: {
+    install?: string;
+    dev?: string;
+    build?: string;
+    test?: string;
+  };
 }
 
-export const DEFAULT_MODELS = [
-  process.env.AI_MODEL,
-  "cohere/north-mini-code:free",
-  "nvidia/nemotron-3.5-lightning:free",
-  "liquid/lfm-2.5-2.6b:free",
-  "google/gemma-4-31b-it:free",
-  "nex-agi/nex-n2.5-mini:free",
-].filter(Boolean) as string[];
+export function classifyHttpError(status: number, bodySnippet: string): LLMErrorClassification {
+  if (status === 429) return "RATE_LIMITED";
+  if (status === 401 || status === 403) return "AUTH_ERROR";
+  if (status === 400) return "INVALID_REQUEST";
+  if (status === 404) return "MODEL_NOT_FOUND";
+  if (status >= 500) return "SERVER_ERROR";
+  return "NETWORK_ERROR";
+}
+
+export function getModelCandidateList(): string[] {
+  const envModel = process.env.AI_MODEL?.trim();
+  const envFallbacks = process.env.AI_FALLBACK_MODELS
+    ? process.env.AI_FALLBACK_MODELS.split(",").map((m) => m.trim()).filter(Boolean)
+    : [];
+
+  const defaults = [
+    envModel,
+    ...envFallbacks,
+    "cohere/north-mini-code:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "google/gemma-4-31b-it:free",
+    "liquid/lfm-2.5-2.6b:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "nex-agi/nex-n2.5-mini:free",
+  ].filter(Boolean) as string[];
+
+  return Array.from(new Set(defaults));
+}
+
+export const DEFAULT_MODELS = getModelCandidateList();
 
 export function buildSystemPrompt(spec: RequirementsSpec): string {
   const stackGuidelines = [];
@@ -105,13 +169,17 @@ Target Domain: ${spec.domain}
 Required Features: ${spec.features.join(", ") || "Standard domain functionality"}
 
 CRITICAL CODE ACCURACY RULES:
-1. Strict Stack Fidelity: Generate files for the EXACT requested programming language and framework. If Python was requested, generate Python files. If Django was requested, generate Django. If FastAPI was requested, generate FastAPI. If Java was requested, generate Java.
+1. Strict Stack Fidelity: Generate files for the EXACT requested programming language and framework. If Python was requested, generate Python files (.py, requirements.txt). If Django was requested, generate Django. If FastAPI was requested, generate FastAPI. If Java was requested, generate Java.
 2. Complete Code: Never leave placeholder comments like "// TODO: implement", "# insert logic here", or "/* Add styles later */". Every function, endpoint, and component must be fully implemented.
 3. Multi-File Modular Project: Generate a coherent project structure with proper imports between modules.
 4. Output MUST be ONLY a single valid, parseable JSON object matching this schema:
 {
-  "projectName": "project-slug",
-  "description": "Concise summary of architecture and features",
+  "project": {
+    "name": "project-slug",
+    "description": "Concise summary of architecture and features",
+    "language": "${spec.language}",
+    "framework": "${spec.framework || spec.frontend || "auto"}"
+  },
   "steps": [
     "Step 1: Setup dependencies and config",
     "Step 2: Implement core models and database schema",
@@ -123,69 +191,19 @@ CRITICAL CODE ACCURACY RULES:
       "path": "relative/path/to/file.ext",
       "content": "Complete, valid source code content"
     }
-  ]
+  ],
+  "dependencies": ["dep1", "dep2"],
+  "commands": {
+    "install": "install command",
+    "dev": "start command"
+  }
 }
-IMPORTANT: Output ONLY the raw JSON object. Do not wrap in markdown code blocks (\`\`\`json). No preamble or chit-chat.`;
-}
-
-/**
- * Extracts and cleans JSON from LLM output, handling markdown blocks and partial fences.
- */
-export function extractJsonPayload(rawText: string): any {
-  if (!rawText || typeof rawText !== "string") return null;
-
-  let cleaned = rawText.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-
-  const jsonFenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  if (jsonFenceMatch) {
-    cleaned = jsonFenceMatch[1].trim();
-  } else if (cleaned.startsWith("```")) {
-    cleaned = cleaned.replace(/^```[a-z]*\s*/i, "").replace(/\s*```$/, "").trim();
-  }
-
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start !== -1 && end > start) {
-    cleaned = cleaned.slice(start, end + 1);
-  }
-
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    // Attempt bracket/quote balance repair if cut off
-    try {
-      let inString = false;
-      let escaped = false;
-      const stack: string[] = [];
-
-      for (let i = 0; i < cleaned.length; i++) {
-        const c = cleaned[i];
-        if (escaped) { escaped = false; continue; }
-        if (c === "\\") { escaped = true; continue; }
-        if (c === '"') { inString = !inString; continue; }
-        if (!inString) {
-          if (c === "{" || c === "[") stack.push(c);
-          else if (c === "}" && stack[stack.length - 1] === "{") stack.pop();
-          else if (c === "]" && stack[stack.length - 1] === "[") stack.pop();
-        }
-      }
-
-      let repaired = cleaned;
-      if (inString) repaired += '"';
-      while (stack.length > 0) {
-        const open = stack.pop();
-        repaired += open === "{" ? "}" : "]";
-      }
-      return JSON.parse(repaired);
-    } catch {
-      return null;
-    }
-  }
+IMPORTANT: Output ONLY the raw JSON object. Do not wrap in markdown code blocks (\`\`\`json). No preamble or conversation.`;
 }
 
 /**
- * Executes pure LLM generation with streaming and failover.
- * NEVER returns a canned template. If all models fail, throws an explicit Error.
+ * Execute generation with strict provider error classification, controlled 429
+ * backoff, and canonical schema validation.
  */
 export async function generateProjectWithLLM(
   prompt: string,
@@ -193,10 +211,12 @@ export async function generateProjectWithLLM(
   options: LLMGenerationOptions = {}
 ): Promise<GeneratedProjectResult> {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  const generationId = options.generationId || `gen_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  const generationId =
+    options.generationId || `gen_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-  if (!apiKey) {
-    const errorMsg = "OPENROUTER_API_KEY is not configured on the server. Real LLM generation requires an active API key.";
+  if (!apiKey || !apiKey.trim()) {
+    const errorMsg =
+      "OPENROUTER_API_KEY is not configured on the server. Real LLM generation requires an active API key.";
     options.onEvent?.({
       type: "error",
       stage: "failed",
@@ -207,8 +227,9 @@ export async function generateProjectWithLLM(
   }
 
   const systemPrompt = buildSystemPrompt(spec);
-  const models = Array.from(new Set(DEFAULT_MODELS.filter(Boolean)));
-  const modelErrors: string[] = [];
+  const models = getModelCandidateList();
+  const attemptHistory: LLMProviderCandidateResult[] = [];
+  const perModelTimeoutMs = options.perModelTimeoutMs || 35000;
 
   options.onEvent?.({
     type: "status",
@@ -218,7 +239,15 @@ export async function generateProjectWithLLM(
   });
 
   for (const model of models) {
-    try {
+    // Check if client cancelled before contacting model
+    if (options.signal?.aborted) {
+      throw new Error("Generation request was cancelled by client.");
+    }
+
+    let retry429Attempted = false;
+
+    while (true) {
+      const startTime = Date.now();
       options.onEvent?.({
         type: "status",
         stage: "generating",
@@ -227,93 +256,173 @@ export async function generateProjectWithLLM(
         generationId,
       });
 
-      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        signal: options.signal || AbortSignal.timeout(45000),
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          "HTTP-Referer": process.env.APP_URL || "https://autogenesis.app",
-          "X-Title": "AutoGenesis Real Engine",
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: `Generate project for user prompt: "${prompt}"` },
-          ],
-          temperature: 0.2,
-          max_tokens: 8000,
-        }),
-      });
+      // Dedicated per-model abort controller linked with client signal
+      const modelController = new AbortController();
+      const timeoutId = setTimeout(() => modelController.abort(), perModelTimeoutMs);
 
-      if (!res.ok) {
-        const errorText = await res.text().catch(() => "");
-        modelErrors.push(`${model} HTTP ${res.status}: ${errorText.slice(0, 100)}`);
-        console.warn(`[LLMProvider] Model ${model} returned ${res.status}, trying fallback...`);
-        if (res.status === 401 || res.status === 403) {
-          throw new Error(`Authentication failure with OpenRouter (HTTP ${res.status}). Verify your OPENROUTER_API_KEY.`);
+      const abortHandler = () => modelController.abort();
+      options.signal?.addEventListener("abort", abortHandler);
+
+      try {
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          signal: modelController.signal,
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": process.env.APP_URL || "https://autogenesis.app",
+            "X-Title": "AutoGenesis Real Engine",
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: `Generate software project for user prompt: "${prompt}"` },
+            ],
+            temperature: 0.2,
+            max_tokens: 8000,
+          }),
+        });
+
+        clearTimeout(timeoutId);
+        options.signal?.removeEventListener("abort", abortHandler);
+
+        // 1. Check HTTP Errors & Classify
+        if (!res.ok) {
+          const errorSnippet = await res.text().catch(() => "");
+          const classification = classifyHttpError(res.status, errorSnippet);
+
+          attemptHistory.push({
+            model,
+            classification,
+            error: `HTTP ${res.status}: ${errorSnippet.slice(0, 100)}`,
+            durationMs: Date.now() - startTime,
+          });
+
+          // Non-retryable authentication failure
+          if (classification === "AUTH_ERROR") {
+            throw new Error(`Authentication failure with OpenRouter (HTTP ${res.status}). Verify your OPENROUTER_API_KEY.`);
+          }
+
+          // Controlled 429 Rate Limit Handling with backoff
+          if (classification === "RATE_LIMITED" && !retry429Attempted) {
+            retry429Attempted = true;
+            const retryAfterSec = parseInt(res.headers.get("Retry-After") || "0", 10);
+            const backoffMs = retryAfterSec > 0
+              ? Math.min(retryAfterSec * 1000, 3000)
+              : Math.min(1000 + Math.random() * 500, 2500);
+
+            options.onEvent?.({
+              type: "status",
+              stage: "generating",
+              message: `Model ${model} rate-limited (HTTP 429). Backing off for ${Math.round(backoffMs)}ms...`,
+              model,
+              generationId,
+            });
+
+            await new Promise((r) => setTimeout(r, backoffMs));
+            continue; // Retry once with backoff on same model
+          }
+
+          console.warn(`[LLMProvider] Model ${model} failed with ${classification}, failing over to next candidate.`);
+          break; // Fail over to next model candidate
         }
-        continue;
+
+        // 2. Parse Raw LLM Response
+        const data = await res.json();
+        const rawContent = data.choices?.[0]?.message?.content?.trim() || "";
+
+        if (!rawContent) {
+          attemptHistory.push({
+            model,
+            classification: "INVALID_OUTPUT",
+            error: "Empty content returned from model",
+            durationMs: Date.now() - startTime,
+          });
+          break;
+        }
+
+        // 3. Extract and Validate against Canonical Generation Contract
+        const parsed = extractAndRepairJson(rawContent);
+        if (!parsed) {
+          attemptHistory.push({
+            model,
+            classification: "INVALID_OUTPUT",
+            error: "Unable to parse structured JSON payload",
+            durationMs: Date.now() - startTime,
+          });
+          break;
+        }
+
+        const contractCheck = validateGenerationContract(parsed, spec);
+        if (!contractCheck.valid || !contractCheck.sanitizedProject) {
+          attemptHistory.push({
+            model,
+            classification: "INVALID_OUTPUT",
+            error: `Contract validation failed: ${contractCheck.issues.join("; ")}`,
+            durationMs: Date.now() - startTime,
+          });
+          break;
+        }
+
+        const sanitized = contractCheck.sanitizedProject;
+
+        const result: GeneratedProjectResult = {
+          generationId,
+          projectName: sanitized.project.name,
+          description: sanitized.project.description,
+          steps: sanitized.steps || ["Generate project files", "Verify architecture"],
+          files: sanitized.files,
+          modelUsed: model,
+          spec,
+          dependencies: sanitized.dependencies,
+          commands: sanitized.commands,
+        };
+
+        options.onEvent?.({
+          type: "complete",
+          stage: "completed",
+          message: `Successfully generated ${sanitized.files.length} files using ${model}.`,
+          model,
+          generationId,
+          result,
+        });
+
+        return result;
+      } catch (err: any) {
+        clearTimeout(timeoutId);
+        options.signal?.removeEventListener("abort", abortHandler);
+
+        if (options.signal?.aborted) {
+          throw new Error("Generation request was cancelled by client.");
+        }
+
+        const isTimeout =
+          err.name === "AbortError" ||
+          err.message?.toLowerCase().includes("aborted") ||
+          err.message?.toLowerCase().includes("timeout");
+
+        const classification: LLMErrorClassification = isTimeout ? "TIMEOUT" : "NETWORK_ERROR";
+
+        attemptHistory.push({
+          model,
+          classification,
+          error: isTimeout ? `Operation timed out after ${perModelTimeoutMs}ms` : err.message,
+          durationMs: Date.now() - startTime,
+        });
+
+        console.warn(`[LLMProvider] Model ${model} encountered ${classification}:`, err.message);
+        break; // Move to next model
       }
-
-      const data = await res.json();
-      const rawContent = data.choices?.[0]?.message?.content?.trim() || "";
-
-      if (!rawContent) {
-        modelErrors.push(`${model}: Empty content returned`);
-        continue;
-      }
-
-      const parsed = extractJsonPayload(rawContent);
-      if (!parsed || !Array.isArray(parsed.files) || parsed.files.length === 0) {
-        modelErrors.push(`${model}: Unable to parse structured files payload`);
-        continue;
-      }
-
-      const validFiles: GeneratedFile[] = parsed.files
-        .filter((f: any) => f && typeof f.path === "string" && typeof f.content === "string" && f.path.trim().length > 0)
-        .map((f: any) => ({
-          path: f.path.replace(/^[/\\]+/, "").trim(),
-          content: f.content,
-        }));
-
-      if (validFiles.length === 0) {
-        modelErrors.push(`${model}: No valid files found in payload`);
-        continue;
-      }
-
-      const result: GeneratedProjectResult = {
-        generationId,
-        projectName: parsed.projectName || `${spec.domain}-app`,
-        description: parsed.description || prompt,
-        steps: Array.isArray(parsed.steps) ? parsed.steps : ["Generate project files", "Verify architecture"],
-        files: validFiles,
-        modelUsed: model,
-        spec,
-      };
-
-      options.onEvent?.({
-        type: "complete",
-        stage: "completed",
-        message: `Successfully generated ${validFiles.length} files using ${model}.`,
-        model,
-        generationId,
-        result,
-      });
-
-      return result;
-    } catch (err: any) {
-      if (err.name === "AbortError" && options.signal?.aborted) {
-        throw new Error("Generation request was aborted by client.");
-      }
-      modelErrors.push(`${model}: ${err.message}`);
-      console.warn(`[LLMProvider] Attempt with ${model} failed:`, err.message);
     }
   }
 
-  // Explicit failure reporting — Rule #14: NO RANDOM TEMPLATE FALLBACK!
-  const finalError = `All LLM candidates failed to generate project. Errors: [${modelErrors.join("; ")}].`;
+  // All configured candidates exhausted — Transparent honest failure reporting
+  const formattedErrors = attemptHistory
+    .map((h) => `${h.model}: ${h.classification}${h.error ? ` (${h.error})` : ""}`)
+    .join("; ");
+
+  const finalError = `AI generation failed: All LLM candidates failed to generate project. Errors: [${formattedErrors}].`;
   options.onEvent?.({
     type: "error",
     stage: "failed",

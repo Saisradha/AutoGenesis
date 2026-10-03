@@ -77,22 +77,41 @@ export function extractAndRepairJson(raw: string): any {
   } catch (err1) {
     // Controlled JSON repair attempt:
     try {
-      // Fix unescaped newlines inside strings or trailing commas
-      let repaired = text
-        .replace(/,\s*([}\]])/g, "$1") // Remove trailing commas
-        .replace(/\/\*[\s\S]*?\*\/|([^:]|^)\/\/.*$/gm, "$1"); // Strip comments
+      // Fix trailing commas and comments
+      let cleaned = text
+        .replace(/,\s*([}\]])/g, "$1")
+        .replace(/\/\*[\s\S]*?\*\/|([^:]|^)\/\/.*$/gm, "$1");
 
-      // Balance braces if truncated slightly
-      const openBraces = (repaired.match(/{/g) || []).length;
-      const closeBraces = (repaired.match(/}/g) || []).length;
-      if (openBraces > closeBraces) {
-        repaired += "}".repeat(openBraces - closeBraces);
+      let inString = false;
+      let escaped = false;
+      const stack: string[] = [];
+
+      for (let i = 0; i < cleaned.length; i++) {
+        const c = cleaned[i];
+        if (escaped) {
+          escaped = false;
+          continue;
+        }
+        if (c === "\\") {
+          escaped = true;
+          continue;
+        }
+        if (c === '"') {
+          inString = !inString;
+          continue;
+        }
+        if (!inString) {
+          if (c === "{" || c === "[") stack.push(c);
+          else if (c === "}" && stack[stack.length - 1] === "{") stack.pop();
+          else if (c === "]" && stack[stack.length - 1] === "[") stack.pop();
+        }
       }
 
-      const openBrackets = (repaired.match(/\[/g) || []).length;
-      const closeBrackets = (repaired.match(/\]/g) || []).length;
-      if (openBrackets > closeBrackets) {
-        repaired += "]".repeat(openBrackets - closeBrackets);
+      let repaired = cleaned;
+      if (inString) repaired += '"';
+      while (stack.length > 0) {
+        const open = stack.pop();
+        repaired += open === "{" ? "}" : "]";
       }
 
       return JSON.parse(repaired);
