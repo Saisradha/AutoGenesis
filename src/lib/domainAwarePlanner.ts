@@ -24,13 +24,62 @@ export interface DomainMetadata {
 
 export function detectDetailedDomain(prompt: string, framework = "auto"): DomainMetadata {
   const p = prompt.toLowerCase();
+  const f = framework.toLowerCase();
 
-  // 1. Food / Restaurant / Dining (Check FIRST so "I love food" is never classified as romance)
+  // 1. Python / Backend Services (Check first to enforce Technology Stack Fidelity)
+  const isPython =
+    p.includes("python") ||
+    p.includes("fastapi") ||
+    p.includes("flask") ||
+    p.includes("django") ||
+    f.includes("python") ||
+    f.includes("fastapi") ||
+    f.includes("django");
+
+  if (isPython) {
+    const isFastAPI = p.includes("fastapi") || f.includes("fastapi") || !p.includes("django");
+    const domainDesc = p.includes("restaurant") || p.includes("food") ? "Restaurant Ordering Service" : "Backend Microservice";
+    return {
+      domain: "python-backend",
+      title: isFastAPI ? `Python FastAPI ${domainDesc}` : `Python Web ${domainDesc}`,
+      summary: `A production-grade Python backend engineered with clean architecture, typed data models, asynchronous request handling, and comprehensive OpenAPI documentation for ${prompt}.`,
+      personas: [
+        { role: "API Consumer / Frontend Client", desc: "Requires predictable REST endpoints, rapid response times, and consistent error schemas." },
+        { role: "DevOps & Platform Engineer", desc: "Expects standard dependency manifests, health probes, Docker support, and structured logging." },
+      ],
+      featuresP0: [
+        "Asynchronous REST API Endpoints with strict input validation and response schemas",
+        "Data persistence layer with repository pattern and schema migrations",
+        "System health probes (`/health`, `/ready`) and operational telemetry",
+        "Comprehensive configuration management using environment variables",
+      ],
+      featuresP1: [
+        "Authentication & JWT authorization middleware with role verification",
+        "In-memory caching layer with Redis integration",
+        "Automated unit & integration test suite with pytest",
+      ],
+      architecture: [
+        "FastAPI / ASGI application with Uvicorn server runtime",
+        "Pydantic v2 data models for rigorous schema validation and serialization",
+        "Dependency injection pattern for decoupled database and service layers",
+      ],
+      fileMap: [
+        "app/main.py              # Application entrypoint, FastAPI initialization, middleware",
+        "app/routes/api.py        # Core REST route controllers and request handlers",
+        "app/models/schemas.py    # Pydantic request/response schema definitions",
+        "app/services/core.py     # Domain business logic and repository operations",
+        "requirements.txt         # Production and development Python dependencies",
+        "README.md                # Setup, virtual environment, and execution guide",
+      ],
+    };
+  }
+
+  // 2. Food / Restaurant / Dining (Check before romance so 'I love food' is never romance)
   if (
     p.includes("food") ||
     p.includes("restaurant") ||
     p.includes("order") ||
-    p.includes("eat") ||
+    /\b(eat|eating|eats|eaten)\b/i.test(p) ||
     p.includes("menu") ||
     p.includes("dining") ||
     p.includes("cafe") ||
@@ -70,50 +119,6 @@ export function detectDetailedDomain(prompt: string, framework = "auto"): Domain
         "style.css                # Warm appetizing design tokens, glassmorphic cart, responsive grid",
         "script.js                # Menu state manager, cart calculator, filter listeners",
         "assets/                  # Food photography and cuisine icons",
-      ],
-    };
-  }
-
-  // 2. Python / Backend Services
-  const isPython =
-    p.includes("python") ||
-    p.includes("fastapi") ||
-    p.includes("flask") ||
-    p.includes("django");
-
-  if (isPython) {
-    const isFastAPI = p.includes("fastapi") || !p.includes("django");
-    return {
-      domain: "python-backend",
-      title: isFastAPI ? "Python FastAPI Microservice Architecture" : "Python Web Application",
-      summary: `A production-grade Python backend engineered with clean architecture, typed data models, asynchronous request handling, and comprehensive OpenAPI documentation.`,
-      personas: [
-        { role: "API Consumer / Frontend Client", desc: "Requires predictable REST endpoints, rapid response times, and consistent error schemas." },
-        { role: "DevOps & Platform Engineer", desc: "Expects standard dependency manifests, health probes, Docker support, and structured logging." },
-      ],
-      featuresP0: [
-        "Asynchronous REST API Endpoints with strict input validation and response schemas",
-        "Data persistence layer with repository pattern and schema migrations",
-        "System health probes (`/health`, `/ready`) and operational telemetry",
-        "Comprehensive configuration management using environment variables",
-      ],
-      featuresP1: [
-        "Authentication & JWT authorization middleware with role verification",
-        "In-memory caching layer with Redis integration",
-        "Automated unit & integration test suite with pytest",
-      ],
-      architecture: [
-        "FastAPI / ASGI application with Uvicorn server runtime",
-        "Pydantic v2 data models for rigorous schema validation and serialization",
-        "Dependency injection pattern for decoupled database and service layers",
-      ],
-      fileMap: [
-        "app/main.py              # Application entrypoint, FastAPI initialization, middleware",
-        "app/routes/api.py        # Core REST route controllers and request handlers",
-        "app/models/schemas.py    # Pydantic request/response schema definitions",
-        "app/services/core.py     # Domain business logic and repository operations",
-        "requirements.txt         # Production and development Python dependencies",
-        "README.md                # Setup, virtual environment, and execution guide",
       ],
     };
   }

@@ -2294,7 +2294,7 @@ body {
   const isRomantic =
     !rawPrompt.toLowerCase().includes("food") &&
     !rawPrompt.toLowerCase().includes("restaurant") &&
-    !rawPrompt.toLowerCase().includes("eat") &&
+    !/\b(eat|eating|eats|eaten)\b/i.test(rawPrompt) &&
     !rawPrompt.toLowerCase().includes("order") &&
     (rawPrompt.toLowerCase().includes("girlfriend") ||
       rawPrompt.toLowerCase().includes("boyfriend") ||

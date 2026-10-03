@@ -9,6 +9,7 @@
 
 export interface RequirementsSpec {
   language: string;
+  framework?: string;
   backend?: string;
   frontend?: string;
   database?: string;
@@ -150,6 +151,7 @@ export function extractRequirements(prompt: string, frameworkHint?: string): Req
 
   return {
     language,
+    framework: backend || frontend || (hint !== "auto" && hint ? hint : undefined),
     backend,
     frontend,
     database,

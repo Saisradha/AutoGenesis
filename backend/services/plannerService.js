@@ -331,7 +331,7 @@ function detectPlannerDomain(prompt = "") {
     p.includes("dining") ||
     p.includes("bakery") ||
     p.includes("cluck") ||
-    p.includes("eat") ||
+    /\b(eat|eating|eats|eaten)\b/i.test(p) ||
     p.includes("order") ||
     p.includes("menu") ||
     p.includes("delivery")
@@ -360,7 +360,7 @@ function detectPlannerDomain(prompt = "") {
   }
   if (
     !p.includes("food") &&
-    !p.includes("eat") &&
+    !/\b(eat|eating|eats|eaten)\b/i.test(p) &&
     !p.includes("restaurant") &&
     (p.includes("girlfriend") ||
       p.includes("boyfriend") ||

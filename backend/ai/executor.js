@@ -339,7 +339,7 @@ function generateAutonomousTaskExecution(projectId, task, mode = "edit") {
                            existingHtml.includes("Dearest Love")) &&
                            !promptText.includes("food") &&
                            !promptText.includes("restaurant") &&
-                           !promptText.includes("eat") &&
+                           !/\b(eat|eating|eats|eaten)\b/i.test(promptText) &&
                            !promptText.includes("car") &&
                            !promptText.includes("vehicle");
 
@@ -1130,3 +1130,4 @@ module.exports = {
   executePlanTask,
   generateAutonomousTaskExecution,
 };
+

@@ -1458,7 +1458,7 @@ body {
   const isRomantic =
     !prompt.includes("food") &&
     !prompt.includes("restaurant") &&
-    !prompt.includes("eat") &&
+    !/\b(eat|eating|eats|eaten)\b/i.test(prompt) &&
     !prompt.includes("game") &&
     !prompt.includes("movie") &&
     (/\b(girlfriend|boyfriend|love letter|valentine)\b/i.test(prompt) ||
@@ -3422,7 +3422,7 @@ WonderPlay-Game-Land/
   const isRomantic =
     !p.includes("food") &&
     !p.includes("restaurant") &&
-    !p.includes("eat") &&
+    !/\b(eat|eating|eats|eaten)\b/i.test(p) &&
     !p.includes("game") &&
     !p.includes("movie") &&
     (/\b(girlfriend|boyfriend|love letter|valentine)\b/i.test(p) ||
