@@ -67,6 +67,7 @@ const aiContext = require("./ai/context");
 const aiOrchestrator = require("./ai/orchestrator");
 const aiPatcher = require("./ai/patcher");
 const terminalService = require("./services/terminal");
+const { isLocalTerminalAllowed, requireLocalTerminal, TERMINAL_DISABLED } = require("./middleware/localTerminal");
 const redisService = require("./services/redisService");
 const { generationRepository } = require("./services/generationStateRepository");
 const { projectLockService } = require("./services/projectLockService");
@@ -1287,7 +1288,7 @@ app.post("/api/ai/memory", (req, res) => {
 });
 
 // ── REST API: POST /api/terminal/run (SSE Streaming) ────────────────
-app.post("/api/terminal/run", (req, res) => {
+app.post("/api/terminal/run", requireLocalTerminal, (req, res) => {
   try {
     const { projectId, command } = req.body;
     if (!projectId || !command) {
@@ -1340,7 +1341,7 @@ app.post("/api/terminal/run", (req, res) => {
 });
 
 // ── REST API: POST /api/terminal/kill ───────────────────────────────
-app.post("/api/terminal/kill", (req, res) => {
+app.post("/api/terminal/kill", requireLocalTerminal, (req, res) => {
   try {
     const { processId } = req.body;
     if (!processId) {
@@ -2964,6 +2965,11 @@ io.on("connection", (socket) => {
   });
 
   socket.on("run-terminal-command", (data) => {
+    if (!isLocalTerminalAllowed(socket.request)) {
+      socket.emit("terminal-stream", { projectId: data?.projectId, type: "stderr", text: TERMINAL_DISABLED });
+      socket.emit("terminal-exit", { projectId: data?.projectId, code: 1, duration: 0 });
+      return;
+    }
     try {
       const { projectId, command } = data || {};
       if (!projectId || !command) return;
