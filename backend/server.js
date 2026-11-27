@@ -144,6 +144,28 @@ const corsOptions = {
 };
 
 const app = express();
+const { createProjectAccess, AccessError } = require("./middleware/projectAccess");
+const access = createProjectAccess();
+
+async function authorizeRequest(req, res, next) {
+  try {
+    const token = req.get("X-Autogenesis-Access-Token");
+    const user = await access.authenticate(token);
+    const projectIds = new Set([req.params.projectId, req.query.projectId, req.body?.projectId]
+      .filter(id => id !== undefined));
+    if (projectIds.size > 1) throw new AccessError(403, "Conflicting workspace identifiers.");
+    for (const id of projectIds) await access.requireOwner(token, user, id);
+    if ((req.body?.userId && req.body.userId !== user.id) || (req.query.userId && req.query.userId !== user.id)) {
+      throw new AccessError(403, "Account access denied.");
+    }
+    req.user = user;
+    req.sessionToken = token;
+    res.set("Cache-Control", "private, no-store");
+    next();
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err instanceof AccessError ? err.message : "Authorization unavailable." });
+  }
+}
 
 app.use(browserOrigins.enforceHttp, cors(corsOptions));
 app.use(express.json({ limit: "50mb" }));
@@ -172,6 +194,14 @@ app.get("/api/health/redis", async (req, res) => {
 });
 
 // Metrics middleware
+app.use("/api", authorizeRequest);
+app.use(["/api/admin", "/api/observability", "/api/debug", "/api/github", "/api/beta", "/api/billing"], (req, res, next) => {
+  const projectTeam = req.baseUrl.toLowerCase() === "/api/beta" && /^\/team(?:\/invite)?\/?$/i.test(req.path)
+    && (req.query.projectId || req.body?.projectId);
+  if (!req.user.isAdmin && !projectTeam) return res.status(403).json({ error: "Administrator access required." });
+  next();
+});
+
 app.use((req, res, next) => {
   metricsService.recordHttpRequest();
   next();
@@ -726,7 +756,8 @@ export default ${name};
 });
 
 // ── Workspace Static & Smart HTML Router ──────────────────────────
-app.use("/workspaces/:projectId", (req, res, next) => {
+app.use("/workspaces/:projectId", authorizeRequest, (req, res, next) => {
+  res.set("Content-Security-Policy", "sandbox allow-scripts allow-forms");
   let rawProjectId = req.params.projectId || "";
   let projectId = decodeURIComponent(rawProjectId).trim().replace(/\s+/g, "-");
   let projectDir = path.join(WORKSPACES_DIR, projectId);
@@ -754,6 +785,9 @@ app.use("/workspaces/:projectId", (req, res, next) => {
 
   // Decode requested relative path and normalize spaces
   let relPath = decodeURIComponent(req.path || "").replace(/^\//, "").trim();
+  if (relPath.split(/[\\/]/).some(segment => segment.startsWith(".")) || path.isAbsolute(relPath)) {
+    return res.sendStatus(403);
+  }
 
   // If specific file requested
   if (relPath && relPath !== "index.html") {
@@ -855,10 +889,10 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use("/workspaces", express.static(WORKSPACES_DIR));
+app.use("/workspaces", (_req, res) => res.sendStatus(404));
 
 // ── Host-based Custom Domain Interceptor Middleware ───────────────
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   const host = (req.headers.host || "").split(":")[0].toLowerCase();
 
   // Skip backend API, workspace static routes, and localhost defaults
@@ -882,6 +916,13 @@ app.use((req, res, next) => {
           const domainsList = JSON.parse(fs.readFileSync(domainFile, "utf8"));
           const matched = domainsList.find((d) => d.domain && d.domain.toLowerCase() === host);
           if (matched) {
+            try {
+              const token = req.get("X-Autogenesis-Access-Token");
+              const user = await access.authenticate(token);
+              await access.requireOwner(token, user, dir);
+              res.set("Content-Security-Policy", "sandbox allow-scripts allow-forms");
+              res.set("Cache-Control", "private, no-store");
+            } catch (err) { return res.sendStatus(err.status || 503); }
             const relPath = req.path === "/" ? "index.html" : req.path.replace(/^\//, "");
             const filePath = path.join(WORKSPACES_DIR, dir, relPath);
             if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
@@ -906,6 +947,26 @@ const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: { origin: browserOrigins.socketOrigin },
+});
+
+io.use(async (socket, next) => {
+  try {
+    const token = socket.handshake.auth?.accessToken;
+    await access.authenticate(token);
+    socket.use(async ([event, payload], proceed) => {
+      try {
+        const user = await access.authenticate(token);
+        if (event === "join:generation") {
+          const generation = typeof payload === "string" && await generationRepository.getGeneration(payload);
+          await access.requireOwner(token, user, generation?.projectId);
+        } else if (event === "execute-agent-task-graph" || event === "run-terminal-command" || payload?.projectId) {
+          await access.requireOwner(token, user, payload?.projectId);
+        }
+        proceed();
+      } catch { socket.disconnect(true); }
+    });
+    next();
+  } catch { next(new Error("Sign in required.")); }
 });
 
 // Configure Socket.IO Redis Adapter for horizontal multi-instance synchronization
@@ -1325,9 +1386,13 @@ app.post("/api/terminal/run", requireLocalTerminal, (req, res) => {
 });
 
 // ── REST API: POST /api/terminal/kill ───────────────────────────────
-app.post("/api/terminal/kill", requireLocalTerminal, (req, res) => {
+app.post("/api/terminal/kill", requireLocalTerminal, async (req, res) => {
   try {
     const { processId } = req.body;
+    const match = typeof processId === "string" && /^([a-f0-9-]+)_\d+$/i.exec(processId);
+    if (!match) return res.sendStatus(403);
+    try { await access.requireOwner(req.sessionToken, req.user, match[1]); }
+    catch (err) { return res.sendStatus(err.status || 503); }
     if (!processId) {
       return res.status(400).json({ error: "processId is required" });
     }
@@ -1478,6 +1543,12 @@ app.post("/api/ai/orchestrate", async (req, res) => {
       idempotencyKey,
     } = req.body;
 
+    if (requestedExecutionId) {
+      const record = activeOrchestrations.get(requestedExecutionId) || await generationRepository.getGeneration(requestedExecutionId);
+      if (!record || (projectId && projectId !== record.projectId)) return res.sendStatus(403);
+      try { await access.requireOwner(req.sessionToken, req.user, record.projectId); }
+      catch (err) { return res.sendStatus(err.status || 503); }
+    }
     if (!projectId && !requestedExecutionId) {
       return res.status(400).json({ error: "projectId or executionId is required" });
     }
@@ -2325,6 +2396,7 @@ app.get("/api/deployment/status", (req, res) => {
 
 // ── REST API: POST /api/deployment/env ──────────────────────────────
 app.post("/api/deployment/env", (req, res) => {
+  if (req.body?.scope === "global" && !req.user.isAdmin) return res.sendStatus(403);
   try {
     const { projectId, action, key, value, isSecret = true, scope = "project", branchName = "main" } = req.body;
     if (!projectId || !action) {
