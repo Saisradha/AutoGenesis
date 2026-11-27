@@ -121,31 +121,15 @@ const WORKSPACES_DIR = path.join(__dirname, "workspaces");
 const { validateEnv } = require("./middleware/envValidator");
 validateEnv();
 
-const ALLOWED_ORIGINS = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const { createBrowserOriginPolicy } = require("./middleware/browserOrigins");
+const browserOrigins = createBrowserOriginPolicy();
 
 const metricsService = require("./services/metricsService");
 
 const { httpLoggerMiddleware } = require("./middleware/structuredLogger");
 
 const corsOptions = {
-  origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
-    if (
-      ALLOWED_ORIGINS.includes(origin) ||
-      origin.includes("localhost") ||
-      origin.includes("127.0.0.1") ||
-      origin.endsWith(".vercel.app") ||
-      origin.includes("192.168.") ||
-      origin.includes("10.") ||
-      origin.includes("172.")
-    ) {
-      return callback(null, true);
-    }
-    return callback(null, true);
-  },
+  origin: browserOrigins.origins,
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
   allowedHeaders: [
@@ -161,7 +145,7 @@ const corsOptions = {
 
 const app = express();
 
-app.use(cors(corsOptions));
+app.use(browserOrigins.enforceHttp, cors(corsOptions));
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(httpLoggerMiddleware);
@@ -921,7 +905,7 @@ app.use((req, res, next) => {
 const server = http.createServer(app);
 
 const io = new Server(server, {
-  cors: { origin: ALLOWED_ORIGINS },
+  cors: { origin: browserOrigins.socketOrigin },
 });
 
 // Configure Socket.IO Redis Adapter for horizontal multi-instance synchronization
@@ -3187,7 +3171,7 @@ async function startServer() {
   const isAlive = await checkIsBackendAlive(PORT);
   if (isAlive) {
     console.log(`\n✅ AutoGenesis backend is already active and healthy on port ${PORT}.`);
-    console.log(`Allowed CORS origins: ${ALLOWED_ORIGINS.join(", ")}`);
+    console.log(`Allowed CORS origins: ${browserOrigins.origins.join(", ")}`);
     console.log(`AI Model: ${aiModels.getPrimaryModel()}`);
     setInterval(() => {}, 60000);
     return;
@@ -3208,7 +3192,7 @@ async function startServer() {
 
   server.listen(PORT, "0.0.0.0", () => {
     console.log(`AutoGenesis backend listening on port ${PORT}`);
-    console.log(`Allowed CORS origins: ${ALLOWED_ORIGINS.join(", ")}`);
+    console.log(`Allowed CORS origins: ${browserOrigins.origins.join(", ")}`);
     console.log(`AI Model: ${aiModels.getPrimaryModel()}`);
   });
 }
