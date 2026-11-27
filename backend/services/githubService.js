@@ -1,9 +1,10 @@
 const crypto = require("crypto");
-const { execSync } = require("child_process");
+const { githubRemote, runRemoteGit } = require("./gitTransport");
+const { getWorkspacePath } = require("./gitWorkspace");
 const path = require("path");
 const fs = require("fs");
 
-const WORKSPACES_DIR = path.join(__dirname, "..", "workspaces");
+
 
 function getKeyBuffer() {
   const key = process.env.ENCRYPTION_KEY;
@@ -242,28 +243,12 @@ async function createRepository(name, description, isPrivate, accessToken) {
  * Clone a Remote Repository into Workspace
  */
 function cloneRepository(cloneUrl, projectId, token) {
-  const workspacePath = path.join(WORKSPACES_DIR, projectId);
-  
-  if (fs.existsSync(workspacePath)) {
-    fs.rmSync(workspacePath, { recursive: true, force: true });
-  }
-  fs.mkdirSync(workspacePath, { recursive: true });
-
-  let authenticatedUrl = cloneUrl;
-  if (token && cloneUrl.startsWith("https://")) {
-    authenticatedUrl = cloneUrl.replace("https://", `https://x-access-token:${token}@`);
-  }
-
-  try {
-    execSync(`git clone ${authenticatedUrl} .`, {
-      cwd: workspacePath,
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    return { success: true, workspacePath };
-  } catch (err) {
-    throw new Error(`Git Clone failed: ${err.stderr || err.message}`);
-  }
+  const remote = githubRemote(cloneUrl);
+  const workspacePath = getWorkspacePath(projectId);
+  fs.mkdirSync(path.dirname(workspacePath), { recursive: true });
+  // Git refuses a nonempty destination and cleans failed clones itself.
+  runRemoteGit(path.dirname(workspacePath), ["clone", "--", remote, workspacePath], token);
+  return { success: true, workspacePath };
 }
 
 /**
