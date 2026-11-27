@@ -1,5 +1,5 @@
 import type { Project } from "@/types/project";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { getProject } from "@/lib/projects";
@@ -26,22 +26,20 @@ export default async function ProjectWorkspacePage({
   const isGuest = cookieStore.get("autogenesis_guest_session")?.value === "true";
 
   // If unauthenticated and not guest, redirect to login
-  if (!user && !isGuest) {
+  const isLocalProject = /^(local|demo)-[a-z0-9-]+$/i.test(id);
+  if (!user && !(isGuest && isLocalProject)) {
     redirect(`/login?next=/workspace/${encodeURIComponent(id)}`);
   }
 
-  const fetchedProject = await getProject(supabase, id).catch(() => null);
-
-  // If project exists in database, verify the authenticated user is the owner
-  if (fetchedProject) {
-    if (user && fetchedProject.user_id !== user.id && !isGuest) {
-      redirect("/dashboard?error=unauthorized_project_access");
-    }
+  if (!isLocalProject) {
+    const project = await getProject(supabase, id);
+    if (!user || !project || project.user_id !== user.id) notFound();
+    return <LiveWorkspace project={project} />;
   }
 
   const currentUserId = user?.id || (isGuest ? "guest-dev-user" : "unauthenticated");
 
-  const project: Project = fetchedProject || {
+  const project: Project = {
     id,
     user_id: currentUserId,
     name: "Project Workspace",
