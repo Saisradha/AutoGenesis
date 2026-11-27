@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
+  if (!user || user.is_anonymous) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -23,7 +23,8 @@ export async function GET(request: Request) {
     .eq("user_id", user.id)
     .single();
 
-  const token = creds?.github_token || process.env.GITHUB_TOKEN;
+  const token = creds?.github_token;
+  if (!token) return NextResponse.json({ error: "Connect a GitHub account first." }, { status: 403 });
 
   try {
     if (action === "repos") {
@@ -47,15 +48,15 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({ error: "Invalid action or parameters" }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : "GitHub request failed." }, { status: 500 });
   }
 }
 
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
+  if (!user || user.is_anonymous) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -65,7 +66,8 @@ export async function POST(request: Request) {
     .eq("user_id", user.id)
     .single();
 
-  const token = creds?.github_token || process.env.GITHUB_TOKEN;
+  const token = creds?.github_token;
+  if (!token) return NextResponse.json({ error: "Connect a GitHub account first." }, { status: 403 });
 
   try {
     const body = await request.json();
@@ -77,6 +79,14 @@ export async function POST(request: Request) {
     }
 
     if (action === "clone") {
+      if (typeof projectId !== "string" || !projectId) {
+        return NextResponse.json({ error: "A project ID is required." }, { status: 400 });
+      }
+      const { data: project, error } = await supabase.from("projects")
+        .select("id").eq("id", projectId).eq("user_id", user.id).maybeSingle();
+      if (error || !project) {
+        return NextResponse.json({ error: "Workspace access denied." }, { status: 403 });
+      }
       const result = githubService.cloneRepository(cloneUrl, projectId, token);
       return NextResponse.json(result);
     }
@@ -92,7 +102,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ error: "Invalid POST action" }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : "GitHub request failed." }, { status: 500 });
   }
 }
