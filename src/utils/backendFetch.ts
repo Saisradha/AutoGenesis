@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createClient } from "#request-supabase";
 
 export function getBackendUrl(): string {
   // Explicit server-side backend URL takes top precedence
@@ -32,37 +33,8 @@ export function getBackendUrl(): string {
 }
 
 export function getClientBackendUrl(): string {
-  if (typeof window !== "undefined") {
-    const hostname = window.location.hostname;
-    const isLocalOrLan =
-      hostname === "localhost" ||
-      hostname === "127.0.0.1" ||
-      hostname.startsWith("192.168.") ||
-      hostname.startsWith("10.") ||
-      hostname.startsWith("172.") ||
-      hostname.endsWith(".local");
-
-    // On local machine or local Wi-Fi LAN, target Express backend port 5000
-    if (isLocalOrLan) {
-      return `http://${hostname}:5000`;
-    }
-
-    // In production, check if an explicit public HTTPS backend is configured
-    const raw = process.env.NEXT_PUBLIC_BACKEND_URL;
-    if (
-      raw &&
-      !raw.includes("autogenesis-backend-production.up.railway.app") &&
-      !raw.includes("127.0.0.1") &&
-      !raw.includes("localhost")
-    ) {
-      return raw.replace(/\/+$/, "");
-    }
-
-    // In production without separate backend, use same-origin relative URLs
-    return window.location.origin;
-  }
-
-  return getBackendUrl();
+  // Browser HTTP calls go through the same-origin session-aware Next.js proxy.
+  return typeof window === "undefined" ? "" : window.location.origin;
 }
 
 interface BackendFetchOptions extends Omit<RequestInit, "body"> {
@@ -100,14 +72,19 @@ export async function backendFetch(
   const primaryUrl = `${baseUrl}${normalizedPath}`;
   
   // Alternative fallback hostname in case IPv4 / IPv6 alias fails in Windows / Node fetch
-  const fallbackHost = baseUrl.includes("127.0.0.1")
-    ? baseUrl.replace("127.0.0.1", "localhost")
-    : baseUrl.includes("localhost")
-    ? baseUrl.replace("localhost", "127.0.0.1")
-    : null;
+  const endpoint = new URL(baseUrl);
+  const localAlias = endpoint.hostname === "127.0.0.1" ? "localhost" :
+    endpoint.hostname === "localhost" ? "127.0.0.1" : null;
+  if (localAlias) endpoint.hostname = localAlias;
+  const fallbackHost = localAlias ? endpoint.href.replace(/\/$/, "") : null;
   const fallbackUrl = fallbackHost ? `${fallbackHost}${normalizedPath}` : null;
 
   const urlsToTry = fallbackUrl ? [primaryUrl, fallbackUrl] : [primaryUrl];
+  if (path.startsWith("/api/") && !path.startsWith("/api/health")) {
+    const client = await createClient();
+    const session = client && (await client.auth.getSession()).data.session;
+    if (session) fetchHeaders["X-Autogenesis-Access-Token"] = session.access_token;
+  }
   let lastError: unknown = null;
 
   for (const url of urlsToTry) {
@@ -117,6 +94,7 @@ export async function backendFetch(
     try {
       const response = await fetch(url, {
         ...restOptions,
+        redirect: "manual",
         headers: fetchHeaders,
         body: body ? JSON.stringify(body) : undefined,
         cache: "no-store",
@@ -141,6 +119,7 @@ export async function backendFetch(
       await new Promise((resolve) => setTimeout(resolve, retryDelays[i]));
       return await fetch(primaryUrl, {
         ...restOptions,
+        redirect: "manual",
         headers: fetchHeaders,
         body: body ? JSON.stringify(body) : undefined,
         cache: "no-store",
