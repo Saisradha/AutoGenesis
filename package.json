@@ -2,6 +2,12 @@
   "name": "autogenesis",
   "version": "0.1.0",
   "private": true,
+  "imports": {
+    "#request-supabase": {
+      "react-server": "./src/utils/supabase/server.ts",
+      "default": "./src/utils/supabase/client.ts"
+    }
+  },
   "scripts": {
     "dev": "concurrently \"npm run --prefix backend dev\" \"next dev\"",
     "dev:backend": "npm run --prefix backend dev",
