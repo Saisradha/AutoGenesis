@@ -155,7 +155,8 @@ async function authorizeRequest(req, res, next) {
       .filter(id => id !== undefined));
     if (projectIds.size > 1) throw new AccessError(403, "Conflicting workspace identifiers.");
     for (const id of projectIds) await access.requireOwner(token, user, id);
-    if ((req.body?.userId && req.body.userId !== user.id) || (req.query.userId && req.query.userId !== user.id)) {
+    const billing = /^\/billing\//i.test(req.path);
+    if (!billing && ((req.body?.userId && req.body.userId !== user.id) || (req.query.userId && req.query.userId !== user.id))) {
       throw new AccessError(403, "Account access denied.");
     }
     req.user = user;
@@ -195,10 +196,11 @@ app.get("/api/health/redis", async (req, res) => {
 
 // Metrics middleware
 app.use("/api", authorizeRequest);
-app.use(["/api/admin", "/api/observability", "/api/debug", "/api/github", "/api/beta", "/api/billing"], (req, res, next) => {
+app.use(["/api/admin", "/api/observability", "/api/debug", "/api/github", "/api/beta"], (req, res, next) => {
   const projectTeam = req.baseUrl.toLowerCase() === "/api/beta" && /^\/team(?:\/invite)?\/?$/i.test(req.path)
     && (req.query.projectId || req.body?.projectId);
-  if (!req.user.isAdmin && !projectTeam) return res.status(403).json({ error: "Administrator access required." });
+  const personalFeedback = req.baseUrl.toLowerCase() === "/api/beta" && req.method === "POST" && req.path === "/feedback";
+  if (!req.user.isAdmin && !projectTeam && !personalFeedback) return res.status(403).json({ error: "Administrator access required." });
   next();
 });
 
@@ -3056,13 +3058,14 @@ io.on("connection", (socket) => {
 
 // Billing & Credit Systems
 app.get("/api/billing/credits", (req, res) => {
-  const userId = req.query.userId || "default-user";
+  const userId = req.user.id;
   const credits = billingService.getUserCredits(userId);
   res.json(credits);
 });
 
 app.post("/api/billing/subscribe", (req, res) => {
-  const { userId = "default-user", plan } = req.body;
+  const userId = req.user.id;
+  const { plan } = req.body;
   try {
     const updated = billingService.updateSubscriptionPlan(userId, plan);
     auditLogger.recordAuditLog({ userId, action: `SUBSCRIPTION_UPDATED_${plan.toUpperCase()}`, category: "billing" });
@@ -3073,13 +3076,14 @@ app.post("/api/billing/subscribe", (req, res) => {
 });
 
 app.post("/api/billing/checkout", (req, res) => {
-  const { userId = "default-user", plan = "pro" } = req.body;
+  const userId = req.user.id;
+  const { plan = "pro" } = req.body;
   const session = billingService.createStripeCheckoutSession(userId, plan);
   res.json(session);
 });
 
 app.get("/api/billing/invoices", (req, res) => {
-  const userId = req.query.userId || "default-user";
+  const userId = req.user.id;
   const invoices = billingService.getUserInvoices(userId);
   res.json(invoices);
 });
@@ -3087,8 +3091,8 @@ app.get("/api/billing/invoices", (req, res) => {
 // Beta Administration & Feedback
 app.post("/api/beta/feedback", (req, res) => {
   try {
-    const entry = betaService.submitFeedback(req.body);
-    auditLogger.recordAuditLog({ userId: req.body.userId, action: "BETA_FEEDBACK_SUBMITTED", category: "feedback", details: { title: req.body.title } });
+    const entry = betaService.submitFeedback({ ...req.body, userId: req.user.id });
+    auditLogger.recordAuditLog({ userId: req.user.id, action: "BETA_FEEDBACK_SUBMITTED", category: "feedback", details: { title: req.body.title } });
     res.json({ success: true, feedback: entry });
   } catch (err) {
     res.status(400).json({ error: err.message });
