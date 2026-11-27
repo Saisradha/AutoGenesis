@@ -2,17 +2,8 @@ const fs = require("fs");
 const path = require("path");
 const { execSync, execFileSync } = require("child_process");
 
-const WORKSPACES_DIR = path.join(__dirname, "..", "workspaces");
-
-try {
-  if (!fs.existsSync(WORKSPACES_DIR)) {
-    fs.mkdirSync(WORKSPACES_DIR, { recursive: true });
-  }
-} catch (e) {}
-
-function getWorkspacePath(projectId) {
-  return path.join(WORKSPACES_DIR, projectId);
-}
+const { githubRemote, runRemoteGit } = require("./gitTransport");
+const { getWorkspacePath, workspaceFile } = require("./gitWorkspace");
 
 let _gitAvailable = null;
 function isGitAvailable() {
@@ -59,12 +50,12 @@ function sanitizeFileContent(content) {
 /**
  * Run a command in a specific workspace directory
  */
-function runGitCommand(workspacePath, command) {
+function runGitCommand(workspacePath, ...args) {
   if (!isGitAvailable()) {
     return "";
   }
   try {
-    return execSync(command, {
+    return execFileSync("git", args, {
       cwd: workspacePath,
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
@@ -88,10 +79,10 @@ function syncFilesToWorkspace(projectId, files) {
   // 2. Build list of files that should exist
   const existingFiles = new Set();
 
-  files.forEach((file) => {
-    // Normalize path to prevent directory traversal
-    const safePath = path.normalize(file.path).replace(/^(\.\.(\/|\\|$))+/, "");
-    const fullPath = path.join(workspacePath, safePath);
+  const destinations = files.map(file => workspaceFile(workspacePath, file.path));
+  const gitignorePath = workspaceFile(workspacePath, ".gitignore");
+  files.forEach((file, index) => {
+    const fullPath = destinations[index];
     const dirPath = path.dirname(fullPath);
 
     if (!fs.existsSync(dirPath)) {
@@ -111,7 +102,6 @@ function syncFilesToWorkspace(projectId, files) {
   });
 
   // 3. Write a default .gitignore to prevent committing secrets/env
-  const gitignorePath = path.join(workspacePath, ".gitignore");
   if (!fs.existsSync(gitignorePath)) {
     const defaultGitignore = `.env\n.env.*\nnode_modules/\n.next/\ndist/\nbuild/\n*.log\n`;
     fs.writeFileSync(gitignorePath, defaultGitignore, "utf8");
@@ -124,11 +114,11 @@ function syncFilesToWorkspace(projectId, files) {
     const items = fs.readdirSync(dir);
     items.forEach((item) => {
       const fullPath = path.join(dir, item);
-      const stat = fs.statSync(fullPath);
+      const stat = fs.lstatSync(fullPath);
 
       if (stat.isDirectory()) {
         // Skip .git directory
-        if (item === ".git") return;
+        if (item.toLowerCase() === ".git") return;
         cleanDir(fullPath);
         // Remove dir if empty
         if (fs.readdirSync(fullPath).length === 0) {
@@ -155,13 +145,10 @@ function gitInit(projectId) {
   // Check if already initialized
   const gitPath = path.join(workspacePath, ".git");
   if (!fs.existsSync(gitPath)) {
-    try {
-      runGitCommand(workspacePath, "git init -b main");
-      runGitCommand(workspacePath, 'git config user.name "AutoGenesis"');
-      runGitCommand(workspacePath, 'git config user.email "bot@autogenesis.ai"');
-    } catch (e) {
-      console.warn("Failed to set local git user info:", e.message);
-    }
+    fs.mkdirSync(workspacePath, { recursive: true });
+    runGitCommand(workspacePath, "init", "-b", "main");
+    runGitCommand(workspacePath, "config", "user.name", "AutoGenesis");
+    runGitCommand(workspacePath, "config", "user.email", "bot@autogenesis.ai");
   }
 }
 
@@ -176,13 +163,13 @@ function gitCommit(projectId, message) {
   gitInit(projectId);
 
   // Check if there are any pending changes
-  const status = runGitCommand(workspacePath, "git status --porcelain");
+  const status = runGitCommand(workspacePath, "status", "--porcelain");
   if (!status) {
     return false; // No changes to commit
   }
 
   // 1. Stage all changes
-  runGitCommand(workspacePath, "git add .");
+  runGitCommand(workspacePath, "add", ".");
 
   // 2. Format & sanitize commit message (single line title, max 120 chars)
   let cleanMsg = (message || "chore: update workspace files").trim();
@@ -218,49 +205,19 @@ function gitPush(projectId, remoteUrl, token = null) {
     throw new Error("Remote repository URL is required for push.");
   }
 
-  // Retrieve token from githubService if not explicitly passed
-  let authToken = token;
-  if (!authToken) {
-    try {
-      const githubService = require("./githubService");
-      authToken = githubService.getToken().token;
-    } catch (e) {}
+  const remote = githubRemote(remoteUrl);
+  const branch = runGitCommand(workspacePath, "symbolic-ref", "--short", "HEAD");
+  const remotes = runGitCommand(workspacePath, "remote").split("\n");
+  if (remotes.includes("origin")) {
+    runGitCommand(workspacePath, "config", "--replace-all", "remote.origin.url", remote);
+    if (runGitCommand(workspacePath, "config", "--name-only", "--list").split("\n").includes("remote.origin.pushurl")) {
+      runGitCommand(workspacePath, "config", "--unset-all", "remote.origin.pushurl");
+    }
+  } else {
+    runGitCommand(workspacePath, "remote", "add", "origin", remote);
   }
-
-  // Embed authentication token into HTTPS origin URL if available
-  let targetUrl = remoteUrl;
-  if (authToken && targetUrl.startsWith("https://") && !targetUrl.includes("@")) {
-    targetUrl = targetUrl.replace("https://", `https://x-access-token:${authToken}@`);
-  }
-
-  // Configure remote origin safely
-  try {
-    execFileSync("git", ["remote", "remove", "origin"], {
-      cwd: workspacePath,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-  } catch (e) {
-    // Ignore error if origin didn't exist
-  }
-
-  execFileSync("git", ["remote", "add", "origin", targetUrl], {
-    cwd: workspacePath,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-
-  // Push main branch to origin
-  try {
-    execFileSync("git", ["push", "-u", "origin", "main"], {
-      cwd: workspacePath,
-      timeout: 15000,
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    return "success";
-  } catch (error) {
-    const errorMsg = error.stderr ? error.stderr.toString().trim() : error.message;
-    throw new Error(`Push failed: ${errorMsg}`);
-  }
+  runRemoteGit(workspacePath, ["push", "-u", "origin", branch], token);
+  return "success";
 }
 
 /**
@@ -282,12 +239,12 @@ function gitStatus(projectId) {
   gitInit(projectId);
 
   try {
-    const branch = runGitCommand(workspacePath, "git branch --show-current") || "main";
+    const branch = runGitCommand(workspacePath, "branch", "--show-current") || "main";
     
     // Get last commit details
     let lastCommit = null;
     try {
-      const logOutput = runGitCommand(workspacePath, 'git log -1 --format="%h|%s|%ar"');
+      const logOutput = runGitCommand(workspacePath, "log", "-1", "--format=%h|%s|%ar");
       if (logOutput) {
         const [hash, msg, date] = logOutput.split("|");
         lastCommit = { hash, message: msg, time: date };
@@ -297,7 +254,7 @@ function gitStatus(projectId) {
     }
 
     // Get changes
-    const changesOutput = runGitCommand(workspacePath, "git status --porcelain");
+    const changesOutput = runGitCommand(workspacePath, "status", "--porcelain");
     const pendingChanges = [];
     if (changesOutput) {
       changesOutput.split("\n").forEach((line) => {
@@ -311,7 +268,7 @@ function gitStatus(projectId) {
     // Remote origin check
     let remoteConnected = false;
     try {
-      const remotes = runGitCommand(workspacePath, "git remote -v");
+      const remotes = runGitCommand(workspacePath, "remote", "-v");
       remoteConnected = remotes.includes("origin");
     } catch (e) {
       // no remote
@@ -340,11 +297,13 @@ function gitStatus(projectId) {
 /**
  * Pull latest changes from remote branch
  */
-function gitPull(projectId, remoteUrl, branch = "main") {
+function gitPull(projectId, remoteUrl, branch = "main", token = null) {
   const workspacePath = getWorkspacePath(projectId);
   gitInit(projectId);
   try {
-    const output = runGitCommand(workspacePath, `git pull ${remoteUrl ? `origin ${branch}` : ""}`);
+    const remote = githubRemote(remoteUrl || runGitCommand(workspacePath, "remote", "get-url", "origin"));
+    runGitCommand(workspacePath, "check-ref-format", "--branch", branch);
+    const output = runRemoteGit(workspacePath, ["pull", "--", remote, branch], token);
     return { success: true, message: output };
   } catch (error) {
     throw new Error(`Git pull failed: ${error.message}`);
@@ -359,7 +318,8 @@ function gitBranchCreate(projectId, branchName) {
   gitInit(projectId);
   const cleanBranch = branchName.trim().replace(/[^a-zA-Z0-9_\-\/]/g, "-");
   try {
-    runGitCommand(workspacePath, `git checkout -b ${cleanBranch}`);
+    runGitCommand(workspacePath, "check-ref-format", "--branch", cleanBranch);
+    runGitCommand(workspacePath, "checkout", "-b", cleanBranch);
     return { success: true, branch: cleanBranch };
   } catch (error) {
     throw new Error(`Branch creation failed: ${error.message}`);
@@ -373,7 +333,8 @@ function gitBranchSwitch(projectId, branchName) {
   const workspacePath = getWorkspacePath(projectId);
   gitInit(projectId);
   try {
-    runGitCommand(workspacePath, `git checkout ${branchName}`);
+    runGitCommand(workspacePath, "check-ref-format", "--branch", branchName);
+    runGitCommand(workspacePath, "switch", "--", branchName);
     return { success: true, branch: branchName };
   } catch (error) {
     throw new Error(`Branch switch failed: ${error.message}`);
@@ -387,7 +348,8 @@ function gitMerge(projectId, targetBranch) {
   const workspacePath = getWorkspacePath(projectId);
   gitInit(projectId);
   try {
-    const output = runGitCommand(workspacePath, `git merge ${targetBranch}`);
+    runGitCommand(workspacePath, "check-ref-format", "--branch", targetBranch);
+    const output = runGitCommand(workspacePath, "merge", "--", targetBranch);
     return { success: true, output };
   } catch (error) {
     throw new Error(`Git merge failed: ${error.message}`);
@@ -402,7 +364,7 @@ function gitHistory(projectId, limit = 20) {
   if (!fs.existsSync(workspacePath)) return [];
   gitInit(projectId);
   try {
-    const raw = runGitCommand(workspacePath, `git log -n ${limit} --format="%h|%an|%ae|%ar|%s"`);
+    const raw = runGitCommand(workspacePath, "log", "-n", String(Math.min(1000, Math.max(1, Number.parseInt(limit, 10) || 20))), "--format=%h|%an|%ae|%ar|%s");
     if (!raw) return [];
     return raw.split("\n").map((line) => {
       const [hash, author, email, date, message] = line.split("|");
@@ -422,9 +384,10 @@ function gitDiff(projectId, commitHash = null) {
   gitInit(projectId);
   try {
     if (commitHash) {
-      return runGitCommand(workspacePath, `git show ${commitHash}`);
+      if (!/^[0-9a-f]{4,64}$/i.test(commitHash)) return "";
+      return runGitCommand(workspacePath, "show", commitHash, "--");
     }
-    return runGitCommand(workspacePath, "git diff HEAD");
+    return runGitCommand(workspacePath, "diff", "HEAD");
   } catch (e) {
     return "";
   }
@@ -438,12 +401,13 @@ function gitResolveConflicts(projectId, fileResolutions) {
   if (!fs.existsSync(workspacePath)) return { success: false };
   gitInit(projectId);
   try {
-    fileResolutions.forEach(({ path: filePath, content }) => {
-      const fullPath = path.join(workspacePath, filePath);
+    const paths = fileResolutions.map(file => workspaceFile(workspacePath, file.path));
+    fileResolutions.forEach(({ path: filePath, content }, index) => {
+      const fullPath = paths[index];
       fs.writeFileSync(fullPath, content, "utf8");
-      runGitCommand(workspacePath, `git add "${filePath}"`);
+      runGitCommand(workspacePath, "--literal-pathspecs", "add", "--", filePath);
     });
-    runGitCommand(workspacePath, 'git commit -m "fix: resolve merge conflicts"');
+    runGitCommand(workspacePath, "commit", "-m", "fix: resolve merge conflicts");
     return { success: true };
   } catch (error) {
     throw new Error(`Conflict resolution failed: ${error.message}`);
@@ -457,39 +421,24 @@ function autoCommitAndPush(projectId, promptSummary, remoteUrl, token) {
   const workspacePath = getWorkspacePath(projectId);
   gitInit(projectId);
   
-  const status = runGitCommand(workspacePath, "git status --porcelain");
-  if (!status) {
-    const currentBranch = runGitCommand(workspacePath, "git branch --show-current") || "main";
-    let lastHash = "latest";
-    try {
-      lastHash = runGitCommand(workspacePath, 'git log -1 --format="%h"');
-    } catch (e) {}
-    return {
-      committed: false,
-      pushed: false,
-      hash: lastHash,
-      branch: currentBranch,
-      repoUrl: remoteUrl || "",
-    };
-  }
-
+  const status = runGitCommand(workspacePath, "status", "--porcelain");
   const commitMsg = promptSummary 
     ? `feat: generate ${promptSummary.slice(0, 70)}` 
     : "feat: auto-generate production features via AutoGenesis AI";
 
-  gitCommit(projectId, commitMsg);
+  const committed = Boolean(status) && gitCommit(projectId, commitMsg);
 
   let hash = "HEAD";
   try {
-    hash = runGitCommand(workspacePath, 'git log -1 --format="%h"');
+    hash = runGitCommand(workspacePath, "log", "-1", "--format=%h");
   } catch (e) {}
 
-  const currentBranch = runGitCommand(workspacePath, "git branch --show-current") || "main";
+  const currentBranch = runGitCommand(workspacePath, "branch", "--show-current") || "main";
 
   let pushed = false;
-  if (remoteUrl) {
+  if (remoteUrl && (committed || !status)) {
     try {
-      gitPush(projectId, remoteUrl);
+      gitPush(projectId, remoteUrl, token);
       pushed = true;
     } catch (e) {
       console.warn("Auto-push warning:", e.message);
@@ -497,7 +446,7 @@ function autoCommitAndPush(projectId, promptSummary, remoteUrl, token) {
   }
 
   return {
-    committed: true,
+    committed,
     pushed,
     hash,
     branch: currentBranch,
