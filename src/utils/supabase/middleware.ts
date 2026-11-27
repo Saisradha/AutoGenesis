@@ -12,6 +12,12 @@ export async function updateSession(request: NextRequest) {
   // Check for guest developer session
   const guestCookie = request.cookies.get("autogenesis_guest_session")?.value;
   const isGuest = guestCookie === "true";
+  const pathname = request.nextUrl.pathname.replace(/\/+$/, "").toLowerCase();
+  const serviceRequest = (pathname.startsWith("/api/") || pathname.startsWith("/workspaces/")) &&
+    !["/api/health", "/api/auth/diagnostic"].includes(pathname);
+  const deny = (status: number, error: string) => NextResponse.json({ error }, {
+    status, headers: { "Cache-Control": "private, no-store" },
+  });
 
   // Routes that require authentication
   const protectedRoutes = ["/dashboard", "/workspace"];
@@ -21,6 +27,7 @@ export async function updateSession(request: NextRequest) {
   );
 
   if (!supabaseUrl || !supabaseAnonKey) {
+    if (serviceRequest) return deny(503, "Workspace authorization is unavailable.");
     // If Supabase environment variables are missing on the hosting platform,
     // prevent crashing public routes (such as /) with a 500 error.
     if (isProtected && !isGuest) {
@@ -62,7 +69,35 @@ export async function updateSession(request: NextRequest) {
     // Refresh auth session safely
     const { data } = await supabase.auth.getUser();
     user = data?.user ?? null;
+    if (serviceRequest) {
+      if (!user || user.is_anonymous) return deny(401, "Sign in required.");
+      const ids: unknown[] = request.nextUrl.searchParams.getAll("projectId");
+      if (pathname.startsWith("/workspaces/")) ids.push(pathname.split("/")[2]);
+      if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.body !== null) {
+        let body;
+        try { body = await request.clone().json(); }
+        catch { return deny(400, "Expected a JSON request body."); }
+        if (body?.projectId !== undefined) ids.push(body.projectId);
+      }
+      if (ids.length) {
+        const id = ids[0];
+        if (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
+          || ids.some(value => value !== id)) return deny(403, "Workspace access denied.");
+        const { data: project, error } = await supabase.from("projects").select("id")
+          .eq("id", id).eq("user_id", user.id).maybeSingle();
+        if (error) return deny(503, "Workspace authorization is unavailable.");
+        if (!project) return deny(403, "Workspace access denied.");
+      }
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return deny(401, "Sign in required.");
+      const headers = new Headers(request.headers);
+      headers.set("X-Autogenesis-Access-Token", session.access_token);
+      const forwarded = NextResponse.next({ request: { headers } });
+      for (const cookie of supabaseResponse.cookies.getAll()) forwarded.cookies.set(cookie);
+      return forwarded;
+    }
   } catch (err) {
+    if (serviceRequest) return deny(503, "Workspace authorization is unavailable.");
     // Supabase project may be paused, unreachable via DNS, or credentials invalid
     console.error("[Middleware] Supabase session error:", err);
     user = null;
