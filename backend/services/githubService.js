@@ -4,8 +4,6 @@ const { getWorkspacePath } = require("./gitWorkspace");
 const path = require("path");
 const fs = require("fs");
 
-
-
 function getKeyBuffer() {
   const key = process.env.ENCRYPTION_KEY;
   if (!key || key.trim().length < 32) {
@@ -56,22 +54,24 @@ function saveToken(userId, token, userInfo = {}) {
   ensureDataDir();
   try {
     const data = JSON.parse(fs.readFileSync(TOKEN_STORE_FILE, "utf8") || "{}");
-    data[userId || "default"] = {
+    if (!userId || userId === "default") throw new Error("Verified account required.");
+    data[userId] = {
       token: encrypt(token),
       userInfo,
       updatedAt: new Date().toISOString(),
     };
     fs.writeFileSync(TOKEN_STORE_FILE, JSON.stringify(data, null, 2), "utf8");
   } catch (e) {
-    console.error("Failed to save token:", e.message);
+    throw new Error("Could not store the GitHub connection.");
   }
 }
 
-function getToken(userId = "default") {
+function getToken(userId) {
+  if (!userId || userId === "default") return { token: "", userInfo: null };
   ensureDataDir();
   try {
     const data = JSON.parse(fs.readFileSync(TOKEN_STORE_FILE, "utf8") || "{}");
-    const entry = data[userId] || data["default"];
+    const entry = Object.hasOwn(data, userId) && data[userId];
     if (entry && entry.token) {
       return {
         token: decrypt(entry.token),
@@ -81,7 +81,7 @@ function getToken(userId = "default") {
   } catch (e) {
     console.error("Failed to read token:", e.message);
   }
-  return { token: process.env.GITHUB_TOKEN || "", userInfo: null };
+  return { token: "", userInfo: null };
 }
 
 /**
@@ -102,12 +102,7 @@ async function exchangeCodeForToken(code) {
   const clientSecret = process.env.GITHUB_CLIENT_SECRET;
 
   if (!clientId || !clientSecret) {
-    // Return mock token for offline/demo mode if OAuth credentials are not set in .env
-    return {
-      access_token: process.env.GITHUB_TOKEN || "ghp_demo_access_token_autogenesis_2026",
-      token_type: "bearer",
-      scope: "repo,user",
-    };
+    throw new Error("GitHub OAuth is not configured.");
   }
 
   const response = await fetch("https://github.com/login/oauth/access_token", {
@@ -124,7 +119,7 @@ async function exchangeCodeForToken(code) {
   });
 
   const data = await response.json();
-  if (data.error) {
+  if (!response.ok || data.error || !data.access_token) {
     throw new Error(`GitHub OAuth error: ${data.error_description || data.error}`);
   }
   return data;
@@ -134,86 +129,48 @@ async function exchangeCodeForToken(code) {
  * Fetch GitHub User Profile
  */
 async function getUserProfile(accessToken) {
-  const token = accessToken || getToken().token;
-  if (!token) {
-    return {
-      login: "autogenesis-dev",
-      name: "AutoGenesis Developer",
-      avatar_url: "https://github.com/github.png",
-      html_url: "https://github.com/autogenesis-dev",
-      public_repos: 12,
-    };
-  }
+  const token = accessToken;
+  if (!token) throw new Error("Connect a GitHub account first.");
 
-  try {
-    const res = await fetch("https://api.github.com/user", {
-      headers: {
-        Authorization: `token ${token}`,
-        "User-Agent": "AutoGenesis-App",
-        Accept: "application/vnd.github.v3+json",
-      },
-    });
+  const res = await fetch("https://api.github.com/user", {
+    headers: {
+      Authorization: `token ${token}`,
+      "User-Agent": "AutoGenesis-App",
+      Accept: "application/vnd.github.v3+json",
+    },
+  });
 
-    if (!res.ok) {
-      throw new Error(`GitHub API returned status ${res.status}`);
-    }
-    return await res.json();
-  } catch (err) {
-    console.warn("getUserProfile API call failed, returning user profile fallback:", err.message);
-    return {
-      login: "autogenesis-dev",
-      name: "AutoGenesis Developer",
-      avatar_url: "https://github.com/github.png",
-      html_url: "https://github.com/autogenesis-dev",
-    };
+  if (!res.ok) {
+    throw new Error(`GitHub API returned status ${res.status}`);
   }
+  return await res.json();
 }
 
 /**
  * List User Repositories
  */
 async function getUserRepositories(accessToken) {
-  const token = accessToken || getToken().token;
-  if (!token) {
-    return [
-      { id: 1, name: "AutoGenesis-Demo", full_name: "autogenesis/demo", private: false, html_url: "https://github.com/autogenesis/demo", default_branch: "main" },
-    ];
-  }
+  const token = accessToken;
+  if (!token) throw new Error("Connect a GitHub account first.");
 
-  try {
-    const res = await fetch("https://api.github.com/user/repos?sort=updated&per_page=50", {
-      headers: {
-        Authorization: `token ${token}`,
-        "User-Agent": "AutoGenesis-App",
-        Accept: "application/vnd.github.v3+json",
-      },
-    });
+  const res = await fetch("https://api.github.com/user/repos?sort=updated&per_page=50", {
+    headers: {
+      Authorization: `token ${token}`,
+      "User-Agent": "AutoGenesis-App",
+      Accept: "application/vnd.github.v3+json",
+    },
+  });
 
-    if (!res.ok) throw new Error(`GitHub Repos API failed with status ${res.status}`);
-    return await res.json();
-  } catch (err) {
-    console.warn("getUserRepositories fallback:", err.message);
-    return [
-      { id: 1, name: "AutoGenesis-App", full_name: "autogenesis/app", private: false, html_url: "https://github.com/autogenesis/app", default_branch: "main" }
-    ];
-  }
+  if (!res.ok) throw new Error(`GitHub Repos API failed with status ${res.status}`);
+  return await res.json();
 }
 
 /**
  * Create a New Repository on GitHub
  */
 async function createRepository(name, description, isPrivate, accessToken) {
-  const token = accessToken || getToken().token;
-  if (!token) {
-    return {
-      name,
-      full_name: `autogenesis-dev/${name}`,
-      private: isPrivate,
-      html_url: `https://github.com/autogenesis-dev/${name}`,
-      clone_url: `https://github.com/autogenesis-dev/${name}.git`,
-      default_branch: "main",
-    };
-  }
+  const token = accessToken;
+  if (!token) throw new Error("Connect a GitHub account first.");
 
   const res = await fetch("https://api.github.com/user/repos", {
     method: "POST",
@@ -255,8 +212,8 @@ function cloneRepository(cloneUrl, projectId, token) {
  * Create a new Branch on GitHub repository
  */
 async function createBranch(owner, repo, branchName, fromBranch = "main", accessToken) {
-  const token = accessToken || getToken().token;
-  if (!token) return { success: true, branch: branchName };
+  const token = accessToken;
+  if (!token) throw new Error("Connect a GitHub account first.");
 
   // 1. Get SHA of base branch
   const refRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/ref/heads/${fromBranch}`, {
@@ -301,16 +258,8 @@ async function createBranch(owner, repo, branchName, fromBranch = "main", access
  * Create a Pull Request on GitHub
  */
 async function createPullRequest(owner, repo, title, body, headBranch, baseBranch = "main", accessToken) {
-  const token = accessToken || getToken().token;
-  if (!token) {
-    return {
-      id: 101,
-      number: 1,
-      title,
-      html_url: `https://github.com/${owner}/${repo}/pull/1`,
-      state: "open",
-    };
-  }
+  const token = accessToken;
+  if (!token) throw new Error("Connect a GitHub account first.");
 
   const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls`, {
     method: "POST",
@@ -340,7 +289,7 @@ async function createPullRequest(owner, repo, title, body, headBranch, baseBranc
  * Read Repository File Contents
  */
 async function readRepoFile(owner, repo, pathStr, branch = "main", accessToken) {
-  const token = accessToken || getToken().token;
+  const token = accessToken;
   if (!token) return "";
 
   const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${pathStr}?ref=${branch}`, {
@@ -363,7 +312,7 @@ async function readRepoFile(owner, repo, pathStr, branch = "main", accessToken) 
  * List Repository Directory Contents
  */
 async function listRepoContents(owner, repo, pathStr = "", branch = "main", accessToken) {
-  const token = accessToken || getToken().token;
+  const token = accessToken;
   if (!token) return [];
 
   const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${pathStr}?ref=${branch}`, {
