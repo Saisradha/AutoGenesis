@@ -3240,7 +3240,8 @@ async function waitForPortFree(port, maxWaitMs = 5000) {
 }
 
 async function startServer() {
-  const isAlive = await checkIsBackendAlive(PORT);
+  const ephemeral = Number(PORT) === 0;
+  const isAlive = !ephemeral && await checkIsBackendAlive(PORT);
   if (isAlive) {
     console.log(`\n✅ AutoGenesis backend is already active and healthy on port ${PORT}.`);
     console.log(`Allowed CORS origins: ${browserOrigins.origins.join(", ")}`);
@@ -3249,7 +3250,7 @@ async function startServer() {
     return;
   }
 
-  const stalePid = getProcessOnPort(PORT);
+  const stalePid = ephemeral ? null : getProcessOnPort(PORT);
   if (stalePid) {
     console.warn(`\n⚠️ Port ${PORT} is occupied by process ${stalePid}. Attempting to free stale process...`);
     try {
@@ -3262,8 +3263,8 @@ async function startServer() {
     await waitForPortFree(PORT, 4000);
   }
 
-  server.listen(PORT, "0.0.0.0", () => {
-    console.log(`AutoGenesis backend listening on port ${PORT}`);
+  server.listen(Number(PORT), ephemeral ? "127.0.0.1" : "0.0.0.0", () => {
+    console.log(`AutoGenesis backend listening on port ${server.address().port}`);
     console.log(`Allowed CORS origins: ${browserOrigins.origins.join(", ")}`);
     console.log(`AI Model: ${aiModels.getPrimaryModel()}`);
   });
