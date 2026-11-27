@@ -4,13 +4,16 @@ import { backendFetch, handleBackendError } from "@/utils/backendFetch";
 
 export async function POST(request: Request) {
   try {
-    // 1. Authenticate user (support local / guest mode)
+    // Authenticate before forwarding workspace data.
     const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
 
-    // 2. Parse request body
+    if (!user || user.is_anonymous) {
+      return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+    }
+
     const body = await request.json();
     const { projectId, files, remoteUrl, commitMessage } = body;
 
@@ -27,40 +30,13 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Try calling Express backend
-    let response: Response | null = null;
-    try {
-      response = await backendFetch("/api/git/sync", {
-        method: "POST",
-        body: { projectId, files, remoteUrl, commitMessage },
-      });
-    } catch {
-      // Backend offline or standalone cloud deployment
-    }
-
-    if (response && response.ok) {
-      const data = await response.json();
-      return NextResponse.json(data);
-    }
-
-    // 4. Cloud serverless fallback (in-memory/cloud workspace sync)
-    return NextResponse.json({
-      success: true,
-      status: {
-        isRepo: true,
-        branch: "main",
-        hasRemote: !!remoteUrl,
-        remoteUrl: remoteUrl || "",
-        clean: true,
-        staged: [],
-        unstaged: [],
-        untracked: [],
-        syncStatus: "synced",
-      },
-      committed: true,
-      commitHash: "cloud-" + Math.random().toString(36).substring(2, 9),
-      pushStatus: remoteUrl ? "success" : "none",
-      message: "Workspace auto-synced in cloud mode.",
+    const response = await backendFetch("/api/git/sync", {
+      method: "POST",
+      body: { projectId, files, remoteUrl, commitMessage },
+    });
+    return new Response(response.body, {
+      status: response.status,
+      headers: { "Content-Type": response.headers.get("content-type") || "application/json", "Cache-Control": "no-store" },
     });
   } catch (error: unknown) {
     console.error("API proxy /api/git/sync error:", error);
