@@ -385,12 +385,12 @@ app.get("/api/github/oauth/url", (req, res) => {
 
 app.post("/api/github/oauth/callback", async (req, res) => {
   try {
-    const { code, userId } = req.body;
+    const { code } = req.body;
     if (!code) return res.status(400).json({ error: "Authorization code is required" });
     const tokenData = await githubService.exchangeCodeForToken(code);
     const profile = await githubService.getUserProfile(tokenData.access_token);
-    githubService.saveToken(userId || "default", tokenData.access_token, profile);
-    res.json({ success: true, profile, token: tokenData.access_token });
+    githubService.saveToken(req.user.id, tokenData.access_token, profile);
+    res.json({ success: true, profile });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -399,7 +399,7 @@ app.post("/api/github/oauth/callback", async (req, res) => {
 app.get("/api/github/user", async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
-    const token = authHeader ? authHeader.replace("Bearer ", "") : githubService.getToken().token;
+    const token = authHeader ? authHeader.replace("Bearer ", "") : githubService.getToken(req.user.id).token;
     const profile = await githubService.getUserProfile(token);
     res.json({ success: true, profile });
   } catch (err) {
@@ -410,7 +410,7 @@ app.get("/api/github/user", async (req, res) => {
 app.get("/api/github/repos", async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
-    const token = authHeader ? authHeader.replace("Bearer ", "") : githubService.getToken().token;
+    const token = authHeader ? authHeader.replace("Bearer ", "") : githubService.getToken(req.user.id).token;
     const repos = await githubService.getUserRepositories(token);
     res.json({ success: true, repos });
   } catch (err) {
@@ -423,7 +423,7 @@ app.post("/api/github/repos/create", async (req, res) => {
     const { name, description, isPrivate } = req.body;
     if (!name) return res.status(400).json({ error: "Repository name is required" });
     const authHeader = req.headers.authorization;
-    const token = authHeader ? authHeader.replace("Bearer ", "") : githubService.getToken().token;
+    const token = authHeader ? authHeader.replace("Bearer ", "") : githubService.getToken(req.user.id).token;
     const repo = await githubService.createRepository(name, description, isPrivate, token);
     res.json({ success: true, repo });
   } catch (err) {
@@ -435,7 +435,7 @@ app.post("/api/github/clone", async (req, res) => {
   try {
     const { cloneUrl, projectId } = req.body;
     if (!cloneUrl || !projectId) return res.status(400).json({ error: "cloneUrl and projectId required" });
-    const token = githubService.getToken().token;
+    const token = githubService.getToken(req.user.id).token;
     const result = githubService.cloneRepository(cloneUrl, projectId, token);
     res.json({ success: true, result });
   } catch (err) {
@@ -459,7 +459,7 @@ app.post("/api/git/push", (req, res) => {
   try {
     const { projectId, remoteUrl } = req.body;
     if (!projectId) return res.status(400).json({ error: "projectId is required" });
-    const result = gitService.gitPush(projectId, remoteUrl);
+    const result = gitService.gitPush(projectId, remoteUrl, githubService.getToken(req.user.id).token);
     res.json({ success: true, result });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -470,7 +470,7 @@ app.post("/api/git/pull", (req, res) => {
   try {
     const { projectId, remoteUrl, branch } = req.body;
     if (!projectId) return res.status(400).json({ error: "projectId is required" });
-    const result = gitService.gitPull(projectId, remoteUrl, branch);
+    const result = gitService.gitPull(projectId, remoteUrl, branch, githubService.getToken(req.user.id).token);
     res.json({ success: true, result });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1190,7 +1190,7 @@ app.post("/api/git/sync", async (req, res) => {
 
     if (remoteUrl) {
       try {
-        pushStatus = gitService.gitPush(projectId, remoteUrl);
+        pushStatus = gitService.gitPush(projectId, remoteUrl, githubService.getToken(req.user.id).token);
       } catch (e) {
         pushStatus = "failed";
         pushError = e.message;
@@ -1856,7 +1856,7 @@ app.post("/api/ai/apply-changes", async (req, res) => {
       let pushError = null;
       if (remoteUrl) {
         try {
-          pushStatus = gitService.gitPush(projectId, remoteUrl);
+          pushStatus = gitService.gitPush(projectId, remoteUrl, githubService.getToken(req.user.id).token);
         } catch (e) {
           pushStatus = "failed";
           pushError = e.message;
@@ -1929,7 +1929,7 @@ app.post("/api/ai/undo", async (req, res) => {
       let pushError = null;
       if (remoteUrl) {
         try {
-          pushStatus = gitService.gitPush(projectId, remoteUrl);
+          pushStatus = gitService.gitPush(projectId, remoteUrl, githubService.getToken(req.user.id).token);
         } catch (e) {
           pushStatus = "failed";
           pushError = e.message;
