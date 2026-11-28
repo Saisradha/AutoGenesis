@@ -244,9 +244,9 @@ function gitStatus(projectId) {
     // Get last commit details
     let lastCommit = null;
     try {
-      const logOutput = runGitCommand(workspacePath, "log", "-1", "--format=%h|%s|%ar");
+      const logOutput = runGitCommand(workspacePath, "log", "-1", "--format=%h%x00%s%x00%ar");
       if (logOutput) {
-        const [hash, msg, date] = logOutput.split("|");
+        const [hash, msg, date] = logOutput.split("\0");
         lastCommit = { hash, message: msg, time: date };
       }
     } catch (e) {
@@ -364,10 +364,10 @@ function gitHistory(projectId, limit = 20) {
   if (!fs.existsSync(workspacePath)) return [];
   gitInit(projectId);
   try {
-    const raw = runGitCommand(workspacePath, "log", "-n", String(Math.min(1000, Math.max(1, Number.parseInt(limit, 10) || 20))), "--format=%h|%an|%ae|%ar|%s");
+    const raw = runGitCommand(workspacePath, "log", "-n", String(Math.min(1000, Math.max(1, Number.parseInt(limit, 10) || 20))), "--format=%h%x00%an%x00%ae%x00%ar%x00%s");
     if (!raw) return [];
     return raw.split("\n").map((line) => {
-      const [hash, author, email, date, message] = line.split("|");
+      const [hash, author, email, date, message] = line.split("\0");
       return { hash, author, email, date, message };
     });
   } catch (e) {

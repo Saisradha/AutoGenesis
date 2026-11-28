@@ -53,6 +53,18 @@ describe("workspace Git transport", () => {
     return git.gitHistory(project)[0].hash;
   }
 
+  it("preserves pipes in commit subjects in status and history", () => {
+    const git = requireService(service);
+    const subject = "docs: explain build | deploy";
+    git.syncFilesToWorkspace("metadata", [{ path: "guide.txt", content: "deploy" }]);
+    expect(git.gitCommit("metadata", subject)).toBe(true);
+    const [entry] = git.gitHistory("metadata");
+    expect(entry.message).toBe(subject);
+    expect(git.gitStatus("metadata").lastCommit).toEqual({
+      hash: entry.hash, message: subject, time: entry.date,
+    });
+  });
+
   function assertCleanConfig(project: string) {
     const config = readFileSync(path.join(root, "workspaces", project, ".git/config"), "utf8");
     expect(config).toContain(remote);
