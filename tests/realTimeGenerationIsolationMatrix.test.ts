@@ -24,7 +24,6 @@ import { extractRequirements } from "../src/lib/ai/stackDetector";
 import { TransactionalGenerationWorkspace } from "../src/lib/ai/transactionalWorkspace";
 import { verifyArtifactProvenance } from "../src/lib/ai/provenance";
 import { validateSemanticRelevance } from "../src/lib/ai/semanticRelevanceValidator";
-import { buildIsolatedGenerationContext } from "../src/lib/ai/generationContext";
 
 describe("Real-Time Generation Isolation & Multi-Prompt Matrix", () => {
   // ── TEST 1: Cross-User Isolation ─────────────────────────────────

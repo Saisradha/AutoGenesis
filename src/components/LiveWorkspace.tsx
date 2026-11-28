@@ -627,7 +627,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   function stopResize() {
     resizeRef.current.type = null;
     document.body.style.cursor = "";

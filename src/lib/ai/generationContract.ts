@@ -78,7 +78,7 @@ export function extractAndRepairJson(raw: string): any {
     // Controlled JSON repair attempt:
     try {
       // Fix trailing commas and comments
-      let cleaned = text
+      const cleaned = text
         .replace(/,\s*([}\]])/g, "$1")
         .replace(/\/\*[\s\S]*?\*\/|([^:]|^)\/\/.*$/gm, "$1");
 

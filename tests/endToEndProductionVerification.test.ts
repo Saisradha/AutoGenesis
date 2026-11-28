@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { generatePromptPRD, generatePromptPlan, detectDetailedDomain } from "@/lib/domainAwarePlanner";
 import { createGenerationIdentity, validateArtifactMatch } from "@/lib/ai/fingerprint";
 import { extractRequirements } from "@/lib/ai/stackDetector";
-import { validateGenerationContract } from "@/lib/ai/generationContract";
 import { generateProjectWithLLM } from "@/lib/ai/llmProvider";
 
 describe("Real End-to-End Production Verification (Target Prompts)", () => {

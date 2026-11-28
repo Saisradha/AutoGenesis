@@ -8,7 +8,7 @@ describe("Prompt Relevance & Domain Understanding Regression Tests", () => {
   describe("Automotive Showcase Regression (Problem 1)", () => {
     it("correctly identifies automotive domain from 'Generate me a cars website for the cars showcase'", () => {
       const prompt = "Generate me a cars website for the cars showcase.";
-      const spec = analyzePromptDomain(prompt);
+      const spec: DomainSpecification = analyzePromptDomain(prompt);
 
       expect(spec.domain).toBe("automotive");
       expect(spec.appName.toLowerCase()).toMatch(/car|auto|vehicle|motor|showcase/);

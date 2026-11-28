@@ -132,5 +132,5 @@ export interface PipelineStageLog {
   title: string;
   status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
   timestamp: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
