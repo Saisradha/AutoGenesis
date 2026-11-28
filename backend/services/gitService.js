@@ -59,7 +59,7 @@ function runGitCommand(workspacePath, ...args) {
       cwd: workspacePath,
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
-    }).trim();
+    }).trimEnd();
   } catch (error) {
     throw new Error(error.stderr ? error.stderr.trim() : error.message);
   }

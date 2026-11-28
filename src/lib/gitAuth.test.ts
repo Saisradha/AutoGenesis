@@ -65,6 +65,13 @@ describe("workspace Git transport", () => {
     });
   });
 
+  it("reports the full path of the first unstaged change", () => {
+    const git = requireService(service);
+    commit("modified");
+    git.syncFilesToWorkspace("modified", [{ path: "index.txt", content: "edited" }]);
+    expect(git.gitStatus("modified").pendingChanges).toEqual([{ path: "index.txt", status: "M" }]);
+  });
+
   function assertCleanConfig(project: string) {
     const config = readFileSync(path.join(root, "workspaces", project, ".git/config"), "utf8");
     expect(config).toContain(remote);
