@@ -39,10 +39,11 @@ timeline
 - Monaco Code Editor integration with file tree navigation and diff viewers.
 - Automated Git repository commit and sync services.
 - To open a pull request, choose **Create Pull Request** in the workspace GitHub view. Select a connected repository to fill in its owner, name, and default base branch, or enter the repository manually. Enter a head branch that you have already pushed, confirm the base branch, add a title, and choose **Create PR**.
+- On a connected repository card, choose **View open pull requests** to see up to ten open PRs, ordered by their latest update. Each entry shows its source and target branches and links to the PR on GitHub. Drafts are marked in the list.
 
 ### 2. Planned (Near Term)
 - **WebContainers Support**: Replacing Sucrase AST preview with WebAssembly Micro-VM sandboxes to support native `npm install` packages inside browser previews.
-- **GitHub PR Management**: View and manage existing pull requests in the workspace.
+- **GitHub PR Management**: Manage existing pull requests directly from the workspace, beginning with closing and reopening them.
 - **Multi-Model Ensembles**: Running parallel prompts across OpenRouter models and merging optimal file choices automatically.
 
 ### 3. Long-Term Vision
