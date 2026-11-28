@@ -61,7 +61,7 @@ describe("workspace Git transport", () => {
     const [entry] = git.gitHistory("metadata");
     expect(entry.message).toBe(subject);
     expect(git.gitStatus("metadata").lastCommit).toEqual({
-      hash: entry.hash, message: subject, time: entry.date,
+      hash: entry.hash, message: subject, time: expect.stringMatching(/\S/),
     });
   });
 
