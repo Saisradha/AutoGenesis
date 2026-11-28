@@ -17,9 +17,10 @@ timeline
         Multi-File AI Synthesis : Socket.io Websocket Streaming
         Sucrase Browser Preview : Monaco Editor Tabs
         Supabase SSR Auth : Local Git Sync & Commit API
+        GitHub Pull Requests : Select a repository and target branch in the workspace
     section Phase 2 (Planned - Near Term)
         WebContainers Micro-VM Sandbox : Support full Node npm package installations inside iframe
-        GitHub PR Integration : Automatic creation of pull requests on remote repositories
+        GitHub PR Management : Manage existing pull requests from the workspace
         Multi-Model Parallel Generation : Ensemble code output from Llama 4 and Gemini 2.0
     section Phase 3 (Future Vision)
         Collaborative Pair Coding : Multi-user CRDT cursor collaboration inside Monaco editor
@@ -37,10 +38,11 @@ timeline
 - Supabase SSR authentication, project persistence, and 11 PostgreSQL migrations.
 - Monaco Code Editor integration with file tree navigation and diff viewers.
 - Automated Git repository commit and sync services.
+- To open a pull request, choose **Create Pull Request** in the workspace GitHub view. Select a connected repository to fill in its owner, name, and default base branch, or enter the repository manually. Enter a head branch that you have already pushed, confirm the base branch, add a title, and choose **Create PR**.
 
 ### 2. Planned (Near Term)
 - **WebContainers Support**: Replacing Sucrase AST preview with WebAssembly Micro-VM sandboxes to support native `npm install` packages inside browser previews.
-- **GitHub PR Integration**: Direct creation and management of GitHub Pull Requests via OAuth.
+- **GitHub PR Management**: View and manage existing pull requests in the workspace.
 - **Multi-Model Ensembles**: Running parallel prompts across OpenRouter models and merging optimal file choices automatically.
 
 ### 3. Long-Term Vision
