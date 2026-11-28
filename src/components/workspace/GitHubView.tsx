@@ -39,6 +39,7 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
   const [prTitle, setPrTitle] = useState("");
   const [prBody, setPrBody] = useState("");
   const [headBranch, setHeadBranch] = useState("feat/autogenesis-update");
+  const [baseBranch, setBaseBranch] = useState("main");
   const [submitting, setSubmitting] = useState(false);
 
   const fetchRepos = useCallback(async () => {
@@ -116,7 +117,7 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
           title: prTitle,
           prBody,
           headBranch,
-          baseBranch: "main",
+          baseBranch: baseBranch.trim(),
         }),
       });
 
@@ -311,8 +312,9 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
               </div>
 
               <div>
-                <label className="block text-white/40 mb-1 text-[11px]">Head Branch Name</label>
+                <label htmlFor="pr-head" className="block text-white/40 mb-1 text-[11px]">Head branch</label>
                 <input
+                  id="pr-head"
                   type="text"
                   required
                   placeholder="feat/autogenesis-update"
@@ -321,6 +323,18 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
                   className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-xs outline-none font-mono"
                 />
               </div>
+            </div>
+
+            <div>
+              <label htmlFor="pr-base" className="block text-white/40 mb-1 text-[11px]">Base branch</label>
+              <input
+                id="pr-base"
+                required
+                pattern=".*\S.*"
+                value={baseBranch}
+                onChange={(e) => setBaseBranch(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-xs outline-none font-mono"
+              />
             </div>
 
             <div>
