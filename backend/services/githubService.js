@@ -254,6 +254,20 @@ async function createBranch(owner, repo, branchName, fromBranch = "main", access
   return await createRes.json();
 }
 
+async function listOpenPullRequests(owner, repo, token) {
+  if (!token) throw new Error("Connect a GitHub account first.");
+  const repository = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const res = await fetch(`https://api.github.com/repos/${repository}/pulls?state=open&sort=updated&direction=desc&per_page=10`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`GitHub could not list pull requests (HTTP ${res.status}).`);
+  const pulls = await res.json();
+  return pulls.map(({ number, title, draft, head, base }) => ({
+    number, title, draft, head: head.label, base: base.ref,
+  }));
+}
+
 /**
  * Create a Pull Request on GitHub
  */
@@ -340,6 +354,7 @@ module.exports = {
   cloneRepository,
   createBranch,
   createPullRequest,
+  listOpenPullRequests,
   readRepoFile,
   listRepoContents,
 };

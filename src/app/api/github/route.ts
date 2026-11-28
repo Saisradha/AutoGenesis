@@ -32,6 +32,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ repos });
     }
 
+    if (action === "open_prs" && owner && repo) {
+      const pulls = await githubService.listOpenPullRequests(owner, repo, token);
+      return NextResponse.json({ pulls }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+
     if (action === "profile") {
       const profile = await githubService.getUserProfile(token);
       return NextResponse.json({ profile });
