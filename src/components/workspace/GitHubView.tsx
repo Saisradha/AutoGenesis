@@ -272,6 +272,26 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
               <GitPullRequest className="w-4 h-4 text-purple-400" /> Create GitHub Pull Request
             </h3>
 
+            {repos.length > 0 && (
+              <div>
+                <label htmlFor="pr-repository" className="block text-white/40 mb-1 text-[11px]">Connected repository</label>
+                <select
+                  id="pr-repository"
+                  value={repos.some(repo => repo.full_name === `${prOwner}/${prRepo}`) ? `${prOwner}/${prRepo}` : ""}
+                  onChange={(event) => {
+                    const selected = repos.find(repo => repo.full_name === event.target.value);
+                    setPrOwner(selected?.owner.login || "");
+                    setPrRepo(selected?.name || "");
+                    setBaseBranch(selected?.default_branch || "main");
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white text-xs"
+                >
+                  <option value="">Enter repository manually</option>
+                  {repos.map(repo => <option key={repo.id} value={repo.full_name}>{repo.full_name}</option>)}
+                </select>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-white/40 mb-1 text-[11px]">Repository Owner</label>
