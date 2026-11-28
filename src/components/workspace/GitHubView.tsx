@@ -21,6 +21,70 @@ interface GitHubViewProps {
   projectId: string;
 }
 
+interface OpenPullRequest {
+  number: number;
+  title: string;
+  draft: boolean;
+  head: string;
+  base: string;
+}
+
+function RepositoryPullRequests({ owner, repo }: { owner: string; repo: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [pulls, setPulls] = useState<OpenPullRequest[]>([]);
+  const [error, setError] = useState("");
+  const repositoryUrl = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+
+  async function toggleList() {
+    setExpanded(!expanded);
+    if (expanded) return;
+    setLoading(true);
+    setError("");
+    try {
+      const query = new URLSearchParams({ action: "open_prs", owner, repo });
+      const response = await fetch(`/api/github?${query}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load pull requests.");
+      setPulls(data.pulls);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load pull requests.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="border-t border-white/10 pt-2 text-xs">
+      <button type="button" aria-expanded={expanded} disabled={loading} onClick={toggleList}
+        className="flex items-center gap-2 py-1 text-purple-300">
+        <GitPullRequest className="size-4" /> {expanded ? "Hide pull requests" : "View open pull requests"}
+      </button>
+      {expanded && (
+        <div aria-live="polite" className="mt-2 space-y-2">
+          {loading ? <p>Loading pull requests…</p> : error ? <p>{error}</p> : pulls.length === 0 ? (
+            <p>No open pull requests.</p>
+          ) : (
+            <>
+              <ul className="space-y-2">
+                {pulls.map(pr => (
+                  <li key={pr.number}>
+                    <a href={`${repositoryUrl}/pull/${pr.number}`} target="_blank" rel="noopener noreferrer" className="text-purple-300 hover:underline">
+                      #{pr.number} {pr.title}
+                    </a>
+                    <p className="break-words text-white/60">{pr.draft && "Draft · "}{pr.head} → {pr.base}</p>
+                  </li>
+                ))}
+              </ul>
+              {pulls.length === 10 && <a href={`${repositoryUrl}/pulls`} target="_blank" rel="noopener noreferrer" className="text-purple-300 hover:underline">View all on GitHub</a>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function GitHubView({ projectId }: GitHubViewProps) {
   const [repos, setRepos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -444,6 +508,7 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
                       Open in GitHub <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
+                  <RepositoryPullRequests owner={repo.owner.login} repo={repo.name} />
                 </div>
               ))}
             </div>
