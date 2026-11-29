@@ -6,7 +6,7 @@
 
 ### The World's First Autonomous AI Software Company
 
-**Turn ideas into production-ready software through an intelligent team of AI agents.**
+**Turn ideas into production-ready software through an intelligent team of AI agents for your company.**
 
 ![Next.js](https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react)
