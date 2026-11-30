@@ -1834,8 +1834,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     return liveUrl;
   }
 
+  const [location, setLocation] = useState<{ path: string; line: number }>();
+
   // Search: open file at line
   function handleSearchOpenFile(path: string, line?: number) {
+    setLocation({ path, line: line ?? 1 });
     handleFileSelect(path);
   }
 
@@ -1993,6 +1996,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         {mobileTab === "code" && (
           <div className="flex-1 flex flex-col min-w-0 h-full bg-[#020e08]/65">
             <CodeEditor
+              location={location}
               openFiles={editorOpenFiles}
               activeFilePath={activeFilePath}
               onTabSelect={handleFileSelect}
@@ -2280,6 +2284,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             <DeploymentView projectId={project.id} />
           ) : (
             <CodeEditor
+              location={location}
               openFiles={editorOpenFiles}
               activeFilePath={activeFilePath}
               onTabSelect={handleFileSelect}

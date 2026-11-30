@@ -35,6 +35,7 @@ interface CodeEditorProps {
   onUnpinTab?: (path: string) => void;
   onCursorChange?: (line: number, column: number) => void;
   dirtyFiles?: Set<string>;
+  location?: { path: string; line: number };
   minimapEnabled?: boolean;
   wordWrap?: boolean;
   editorTheme?: string;
@@ -103,11 +104,17 @@ export default function CodeEditor({
   onUnpinTab,
   onCursorChange,
   dirtyFiles,
+  location,
   minimapEnabled = true,
   wordWrap = true,
   editorTheme = "autogenesis-dark",
 }: CodeEditorProps) {
-  const editorRef = useRef<unknown>(null);
+  const [editor, setEditor] = useState<import("monaco-editor").editor.IStandaloneCodeEditor | null>(null);
+  useEffect(() => {
+    if (!editor || !location || location.path !== activeFilePath) return;
+    editor.setPosition({ lineNumber: location.line, column: 1 });
+    editor.revealLineInCenter(location.line);
+  }, [editor, activeFilePath, location]);
   const monacoRef = useRef<unknown>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tabContextMenu, setTabContextMenu] = useState<{
@@ -128,7 +135,7 @@ export default function CodeEditor({
 
   const handleEditorDidMount = useCallback(
     (editor: unknown, monaco: unknown) => {
-      editorRef.current = editor;
+      setEditor(editor as import("monaco-editor").editor.IStandaloneCodeEditor);
       monacoRef.current = monaco;
 
       const m = monaco as {
