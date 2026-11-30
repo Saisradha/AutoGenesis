@@ -231,7 +231,8 @@ function gitStatus(projectId) {
       connected: false,
       branch: "main",
       lastCommit: null,
-      syncStatus: "clean",
+      syncStatus: "error",
+      error: "Git or the project working directory is unavailable. Save project files and check the Git backend.",
       pendingChanges: [],
     };
   }
@@ -254,14 +255,14 @@ function gitStatus(projectId) {
     }
 
     // Get changes
-    const changesOutput = runGitCommand(workspacePath, "status", "--porcelain");
+    const changesOutput = runGitCommand(workspacePath, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all");
     const pendingChanges = [];
     if (changesOutput) {
-      changesOutput.split("\n").forEach((line) => {
+      changesOutput.split("\0").forEach((line) => {
         if (!line.trim()) return;
         const status = line.slice(0, 2).trim();
-        const filePath = line.slice(3).trim();
-        pendingChanges.push({ path: filePath, status });
+        const filePath = line.slice(3);
+        pendingChanges.push({ path: filePath, status, index: line[0], worktree: line[1] });
       });
     }
 
@@ -459,6 +460,22 @@ module.exports = {
   syncFilesToWorkspace,
   gitInit,
   gitCommit,
+  fileDiff(projectId, file, staged) {
+    const cwd = getWorkspacePath(projectId);
+    workspaceFile(cwd, file);
+    return runGitCommand(cwd, "--literal-pathspecs", "diff", ...(staged ? ["--cached"] : []), "--", file);
+  },
+  updateIndex(projectId, file, stage) {
+    const cwd = getWorkspacePath(projectId);
+    workspaceFile(cwd, file);
+    if (stage) runGitCommand(cwd, "--literal-pathspecs", "add", "--", file);
+    else if (gitStatus(projectId).lastCommit) runGitCommand(cwd, "--literal-pathspecs", "restore", "--staged", "--", file);
+    else runGitCommand(cwd, "--literal-pathspecs", "rm", "--cached", "--", file);
+  },
+  commitIndex(projectId, message) {
+    if (!message?.trim()) throw new Error("Enter a commit message.");
+    return runGitCommand(getWorkspacePath(projectId), "commit", "-m", message.trim());
+  },
   gitPush,
   gitStatus,
   gitPull,

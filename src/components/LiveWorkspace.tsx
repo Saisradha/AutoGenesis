@@ -770,8 +770,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     if (!project.id) return;
     setIsSyncingGit(true);
     try {
-      const payload = files.map((f) => ({ path: f.path, content: f.content }));
-      const status = await fetchGitStatus(project.id, payload);
+      const status = await fetchGitStatus(project.id);
       setGitStatus(status);
     } catch (err: any) {
       console.error("Failed to refresh Git status:", err.message);
@@ -779,12 +778,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     } finally {
       setIsSyncingGit(false);
     }
-  }, [project.id, files, addLog]);
-
-  const handleCommitAndPush = async (message: string) => {
-    if (!message.trim()) return;
-    await triggerAutoSync(message, files);
-  };
+  }, [project.id, addLog]);
 
   const handleAddMemoryItem = async (key: string, value: string) => {
     try {
@@ -1891,6 +1885,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     <div className="relative h-screen flex flex-col select-none text-white overflow-hidden bg-[#050F0A]">
       {/* Top Bar */}
       <TopBar
+        branch={gitStatus?.error ? "Unavailable" : gitStatus?.branch || "…"}
         project={project}
         prompt={prompt}
         onPromptChange={setPrompt}
@@ -2133,11 +2128,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               )}
               {activeActivity === "git" && (
                 <SourceControlPanel
-                  projectName={project.name}
+                  projectId={project.id}
                   gitStatus={gitStatus}
                   remoteUrl={remoteUrl}
                   onRemoteUrlChange={handleRemoteUrlChange}
-                  onCommitAndPush={handleCommitAndPush}
+                  onHistory={() => setIsGitDiffModalOpen(true)}
                   isSyncing={isSyncingGit}
                   onRefresh={refreshGitStatus}
                 />
@@ -2298,7 +2293,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             cursorLine={cursorLine}
             cursorColumn={cursorColumn}
             encoding="UTF-8"
-            gitBranch="main"
+            gitBranch={gitStatus?.error ? "Unavailable" : gitStatus?.branch || "…"}
             isOnline={isOnline}
             aiReady={computedAiStatus === "ready"}
             aiStatus={computedAiStatus}

@@ -45,7 +45,7 @@ export default function StatusBar({
   saveStatus,
   gitStatus,
 }: StatusBarProps) {
-  const currentBranch = gitStatus?.branch || gitBranch || "main";
+  const currentBranch = gitBranch;
   const changesCount = gitStatus?.pendingChanges?.length || 0;
 
   const currentAiStatus = aiStatus || (aiReady ? "ready" : "offline");
