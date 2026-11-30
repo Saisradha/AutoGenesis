@@ -32,6 +32,11 @@ export interface WorkspaceState {
   expandedDirs: string[];
 
   // Editor
+  navigationExpanded?: boolean;
+  fontSize?: number;
+  tabSize?: number;
+  autoSave?: boolean;
+  formatOnPaste?: boolean;
   editorTheme: string;
   minimapEnabled: boolean;
   wordWrap: boolean;

@@ -35,6 +35,9 @@ interface CodeEditorProps {
   onUnpinTab?: (path: string) => void;
   onCursorChange?: (line: number, column: number) => void;
   dirtyFiles?: Set<string>;
+  fontSize?: number;
+  tabSize?: number;
+  formatOnPaste?: boolean;
   location?: { path: string; line: number };
   minimapEnabled?: boolean;
   wordWrap?: boolean;
@@ -104,6 +107,7 @@ export default function CodeEditor({
   onUnpinTab,
   onCursorChange,
   dirtyFiles,
+  fontSize = 13, tabSize = 2, formatOnPaste = true,
   location,
   minimapEnabled = true,
   wordWrap = true,
@@ -116,7 +120,6 @@ export default function CodeEditor({
     editor.revealLineInCenter(location.line);
   }, [editor, activeFilePath, location]);
   const monacoRef = useRef<unknown>(null);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tabContextMenu, setTabContextMenu] = useState<{
     x: number;
     y: number;
@@ -198,11 +201,7 @@ export default function CodeEditor({
     (value: string | undefined) => {
       if (!activeFilePath || value === undefined) return;
 
-      // Debounce: save after 500ms of no typing
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = setTimeout(() => {
-        onContentChange(activeFilePath, value);
-      }, 500);
+      onContentChange(activeFilePath, value);
     },
     [activeFilePath, onContentChange]
   );
@@ -385,10 +384,11 @@ export default function CodeEditor({
             options={{
               readOnly,
               minimap: { enabled: minimapEnabled },
-              fontSize: 13,
+              fontSize,
               lineNumbers: "on",
               wordWrap: wordWrap ? "on" : "off",
-              tabSize: 2,
+              tabSize,
+              detectIndentation: false,
               scrollBeyondLastLine: false,
               renderWhitespace: "selection",
               bracketPairColorization: { enabled: true },
@@ -403,7 +403,7 @@ export default function CodeEditor({
               folding: true,
               foldingStrategy: "indentation",
               showFoldingControls: "mouseover",
-              formatOnPaste: true,
+              formatOnPaste,
               formatOnType: false,
               suggestOnTriggerCharacters: true,
               acceptSuggestionOnCommitCharacter: true,

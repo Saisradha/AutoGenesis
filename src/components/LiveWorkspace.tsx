@@ -7,7 +7,7 @@ import { listFiles, batchUpsertFiles, upsertFile, deleteFile, renameFile, duplic
 import { listChats, addChat } from "@/lib/chats";
 import { generateProject, chatWithAI } from "@/lib/generation";
 import { updateProjectStatus, setDeployedUrl } from "@/lib/projects";
-import { loadWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
+import { loadWorkspaceState, saveWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
 import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
 import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, checkActiveOrchestration, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
 import { getClientBackendUrl } from "@/utils/backendFetch";
@@ -40,10 +40,10 @@ import { type TaskHistoryItem } from "./workspace/TaskHistory";
 import CompanyDashboard from "./workspace/CompanyDashboard";
 import DeploymentDashboard from "./workspace/DeploymentDashboard";
 import { EngineeringDashboard } from "./qa/EngineeringDashboard";
-import AgentDashboardView from "./workspace/AgentDashboardView";
+import ActivitySidebar, { navigation, type Activity } from "./workspace/ActivitySidebar";
+import EditorSettings, { editorDefaults, type EditorPreferences } from "./workspace/EditorSettings";
 import MemoryView from "./workspace/MemoryView";
 import GitHubView from "./workspace/GitHubView";
-import DeploymentView from "./workspace/DeploymentView";
 
 // Phase 12 Modals
 import { GitDiffModal } from "./workspace/GitDiffModal";
@@ -57,9 +57,7 @@ import GenerationErrorModal from "./workspace/GenerationErrorModal";
 
 // Icons for Activity Bar & Mobile UI
 import {
-  Files, Search, GitBranch, Play, Grid,
-  Settings, Bot, Loader2, Cpu, Rocket, ShieldCheck,
-  Brain, Database, GitBranch as Github, Globe,
+  Files, Play, Bot, Loader2,
   Code, Menu, X, RefreshCw, ExternalLink, Terminal,
 } from "lucide-react";
 
@@ -99,7 +97,7 @@ export function sanitizeCodeContent(content: string): string {
   return clean.trim();
 }
 
-type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot" | "company" | "deploy" | "qa" | "graph" | "memory" | "github_hub" | "vercel_hub";
+type WorkspaceTool = "Agent memory" | "Company" | "Release pipeline" | "Infrastructure" | "GitHub";
 
 export default function LiveWorkspace({ project: initialProject }: { project: Project }) {
   const supabase = useMemo(() => {
@@ -492,7 +490,20 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
   // ── Layout Panels state ──
-  const [activeActivity, setActiveActivity] = useState<ActivityType>("explorer");
+  const [activeActivity, setActiveActivity] = useState<Activity>("explorer");
+  const [tool, setTool] = useState<WorkspaceTool>();
+  const [prefs, setPrefs] = useState(editorDefaults);
+  const [expanded, setExpanded] = useState(true);
+  function toggleNavigation() {
+    setExpanded(!expanded);
+    saveWorkspaceState(project.id, { navigationExpanded: !expanded });
+  }
+  function updatePreferences(changes: Partial<EditorPreferences>) {
+    setPrefs(prev => ({ ...prev, ...changes }));
+    if (changes.autoSave === false) timers.current.forEach(clearTimeout);
+    if (changes.autoSave === true) drafts.current.forEach((_, path) => { void saveDraft(path); });
+    saveWorkspaceState(project.id, changes);
+  }
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isTerminalOpen, setIsTerminalOpen] = useState(true);
   const [explorerWidth, setExplorerWidth] = useState(260);
@@ -542,6 +553,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   // Restore workspace state on mount
   useEffect(() => {
     const savedState = loadWorkspaceState(project.id);
+    setExpanded(savedState?.navigationExpanded ?? window.innerWidth >= 1200);
+    setPrefs({ ...editorDefaults, ...savedState });
     if (savedState) {
       if (savedState.openFilePaths?.length) setOpenFilePaths(savedState.openFilePaths);
       if (savedState.activeFilePath) setActiveFilePath(savedState.activeFilePath);
@@ -551,7 +564,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       if (savedState.terminalHeight) setTerminalHeight(savedState.terminalHeight);
       if (savedState.isSidebarOpen !== undefined) setIsSidebarOpen(savedState.isSidebarOpen);
       if (savedState.isTerminalOpen !== undefined) setIsTerminalOpen(savedState.isTerminalOpen);
-      if (savedState.activeActivity) setActiveActivity(savedState.activeActivity as ActivityType);
+      const item = navigation.find(entry => entry.id === savedState.activeActivity);
+      setActiveActivity(item?.id ?? "explorer");
+      if (!item) setIsSidebarOpen(true);
       if (savedState.expandedDirs?.length) setExpandedDirs(new Set(savedState.expandedDirs));
       if (savedState.terminalTab) setTerminalTab(savedState.terminalTab);
     }
@@ -792,8 +807,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         if (activeFilePath) {
           const file = files.find((f) => f.path === activeFilePath);
           if (file) {
-            handleContentChange(file.path, file.content);
-            addLog(`Saved: ${file.path}`, "success");
+            void saveDraft(file.path);
           }
         }
       }
@@ -1214,8 +1228,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
 
     addLog(`Retrying AI copilot operation for: "${targetPrompt.slice(0, 40)}..."`, "info");
-    setActiveActivity("copilot");
-    setIsSidebarOpen(true);
+    setMobileTab("ai");
     handleSendChatMessage(targetPrompt, [], "software-engineer");
   }, [lastPromptSent, prompt, files, project?.status]);
 
@@ -1745,29 +1758,44 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
-  async function handleContentChange(path: string, newContent: string) {
-    setSaveStatus("saving");
-    let updatedFiles: ProjectFile[] = [];
-    setFiles((prev) => {
-      updatedFiles = prev.map((f) => (f.path === path ? { ...f, content: newContent } : f));
-      return updatedFiles;
+  const drafts = useRef(new Map<string, string>());
+  const writes = useRef(new Map<string, Promise<void>>());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const currentFiles = useRef(files);
+  useEffect(() => { currentFiles.current = files; }, [files]);
+
+  function saveDraft(path: string) {
+    const content = drafts.current.get(path);
+    if (content === undefined) return;
+    clearTimeout(timers.current.get(path));
+    timers.current.delete(path);
+    const previous = writes.current.get(path) ?? Promise.resolve();
+    const write = previous.then(async () => {
+      if (drafts.current.get(path) !== content) return;
+      setSaveStatus("saving");
+      try {
+        await upsertFile(supabase, project.id, path, content, undefined, project.user_id);
+        if (drafts.current.get(path) === content) drafts.current.delete(path);
+        setDirtyFiles(new Set(drafts.current.keys()));
+        setSaveStatus(drafts.current.size ? "unsaved" : "saved");
+        await triggerAutoSync(`fix: update content of ${path}`, currentFiles.current);
+      } catch (error) {
+        setSaveStatus("unsaved");
+        addLog(`Save failed: ${String(error)}`, "error");
+      }
     });
+    writes.current.set(path, write);
+    void write.finally(() => { if (writes.current.get(path) === write) writes.current.delete(path); });
+    return write;
+  }
 
-    try {
-      await upsertFile(supabase, project.id, path, newContent, undefined, project.user_id);
-      setDirtyFiles((prev) => {
-        const next = new Set(prev);
-        next.delete(path);
-        return next;
-      });
-      setSaveStatus("saved");
-
-      // Auto commit save changes
-      triggerAutoSync(`fix: update content of ${path}`, updatedFiles);
-    } catch (err: unknown) {
-      console.error("Save failed:", err instanceof Error ? err.message : String(err));
-      setSaveStatus("unsaved");
-    }
+  function handleContentChange(path: string, content: string) {
+    drafts.current.set(path, content);
+    setFiles(prev => prev.map(file => file.path === path ? { ...file, content } : file));
+    setDirtyFiles(new Set(drafts.current.keys()));
+    setSaveStatus("unsaved");
+    clearTimeout(timers.current.get(path));
+    if (prefs.autoSave) timers.current.set(path, setTimeout(() => saveDraft(path), 500));
   }
 
   function handleToggleDir(path: string) {
@@ -1856,7 +1884,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     .filter((f) => openFilePaths.includes(f.path))
     .map((f) => ({
       path: f.path,
-      content: sanitizeCodeContent(f.content),
+      content: f.content,
       language: f.language || "plaintext",
     }));
 
@@ -1996,6 +2024,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         {mobileTab === "code" && (
           <div className="flex-1 flex flex-col min-w-0 h-full bg-[#020e08]/65">
             <CodeEditor
+              {...prefs}
               location={location}
               openFiles={editorOpenFiles}
               activeFilePath={activeFilePath}
@@ -2080,98 +2109,19 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       {/* Desktop & Tablet Multi-Panel IDE Frame (>= 768px) */}
       <div className="hidden md:flex relative z-10 flex-1 overflow-hidden">
 
-        {/* Activity Bar (Far Left, 48px) */}
-        <div className="w-12 bg-[#0a2318]/90 backdrop-blur-md border-r border-[#00C896]/30 flex flex-col justify-between items-center py-1 shrink-0 shadow-[4px_0_15px_rgba(0,200,150,0.1)]">
-          <div className="space-y-1">
-            {([
-              { key: "explorer", icon: Files, title: "Explorer" },
-              { key: "search", icon: Search, title: "Search" },
-              { key: "git", icon: GitBranch, title: "Source Control" },
-              { key: "graph", icon: Brain, title: "Agent Task Graph" },
-              { key: "memory", icon: Database, title: "Supabase Agent Memory" },
-              { key: "github_hub", icon: Github, title: "GitHub Hub" },
-              { key: "vercel_hub", icon: Globe, title: "Vercel Hub" },
-              { key: "company", icon: Cpu, title: "Autonomous Company" },
-              { key: "deploy", icon: Rocket, title: "Deploy & Infrastructure" },
-              { key: "qa", icon: ShieldCheck, title: "Autonomous QA & Release Pipeline" },
-              { key: "debug", icon: Play, title: "Run & Debug" },
-              { key: "extensions", icon: Grid, title: "Extensions" },
-            ] as const).map(({ key, icon: Icon, title }) => (
-              <button
-                key={key}
-                onClick={() => {
-                  if (key === "company" || key === "deploy" || key === "qa" || key === "graph" || key === "memory" || key === "github_hub" || key === "vercel_hub") {
-                    if (activeActivity === key) {
-                      setActiveActivity("explorer");
-                      setIsSidebarOpen(true);
-                    } else {
-                      setActiveActivity(key);
-                      setIsSidebarOpen(false);
-                    }
-                  } else {
-                    if (activeActivity === key && isSidebarOpen) setIsSidebarOpen(false);
-                    else {
-                      setActiveActivity(key);
-                      setIsSidebarOpen(true);
-                    }
-                  }
-                }}
-                className={`p-2.5 cursor-pointer transition-colors block relative ${
-                  activeActivity === key && (key === "company" || key === "deploy" || key === "qa" || key === "graph" || key === "memory" || key === "github_hub" || key === "vercel_hub" || isSidebarOpen)
-                    ? "text-[#00C896]"
-                    : "text-white/40 hover:text-white/70"
-                }`}
-                title={title}
-              >
-                {activeActivity === key && (key === "company" || key === "deploy" || key === "qa" || key === "graph" || key === "memory" || key === "github_hub" || key === "vercel_hub" || isSidebarOpen) && (
-                  <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-[#00C896] rounded-r" />
-                )}
-                <Icon className="w-5 h-5" />
-              </button>
-            ))}
-          </div>
-          <div className="space-y-1">
-            <button
-              onClick={() => {
-                if (activeActivity === "copilot" && isSidebarOpen) setIsSidebarOpen(false);
-                else {
-                  setActiveActivity("copilot");
-                  setIsSidebarOpen(true);
-                }
-              }}
-              className={`p-2.5 cursor-pointer transition-colors block relative ${
-                activeActivity === "copilot" && isSidebarOpen
-                  ? "text-[#00C896]"
-                  : "text-white/40 hover:text-[#00C896]"
-              }`}
-              title="AI Assistant"
-            >
-              {activeActivity === "copilot" && isSidebarOpen && (
-                <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-[#00C896] rounded-r" />
-              )}
-              <Bot className="w-5 h-5" />
-            </button>
-            <button className="p-2.5 text-white/35 hover:text-white/60 cursor-pointer transition-colors block" title="Settings">
-              <Settings className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
+        <ActivitySidebar active={activeActivity} expanded={expanded} onToggle={toggleNavigation}
+          onSelect={id => { setActiveActivity(id); setIsSidebarOpen(true); }} />
 
         {/* Sidebar Panel */}
         {isSidebarOpen && (
           <div
             className="border-r border-[#00C896]/30 bg-[#082216]/90 backdrop-blur-md flex flex-col shrink-0 overflow-hidden shadow-[4px_0_20px_rgba(0,0,0,0.3)]"
-            style={{ width: explorerWidth }}
+            style={{ width: explorerWidth, maxWidth: "26vw" }}
           >
             {/* Sidebar Title */}
             <div className="h-[35px] px-4 border-b border-[#00C896]/20 flex items-center shrink-0 bg-[#0a2c1d]/90 backdrop-blur-sm">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
-                {activeActivity === "explorer" && "Explorer"}
-                {activeActivity === "search" && "Search"}
-                {activeActivity === "git" && "Source Control"}
-                {activeActivity === "debug" && "Run & Debug"}
-                {activeActivity === "extensions" && "Extensions"}
-                {activeActivity === "copilot" && "AI Assistant"}
+                {navigation.find(item => item.id === activeActivity)?.label}
               </span>
             </div>
 
@@ -2208,31 +2158,15 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                   onRefresh={refreshGitStatus}
                 />
               )}
-              {activeActivity === "debug" && (
-                <div className="p-4 text-xs text-white/30 text-center space-y-2">
-                  <Play className="w-6 h-6 mx-auto text-white/15" />
-                  <p>Run & Debug</p>
-                  <p className="text-[10px] text-white/15">Configure and run your project. Available in Phase 4.</p>
-                </div>
-              )}
-              {activeActivity === "extensions" && <ExtensionsPanel />}
-              {activeActivity === "copilot" && (
-                <AIChat
-                  messages={chats}
-                  onSendMessage={handleSendChatMessage}
-                  onRetry={handleRetry}
-                  isSending={isChatSending}
-                  files={files}
-                  plan={plan}
-                  onStartExecution={startPlanExecution}
-                  isExecutingPlan={isExecutingPlan}
-                  memories={memories}
-                  onAddMemory={handleAddMemoryItem}
-                  progressSteps={progressSteps}
-                  historyTasks={historyTasks}
-                  onUndoTask={handleUndoTask}
-                />
-              )}
+              {activeActivity === "extensions" && <ExtensionsPanel enabled={prefs.formatOnPaste} onChange={formatOnPaste => updatePreferences({formatOnPaste})}/>}
+              {activeActivity === "deploy" && <div className="p-3 text-xs"><button className="rounded bg-emerald-800 p-2" onClick={() => setIsDeployOpen(true)}>Configure deployment</button></div>}
+              {activeActivity === "settings" && <>
+                <EditorSettings prefs={prefs} update={updatePreferences} expanded={expanded} toggle={toggleNavigation}/>
+                <details className="m-3 border-t border-white/10 pt-3 text-xs"><summary>Workspace tools</summary>
+                  {(["Agent memory", "Company", "Release pipeline", "Infrastructure", "GitHub"] as const).map(name =>
+                    <button key={name} className="block w-full p-2 text-left hover:bg-white/5" onClick={() => setTool(name)}>{name}</button>)}
+                </details>
+              </>}
             </div>
           </div>
         )}
@@ -2250,40 +2184,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
         {/* Editor or Company Dashboard */}
         <div className="flex-1 min-h-0 flex flex-col bg-[#020e08]/65 backdrop-blur-md">
-          {activeActivity === "company" ? (
-            <CompanyDashboard projectId={project.id} />
-          ) : activeActivity === "deploy" ? (
-            <DeploymentDashboard projectId={project.id} />
-          ) : activeActivity === "qa" ? (
-            <EngineeringDashboard projectId={project.id} />
-          ) : activeActivity === "graph" ? (
-            <AgentDashboardView
-              projectId={project.id}
-              nodes={[
-                { role: "ceo", title: "Chief Executive Officer", description: "Defines product vision, goals, and target metrics", dependencies: [], status: "completed", progress: 100, logs: ["Vision defined cleanly."] },
-                { role: "pm", title: "Product Manager", description: "Synthesizes PRD, user stories, and feature requirements", dependencies: ["ceo"], status: "completed", progress: 100, logs: ["PRD.md auto-generated."] },
-                { role: "architect", title: "System Architect", description: "Formulates system architecture, tech stack & API schemas", dependencies: ["pm"], status: "completed", progress: 100, logs: ["Architecture finalized."] },
-                { role: "frontend", title: "Frontend Lead", description: "Generates responsive UI components & page layouts", dependencies: ["architect"], status: "completed", progress: 100, logs: ["UI components synthesized."] },
-                { role: "backend", title: "Backend Lead", description: "Constructs REST API endpoints, controllers & services", dependencies: ["architect"], status: "completed", progress: 100, logs: ["Backend APIs ready."] },
-                { role: "database", title: "Database Engineer", description: "Engineers Supabase migrations, schemas & seed data", dependencies: ["architect"], status: "completed", progress: 100, logs: ["Supabase migrations applied."] },
-                { role: "ai", title: "AI Engineer", description: "Integrates AI prompt workflows & smart agent capabilities", dependencies: ["architect"], status: "completed", progress: 100, logs: ["AI Orchestrator active."] },
-                { role: "qa", title: "QA Engineer", description: "Executes TypeScript checks, ESLint, unit & integration tests", dependencies: ["frontend", "backend", "database", "ai"], status: "completed", progress: 100, logs: ["TypeScript & build checks clean."] },
-                { role: "security", title: "Security Auditor", description: "Validates secrets, rate limits, JWT, CSRF & Supabase RLS", dependencies: ["qa"], status: "completed", progress: 100, logs: ["Audit passed with 0 vulnerabilities."] },
-                { role: "reviewer", title: "Senior Code Reviewer", description: "Refactors duplicate logic and optimizes code quality", dependencies: ["security"], status: "completed", progress: 100, logs: ["Code quality refactored."] },
-                { role: "devops", title: "DevOps Engineer", description: "Prepares CI/CD pipelines, Docker containerization & Vercel deploy", dependencies: ["reviewer"], status: "completed", progress: 100, logs: ["Production build ready."] },
-                { role: "documentation", title: "Tech Writer", description: "Produces README.md, API specs & production guides", dependencies: ["devops"], status: "completed", progress: 100, logs: ["Documentation complete."] },
-              ]}
-              onTriggerGraphRun={() => {}}
-              isRunning={isGenerating}
-            />
-          ) : activeActivity === "memory" ? (
-            <MemoryView projectId={project.id} />
-          ) : activeActivity === "github_hub" ? (
-            <GitHubView projectId={project.id} />
-          ) : activeActivity === "vercel_hub" ? (
-            <DeploymentView projectId={project.id} />
-          ) : (
             <CodeEditor
+              {...prefs}
               location={location}
               openFiles={editorOpenFiles}
               activeFilePath={activeFilePath}
@@ -2300,7 +2202,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               }}
               dirtyFiles={dirtyFiles}
             />
-          )}
         </div>
 
         {/* Terminal resize handle */}
@@ -2335,7 +2236,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       {/* Right Panel: AI Chat */}
       <div
         className="shrink-0 bg-[#06180f]/95 flex flex-col overflow-hidden border-l border-teal-950/30 backdrop-blur-md"
-        style={{ width: rightPanelWidth }}
+        style={{ width: rightPanelWidth, maxWidth: "32vw" }}
       >
           <AIChat
             messages={chats}
@@ -2415,7 +2316,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             isOnline={isOnline}
             aiReady={computedAiStatus === "ready"}
             aiStatus={computedAiStatus}
-            autoSaveEnabled={true}
+            autoSaveEnabled={prefs.autoSave}
             errorCount={0}
             warningCount={0}
             projectId={project.id}
@@ -2424,6 +2325,15 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           />
         );
       })()}
+
+      {tool && <dialog open aria-label={tool} className="fixed inset-0 z-50 m-auto flex h-[80vh] w-[85vw] flex-col overflow-auto rounded-lg border border-emerald-900 bg-[#081e16] text-white">
+        <div className="flex items-center justify-between border-b border-white/10 p-3 text-sm">{tool}<button autoFocus aria-label="Close workspace tool" onClick={() => setTool(undefined)}><X size={18}/></button></div>
+        {tool === "Agent memory" && <MemoryView projectId={project.id}/>}
+        {tool === "Company" && <CompanyDashboard projectId={project.id}/>}
+        {tool === "Release pipeline" && <EngineeringDashboard projectId={project.id}/>}
+        {tool === "Infrastructure" && <DeploymentDashboard projectId={project.id}/>}
+        {tool === "GitHub" && <GitHubView projectId={project.id}/>}
+      </dialog>}
 
       {/* Deploy Modal */}
       <DeployModal
