@@ -4,6 +4,7 @@ import { useMemo, useState, useRef, useCallback, useEffect } from "react";
 import {
   Folder,
   FolderOpen,
+  RefreshCw,
   FileCode,
   ChevronRight,
   ChevronDown,
@@ -31,6 +32,8 @@ interface FileExplorerProps {
   onFileCreate: (path: string) => void;
   onFileRename?: (fileId: string, newPath: string) => void;
   onFileDuplicate?: (fileId: string) => void;
+  onFolderRename?: (path: string, name: string) => void;
+  onRefresh?: () => void;
   projectName?: string;
   expandedDirs?: Set<string>;
   onToggleDir?: (path: string) => void;
@@ -205,14 +208,14 @@ function ContextMenu({
           <FolderPlus className="w-3.5 h-3.5 text-white/40" /> New Folder
         </button>
         <div className="h-px bg-white/10 my-1" />
-        {!isDir && (
-          <>
             <button
               onClick={onRename}
               className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5 text-white/40" /> Rename
             </button>
+        {!isDir && (
+          <>
             <button
               onClick={onDuplicate}
               className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-[#04395e] text-white/80 cursor-pointer"
@@ -405,6 +408,7 @@ export default function FileExplorer({
   onFileCreate,
   onFileRename,
   onFileDuplicate,
+  onFolderRename, onRefresh,
   projectName,
   expandedDirs: externalExpandedDirs,
   onToggleDir,
@@ -588,6 +592,7 @@ export default function FileExplorer({
           {projectName || "Explorer"}
         </span>
         <div className="flex gap-0.5">
+          {onRefresh && <button title="Refresh files" className="p-1 text-white/50 hover:text-white" onClick={onRefresh}><RefreshCw size={14}/></button>}
           <button
             onClick={() => {
               setShowNewFile(true);
@@ -717,7 +722,10 @@ export default function FileExplorer({
             );
           }}
           onRename={() => {
-            if (contextMenu.node.file) {
+            if (contextMenu.node.isDir) {
+              const name = window.prompt("Rename folder", contextMenu.node.name)?.trim();
+              if (name && name !== contextMenu.node.name) onFolderRename?.(contextMenu.node.path, name);
+            } else if (contextMenu.node.file) {
               setRenamingPath(contextMenu.node.path);
               setRenameValue(contextMenu.node.name);
             }

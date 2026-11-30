@@ -172,27 +172,37 @@ export async function batchUpsertFiles(
   }
 }
 
-export async function deleteFile(
-  supabase: SupabaseClient,
-  fileId: string
-): Promise<void> {
-  try {
-    const { error } = await supabase.from("files").delete().eq("id", fileId);
-    if (error) throw error;
-  } catch {
-    // silently catch offline
-  }
+function editLocalFiles(projectId: string, userId: string, change: (files: ProjectFile[]) => ProjectFile[]) {
+  const key = getFilesStorageKeys(projectId, userId).find(key => localStorage.getItem(key) !== null);
+  if (!key) throw new Error("Project files are unavailable in this browser.");
+  localStorage.setItem(key, JSON.stringify(change(JSON.parse(localStorage.getItem(key)!))));
 }
 
-export async function renameFile(
-  supabase: SupabaseClient,
-  fileId: string,
-  newPath: string
-): Promise<void> {
-  const { error } = await supabase
-    .from("files")
-    .update({ path: newPath, language: getLanguageFromPath(newPath) })
-    .eq("id", fileId);
+export async function deleteFile(supabase: SupabaseClient, fileId: string, projectId?: string, userId?: string): Promise<void> {
+  if (fileId.startsWith("local-") && projectId && userId) {
+    editLocalFiles(projectId, userId, files => files.filter(f => f.id !== fileId));
+    return;
+  }
+  let query = supabase.from("files").delete().eq("id", fileId);
+  if (projectId) query = query.eq("project_id", projectId);
+  const { error } = await query.select("id").single();
+  if (error) throw error;
+}
+
+export async function renameProjectFiles(supabase: SupabaseClient, projectId: string, userId: string,
+  moves: {file: ProjectFile; path: string}[]) {
+  const paths = new Map(moves.map(move => [move.file.id, move.path]));
+  const renamed = (file: ProjectFile) => {
+    const path = paths.get(file.id);
+    return path ? { ...file, path, language: getLanguageFromPath(path) } : file;
+  };
+  if (moves.every(m => m.file.id.startsWith("local-"))) {
+    editLocalFiles(projectId, userId, files => files.map(renamed));
+    return;
+  }
+  if (moves.some(m => m.file.id.startsWith("local-") || m.file.project_id !== projectId))
+    throw new Error("Synchronize these files before renaming the folder.");
+  const { error } = await supabase.from("files").upsert(moves.map(({file}) => renamed(file)), { onConflict:"id" });
   if (error) throw error;
 }
 
@@ -210,14 +220,15 @@ export async function deleteAllProjectFiles(
 export async function duplicateFile(
   supabase: SupabaseClient,
   projectId: string,
-  sourceFile: ProjectFile
+  sourceFile: ProjectFile,
+  userId?: string
 ): Promise<ProjectFile> {
   const ext = sourceFile.path.lastIndexOf(".");
   const newPath =
     ext > 0
       ? `${sourceFile.path.slice(0, ext)} (copy)${sourceFile.path.slice(ext)}`
       : `${sourceFile.path} (copy)`;
-  return upsertFile(supabase, projectId, newPath, sourceFile.content, sourceFile.language || undefined);
+  return upsertFile(supabase, projectId, newPath, sourceFile.content, sourceFile.language || undefined, userId);
 }
 
 export async function moveFile(

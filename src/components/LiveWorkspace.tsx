@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 
 import { createClient } from "@/utils/supabase/client";
-import { listFiles, batchUpsertFiles, upsertFile, deleteFile, renameFile, duplicateFile } from "@/lib/files";
+import { listFiles, batchUpsertFiles, upsertFile, deleteFile, renameProjectFiles, duplicateFile } from "@/lib/files";
 import { listChats, addChat } from "@/lib/chats";
 import { generateProject, chatWithAI } from "@/lib/generation";
 import { updateProjectStatus } from "@/lib/projects";
@@ -1586,7 +1586,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     if (resFile.action === "delete") {
       const target = files.find((f) => f.path === resFile.path);
       if (target) {
-        await deleteFile(supabase, target.id);
+        await deleteFile(supabase, target.id, project.id, project.user_id);
         setFiles((prev) => prev.filter((f) => f.id !== target.id));
         handleTabClose(resFile.path);
         addLog(`Deleted file: ${resFile.path}`, "info");
@@ -1662,20 +1662,35 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
+  const [fileNotice, setFileNotice] = useState("");
+  async function refreshFiles() {
+    setFileNotice("Refreshing files…");
+    try {
+      const latest = await listFiles(supabase, project.id, project.user_id);
+      const merged = latest.map(f => ({ ...f, content: drafts.current.get(f.path) ?? f.content }));
+      const missingDrafts = currentFiles.current.filter(f => drafts.current.has(f.path) && !merged.some(m => m.path === f.path));
+      setFiles([...merged, ...missingDrafts]);
+      setFileNotice("");
+    } catch (error) { setFileNotice(String(error)); }
+  }
+  function validPath(path: string) {
+    return path.split("/").every(part => part && ![".", "..", ".git"].includes(part) && !/[\\:\x00-\x1f]/.test(part));
+  }
+
   async function handleFileCreate(path: string) {
     try {
       const normalized = path.trim().replace(/^\/+/, "");
-      if (files.some((f) => f.path === normalized)) {
+      if (!validPath(normalized) || files.some(f => f.path === normalized || f.path.startsWith(normalized + "/") || normalized.startsWith(f.path + "/"))) {
+        setFileNotice("Choose an unused project-relative path.");
         addLog(`File ${normalized} already exists.`, "error");
         return;
       }
       const newFile = await upsertFile(supabase, project.id, normalized, "", "", project.user_id);
       
-      let updatedFiles: ProjectFile[] = [];
-      setFiles((prev) => {
-        updatedFiles = [...prev, newFile];
-        return updatedFiles;
-      });
+      const updatedFiles = [...currentFiles.current, newFile];
+      currentFiles.current = updatedFiles;
+      setFiles(updatedFiles);
+      setFileNotice("");
       handleFileSelect(newFile.path);
       addLog(`Created: ${normalized}`, "success");
 
@@ -1688,16 +1703,18 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
   async function handleFileDelete(fileId: string) {
     const targetFile = files.find((f) => f.id === fileId);
-    if (!targetFile) return;
+    if (!targetFile || !window.confirm(`Delete ${targetFile.path} from this project?`)) return;
 
     try {
-      await deleteFile(supabase, fileId);
+      clearTimeout(timers.current.get(targetFile.path));
+      await writes.current.get(targetFile.path);
+      await deleteFile(supabase, fileId, project.id, project.user_id);
+      drafts.current.delete(targetFile.path);
+      setDirtyFiles(new Set(drafts.current.keys()));
       
-      let updatedFiles: ProjectFile[] = [];
-      setFiles((prev) => {
-        updatedFiles = prev.filter((f) => f.id !== fileId);
-        return updatedFiles;
-      });
+      const updatedFiles = currentFiles.current.filter(f => f.id !== fileId);
+      currentFiles.current = updatedFiles;
+      setFiles(updatedFiles);
       handleTabClose(targetFile.path);
       addLog(`Deleted: ${targetFile.path}`, "info");
 
@@ -1708,32 +1725,36 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
-  async function handleFileRename(fileId: string, newPath: string) {
-    const targetFile = files.find((f) => f.id === fileId);
-    if (!targetFile) return;
-
-    try {
-      await renameFile(supabase, fileId, newPath);
-      const oldPath = targetFile.path;
-
-      let updatedFiles: ProjectFile[] = [];
-      setFiles((prev) => {
-        updatedFiles = prev.map((f) => (f.id === fileId ? { ...f, path: newPath } : f));
-        return updatedFiles;
-      });
-
-      // Update open tabs
-      setOpenFilePaths((prev) => prev.map((p) => (p === oldPath ? newPath : p)));
-      if (activeFilePath === oldPath) setActiveFilePath(newPath);
-      setPinnedTabs((prev) => prev.map((p) => (p === oldPath ? newPath : p)));
-
-      addLog(`Renamed: ${oldPath} → ${newPath}`, "success");
-
-      // Auto commit rename
-      triggerAutoSync(`refactor: rename ${oldPath} to ${newPath}`, updatedFiles);
-    } catch (err: unknown) {
-      addLog(`Rename failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+  async function renamePath(oldPath: string, newPath: string) {
+    if (oldPath === newPath) return;
+    const moved = files.filter(f => f.path === oldPath || f.path.startsWith(oldPath + "/"));
+    const translate = (path: string) => path === oldPath || path.startsWith(oldPath + "/") ? newPath + path.slice(oldPath.length) : path;
+    const remaining = files.filter(f => !moved.includes(f));
+    if (!validPath(newPath) || newPath.startsWith(oldPath + "/") || remaining.some(f => f.path === newPath || f.path.startsWith(newPath + "/") || newPath.startsWith(f.path + "/"))) {
+      setFileNotice("Choose an unused project-relative path.");
+      return;
     }
+    try {
+      for (const file of moved) {
+        await saveDraft(file.path);
+        if (drafts.current.has(file.path)) throw new Error("Save the file before renaming it.");
+      }
+      await renameProjectFiles(supabase, project.id, project.user_id, moved.map(file => ({file, path:translate(file.path)})));
+      const updated = currentFiles.current.map(f => ({...f, path:translate(f.path)}));
+      currentFiles.current = updated;
+      setFiles(updated);
+      setOpenFilePaths(paths => paths.map(translate));
+      setPinnedTabs(paths => paths.map(translate));
+      setActiveFilePath(path => path && translate(path));
+      setExpandedDirs(dirs => new Set([...dirs].map(translate)));
+      setFileNotice("");
+      void triggerAutoSync(`refactor: rename ${oldPath} to ${newPath}`, updated);
+    } catch (error) { setFileNotice(String(error)); }
+  }
+
+  function handleFileRename(fileId: string, newPath: string) {
+    const file = files.find(f => f.id === fileId);
+    if (file) void renamePath(file.path, newPath);
   }
 
   async function handleFileDuplicate(fileId: string) {
@@ -1741,13 +1762,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     if (!targetFile) return;
 
     try {
-      const newFile = await duplicateFile(supabase, project.id, targetFile);
+      const newFile = await duplicateFile(supabase, project.id, targetFile, project.user_id);
       
-      let updatedFiles: ProjectFile[] = [];
-      setFiles((prev) => {
-        updatedFiles = [...prev, newFile];
-        return updatedFiles;
-      });
+      const updatedFiles = [...currentFiles.current, newFile];
+      currentFiles.current = updatedFiles;
+      setFiles(updatedFiles);
+      setFileNotice("");
       handleFileSelect(newFile.path);
       addLog(`Duplicated: ${targetFile.path}`, "success");
 
@@ -2088,6 +2108,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
             {/* Sidebar Content */}
             <div className="flex-1 flex flex-col overflow-y-auto">
+              {activeActivity === "explorer" && fileNotice && <p role="status" className="p-2 text-xs text-amber-200">{fileNotice}</p>}
               {activeActivity === "explorer" && (
                 <FileExplorer
                   files={files}
@@ -2097,6 +2118,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                   onFileCreate={handleFileCreate}
                   onFileRename={handleFileRename}
                   onFileDuplicate={handleFileDuplicate}
+                  onRefresh={refreshFiles}
+                  onFolderRename={(path, name) => { void renamePath(path, path.slice(0, path.lastIndexOf("/") + 1) + name); }}
                   projectName={project.name}
                   expandedDirs={expandedDirs}
                   onToggleDir={handleToggleDir}
@@ -2249,6 +2272,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                 onFileCreate={handleFileCreate}
                 onFileRename={handleFileRename}
                 onFileDuplicate={handleFileDuplicate}
+                  onRefresh={refreshFiles}
+                  onFolderRename={(path, name) => { void renamePath(path, path.slice(0, path.lastIndexOf("/") + 1) + name); }}
                 projectName={project.name}
                 expandedDirs={expandedDirs}
                 onToggleDir={handleToggleDir}
