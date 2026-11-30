@@ -6,7 +6,7 @@ import { createClient } from "@/utils/supabase/client";
 import { listFiles, batchUpsertFiles, upsertFile, deleteFile, renameFile, duplicateFile } from "@/lib/files";
 import { listChats, addChat } from "@/lib/chats";
 import { generateProject, chatWithAI } from "@/lib/generation";
-import { updateProjectStatus, setDeployedUrl } from "@/lib/projects";
+import { updateProjectStatus } from "@/lib/projects";
 import { loadWorkspaceState, saveWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
 import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
 import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, checkActiveOrchestration, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
@@ -26,7 +26,7 @@ import FileExplorer from "./workspace/FileExplorer";
 import CodeEditor from "./workspace/CodeEditor";
 import TerminalPanel from "./workspace/TerminalPanel";
 import AIChat, { Attachment, PlanInfo, MemoryItem } from "./workspace/AIChat";
-import DeployModal from "./workspace/DeployModal";
+import DeploymentPanel from "./workspace/DeploymentPanel";
 import StatusBar from "./workspace/StatusBar";
 import SearchPanel from "./workspace/SearchPanel";
 import SourceControlPanel from "./workspace/SourceControlPanel";
@@ -1823,45 +1823,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   // Deploy
-  // Real Production-Grade Deployment Pipeline
-  async function handleDeploySubmit(provider: string): Promise<string> {
-    addLog(`[Deploy] Packaging workspace for project "${project.name}" (ID: ${project.id}) to ${provider}...`, "info");
-    
-    const res = await fetch("/api/deployment/deploy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        projectId: project.id,
-        provider,
-        environment: "production",
-      }),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      let errorMsg = `Deployment failed (HTTP ${res.status})`;
-      try {
-        const parsed = JSON.parse(errText);
-        errorMsg = parsed.error || errorMsg;
-      } catch (e) {}
-      addLog(`[Deploy Error] ${errorMsg}`, "error");
-      throw new Error(errorMsg);
-    }
-
-    const data = await res.json();
-    const liveUrl = data.deployment?.url || data.deployment?.localUrl;
-
-    if (!liveUrl) {
-      throw new Error("No deployment URL returned by backend deployment service.");
-    }
-
-    // Persist real live URL to Supabase and workspace state
-    await setDeployedUrl(supabase, project.id, liveUrl).catch(() => null);
-    setProject((prev) => ({ ...prev, deployed_url: liveUrl }));
-    addLog(`[Deploy Success] Live URL: ${liveUrl}`, "success");
-    return liveUrl;
-  }
-
   const [location, setLocation] = useState<{ path: string; line: number }>();
 
   // Search: open file at line
@@ -1916,7 +1877,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         onGenerate={handleGenerate}
         onRetry={handleRetry}
         onDownloadZip={handleDownloadZip}
-        onDeploy={() => setIsDeployOpen(true)}
+        onDeploy={() => { if (window.innerWidth < 768) setIsDeployOpen(true); else { setActiveActivity("deploy"); setIsSidebarOpen(true); } }}
         isGenerating={isGenerating}
         hasFiles={files.length > 0}
         saveStatus={saveStatus}
@@ -2159,7 +2120,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                 />
               )}
               {activeActivity === "extensions" && <ExtensionsPanel enabled={prefs.formatOnPaste} onChange={formatOnPaste => updatePreferences({formatOnPaste})}/>}
-              {activeActivity === "deploy" && <div className="p-3 text-xs"><button className="rounded bg-emerald-800 p-2" onClick={() => setIsDeployOpen(true)}>Configure deployment</button></div>}
+              {activeActivity === "deploy" && <DeploymentPanel projectId={project.id} canDeploy={files.length > 0 && !dirtyFiles.size}/>}
               {activeActivity === "settings" && <>
                 <EditorSettings prefs={prefs} update={updatePreferences} expanded={expanded} toggle={toggleNavigation}/>
                 <details className="m-3 border-t border-white/10 pt-3 text-xs"><summary>Workspace tools</summary>
@@ -2336,15 +2297,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       </dialog>}
 
       {/* Deploy Modal */}
-      <DeployModal
-        isOpen={isDeployOpen}
-        onClose={() => setIsDeployOpen(false)}
-        onDeploy={handleDeploySubmit}
-        projectId={project.id}
-        projectName={project.name}
-        deployedUrl={project.deployed_url}
-        hasFiles={files.length > 0}
-      />
+      {isDeployOpen && <dialog open aria-label="Deploy project" className="fixed inset-0 z-50 m-auto max-h-[85vh] w-80 overflow-auto rounded bg-[#081e16] text-white">
+        <button autoFocus className="float-right m-3" onClick={() => setIsDeployOpen(false)} aria-label="Close deployment panel"><X size={16}/></button>
+        <DeploymentPanel projectId={project.id} canDeploy={files.length > 0 && !dirtyFiles.size}/>
+      </dialog>}
 
       {/* Command Palette */}
       <CommandPalette
