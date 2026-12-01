@@ -20,8 +20,9 @@ export default function ActivitySidebar({ active, expanded, onSelect, onToggle }
       const rect = el.getBoundingClientRect();
       setTip({ label, text: description, top: rect.top + rect.height / 2, left: rect.right + 10 });
     }
-    return <button key={label} type="button" aria-label={label} aria-current={id === active ? "page" : undefined}
+    return <button key={id ?? "toggle"} type="button" aria-label={label} aria-current={id === active ? "page" : undefined}
       aria-describedby={tip?.label === label ? "activity-tip" : undefined} aria-expanded={id ? undefined : expanded}
+      onKeyDown={event => { if (event.key === "Escape") setTip(undefined); }}
       onMouseEnter={e => show(e.currentTarget)} onFocus={e => show(e.currentTarget)}
       onMouseLeave={() => setTip(undefined)} onBlur={() => setTip(undefined)} onClick={() => { setTip(undefined); click(); }}
       className={`relative flex h-10 w-full items-center overflow-hidden rounded-md text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-emerald-300 ${expanded ? "gap-3 px-3" : "justify-center"} ${active === id ? "bg-[#075237] text-emerald-50 before:absolute before:left-0 before:h-5 before:w-0.5 before:bg-[#00e5a0]" : "text-[#a3b8ae] hover:bg-white/5 hover:text-white"}`}>
