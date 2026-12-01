@@ -36,6 +36,7 @@ export interface WorkspaceState {
   fontSize?: number;
   tabSize?: number;
   autoSave?: boolean;
+  autoCommit?: boolean;
   formatOnPaste?: boolean;
   editorTheme: string;
   minimapEnabled: boolean;

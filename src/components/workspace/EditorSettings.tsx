@@ -1,5 +1,5 @@
 export const editorDefaults = {
-  fontSize: 13, tabSize: 2, wordWrap: true, minimapEnabled: true, autoSave: true,
+  fontSize: 13, tabSize: 2, wordWrap: true, minimapEnabled: true, autoSave: true, autoCommit: true,
   editorTheme: "autogenesis-dark", formatOnPaste: true,
 };
 export type EditorPreferences = typeof editorDefaults;
@@ -17,7 +17,7 @@ export default function EditorSettings({ prefs, update, expanded, toggle }: {
         <option value="autogenesis-dark">AutoGenesis</option><option value="vs-dark">Dark</option><option value="vs">Light</option><option value="hc-black">High contrast</option>
       </select>
     </label>
-    {([["wordWrap","Word wrap"],["minimapEnabled","Minimap"],["autoSave","Auto Save"]] as const).map(([key,label]) =>
+    {([["wordWrap","Word wrap"],["minimapEnabled","Minimap"],["autoSave","Auto Save"],["autoCommit","Auto-commit saved edits"]] as const).map(([key,label]) =>
       <label key={key} className="flex items-center justify-between">{label}<input type="checkbox" checked={prefs[key]} onChange={e => update({[key]:e.target.checked})}/></label>)}
     <label className="flex items-center justify-between">Expanded sidebar<input type="checkbox" checked={expanded} onChange={toggle}/></label>
   </div>;

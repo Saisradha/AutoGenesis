@@ -743,6 +743,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           path: f.path,
           content: f.content,
         }));
+        if (!prefs.autoCommit) {
+          setGitStatus(await fetchGitStatus(project.id, payload));
+          return;
+        }
         const res = await syncGitRepository(project.id, payload, remoteUrl, actionMessage);
         setGitStatus(res.status);
 
@@ -763,7 +767,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         setIsSyncingGit(false);
       }
     },
-    [project.id, remoteUrl, addLog]
+    [project.id, remoteUrl, addLog, prefs.autoCommit]
   );
 
   const refreshGitStatus = useCallback(async () => {
