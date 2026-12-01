@@ -22,6 +22,7 @@ import type { Project } from "@/types/project";
 
 interface TopBarProps {
   project: Project;
+  branch?: string;
   prompt: string;
   onPromptChange: (value: string) => void;
   onGenerate: () => void;
@@ -44,7 +45,7 @@ interface TopBarProps {
 }
 
 export default function TopBar({
-  project,
+  project, branch,
   prompt,
   onPromptChange,
   onGenerate,
@@ -96,7 +97,7 @@ export default function TopBar({
         <div className="hidden sm:flex items-center gap-1 text-xs text-white/40">
           <span className="text-white/20 text-xs">—</span>
           <GitBranch className="w-3 h-3" />
-          <span>main</span>
+          <span>{branch || "…"}</span>
         </div>
 
         {/* Save status */}

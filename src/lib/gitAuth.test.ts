@@ -69,7 +69,7 @@ describe("workspace Git transport", () => {
     const git = requireService(service);
     commit("modified");
     git.syncFilesToWorkspace("modified", [{ path: "index.txt", content: "edited" }]);
-    expect(git.gitStatus("modified").pendingChanges).toEqual([{ path: "index.txt", status: "M" }]);
+    expect(git.gitStatus("modified").pendingChanges).toEqual([{ path: "index.txt", status: "M", index: " ", worktree: "M" }]);
   });
 
   function assertCleanConfig(project: string) {

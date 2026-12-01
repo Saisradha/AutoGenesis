@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 
 import { createClient } from "@/utils/supabase/client";
-import { listFiles, batchUpsertFiles, upsertFile, deleteFile, renameFile, duplicateFile } from "@/lib/files";
+import { listFiles, batchUpsertFiles, upsertFile, deleteFile, renameProjectFiles, duplicateFile } from "@/lib/files";
 import { listChats, addChat } from "@/lib/chats";
 import { generateProject, chatWithAI } from "@/lib/generation";
-import { updateProjectStatus, setDeployedUrl } from "@/lib/projects";
-import { loadWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
+import { updateProjectStatus } from "@/lib/projects";
+import { loadWorkspaceState, saveWorkspaceState, createDebouncedSaver } from "@/lib/workspaceState";
 import { fetchGitStatus, syncGitRepository, type GitStatus } from "@/lib/git";
 import { generatePlan, executeTask, fetchMemory, addMemory, indexWorkspace, streamOrchestrate, checkActiveOrchestration, applyChanges, undoLastChange, fetchTaskHistory, type ExecutionResultFile } from "@/lib/ai";
 import { getClientBackendUrl } from "@/utils/backendFetch";
@@ -26,7 +26,7 @@ import FileExplorer from "./workspace/FileExplorer";
 import CodeEditor from "./workspace/CodeEditor";
 import TerminalPanel from "./workspace/TerminalPanel";
 import AIChat, { Attachment, PlanInfo, MemoryItem } from "./workspace/AIChat";
-import DeployModal from "./workspace/DeployModal";
+import DeploymentPanel from "./workspace/DeploymentPanel";
 import StatusBar from "./workspace/StatusBar";
 import SearchPanel from "./workspace/SearchPanel";
 import SourceControlPanel from "./workspace/SourceControlPanel";
@@ -40,10 +40,10 @@ import { type TaskHistoryItem } from "./workspace/TaskHistory";
 import CompanyDashboard from "./workspace/CompanyDashboard";
 import DeploymentDashboard from "./workspace/DeploymentDashboard";
 import { EngineeringDashboard } from "./qa/EngineeringDashboard";
-import AgentDashboardView from "./workspace/AgentDashboardView";
+import ActivitySidebar, { navigation, type Activity } from "./workspace/ActivitySidebar";
+import EditorSettings, { editorDefaults, type EditorPreferences } from "./workspace/EditorSettings";
 import MemoryView from "./workspace/MemoryView";
 import GitHubView from "./workspace/GitHubView";
-import DeploymentView from "./workspace/DeploymentView";
 
 // Phase 12 Modals
 import { GitDiffModal } from "./workspace/GitDiffModal";
@@ -57,9 +57,7 @@ import GenerationErrorModal from "./workspace/GenerationErrorModal";
 
 // Icons for Activity Bar & Mobile UI
 import {
-  Files, Search, GitBranch, Play, Grid,
-  Settings, Bot, Loader2, Cpu, Rocket, ShieldCheck,
-  Brain, Database, GitBranch as Github, Globe,
+  Files, Play, Bot, Loader2,
   Code, Menu, X, RefreshCw, ExternalLink, Terminal,
 } from "lucide-react";
 
@@ -99,7 +97,7 @@ export function sanitizeCodeContent(content: string): string {
   return clean.trim();
 }
 
-type ActivityType = "explorer" | "search" | "git" | "debug" | "extensions" | "copilot" | "company" | "deploy" | "qa" | "graph" | "memory" | "github_hub" | "vercel_hub";
+type WorkspaceTool = "Agent memory" | "Company" | "Release pipeline" | "Infrastructure" | "GitHub";
 
 export default function LiveWorkspace({ project: initialProject }: { project: Project }) {
   const supabase = useMemo(() => {
@@ -492,7 +490,20 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
   // ── Layout Panels state ──
-  const [activeActivity, setActiveActivity] = useState<ActivityType>("explorer");
+  const [activeActivity, setActiveActivity] = useState<Activity>("explorer");
+  const [tool, setTool] = useState<WorkspaceTool>();
+  const [prefs, setPrefs] = useState(editorDefaults);
+  const [expanded, setExpanded] = useState(true);
+  function toggleNavigation() {
+    setExpanded(!expanded);
+    saveWorkspaceState(project.id, { navigationExpanded: !expanded });
+  }
+  function updatePreferences(changes: Partial<EditorPreferences>) {
+    setPrefs(prev => ({ ...prev, ...changes }));
+    if (changes.autoSave === false) timers.current.forEach(clearTimeout);
+    if (changes.autoSave === true) drafts.current.forEach((_, path) => { void saveDraft(path); });
+    saveWorkspaceState(project.id, changes);
+  }
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isTerminalOpen, setIsTerminalOpen] = useState(true);
   const [explorerWidth, setExplorerWidth] = useState(260);
@@ -542,6 +553,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   // Restore workspace state on mount
   useEffect(() => {
     const savedState = loadWorkspaceState(project.id);
+    setExpanded(savedState?.navigationExpanded ?? window.innerWidth >= 1200);
+    setPrefs({ ...editorDefaults, ...savedState });
     if (savedState) {
       if (savedState.openFilePaths?.length) setOpenFilePaths(savedState.openFilePaths);
       if (savedState.activeFilePath) setActiveFilePath(savedState.activeFilePath);
@@ -551,7 +564,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       if (savedState.terminalHeight) setTerminalHeight(savedState.terminalHeight);
       if (savedState.isSidebarOpen !== undefined) setIsSidebarOpen(savedState.isSidebarOpen);
       if (savedState.isTerminalOpen !== undefined) setIsTerminalOpen(savedState.isTerminalOpen);
-      if (savedState.activeActivity) setActiveActivity(savedState.activeActivity as ActivityType);
+      const item = navigation.find(entry => entry.id === savedState.activeActivity);
+      setActiveActivity(item?.id ?? "explorer");
+      if (!item) setIsSidebarOpen(true);
       if (savedState.expandedDirs?.length) setExpandedDirs(new Set(savedState.expandedDirs));
       if (savedState.terminalTab) setTerminalTab(savedState.terminalTab);
     }
@@ -728,6 +743,10 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           path: f.path,
           content: f.content,
         }));
+        if (!prefs.autoCommit) {
+          setGitStatus(await fetchGitStatus(project.id, payload));
+          return;
+        }
         const res = await syncGitRepository(project.id, payload, remoteUrl, actionMessage);
         setGitStatus(res.status);
 
@@ -748,15 +767,14 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         setIsSyncingGit(false);
       }
     },
-    [project.id, remoteUrl, addLog]
+    [project.id, remoteUrl, addLog, prefs.autoCommit]
   );
 
   const refreshGitStatus = useCallback(async () => {
     if (!project.id) return;
     setIsSyncingGit(true);
     try {
-      const payload = files.map((f) => ({ path: f.path, content: f.content }));
-      const status = await fetchGitStatus(project.id, payload);
+      const status = await fetchGitStatus(project.id);
       setGitStatus(status);
     } catch (err: any) {
       console.error("Failed to refresh Git status:", err.message);
@@ -764,12 +782,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     } finally {
       setIsSyncingGit(false);
     }
-  }, [project.id, files, addLog]);
-
-  const handleCommitAndPush = async (message: string) => {
-    if (!message.trim()) return;
-    await triggerAutoSync(message, files);
-  };
+  }, [project.id, addLog]);
 
   const handleAddMemoryItem = async (key: string, value: string) => {
     try {
@@ -792,8 +805,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         if (activeFilePath) {
           const file = files.find((f) => f.path === activeFilePath);
           if (file) {
-            handleContentChange(file.path, file.content);
-            addLog(`Saved: ${file.path}`, "success");
+            void saveDraft(file.path);
           }
         }
       }
@@ -1214,8 +1226,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
 
     addLog(`Retrying AI copilot operation for: "${targetPrompt.slice(0, 40)}..."`, "info");
-    setActiveActivity("copilot");
-    setIsSidebarOpen(true);
+    setMobileTab("ai");
     handleSendChatMessage(targetPrompt, [], "software-engineer");
   }, [lastPromptSent, prompt, files, project?.status]);
 
@@ -1573,7 +1584,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     if (resFile.action === "delete") {
       const target = files.find((f) => f.path === resFile.path);
       if (target) {
-        await deleteFile(supabase, target.id);
+        await deleteFile(supabase, target.id, project.id, project.user_id);
         setFiles((prev) => prev.filter((f) => f.id !== target.id));
         handleTabClose(resFile.path);
         addLog(`Deleted file: ${resFile.path}`, "info");
@@ -1649,20 +1660,35 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
+  const [fileNotice, setFileNotice] = useState("");
+  async function refreshFiles() {
+    setFileNotice("Refreshing files…");
+    try {
+      const latest = await listFiles(supabase, project.id, project.user_id);
+      const merged = latest.map(f => ({ ...f, content: drafts.current.get(f.path) ?? f.content }));
+      const missingDrafts = currentFiles.current.filter(f => drafts.current.has(f.path) && !merged.some(m => m.path === f.path));
+      setFiles([...merged, ...missingDrafts]);
+      setFileNotice("");
+    } catch (error) { setFileNotice(String(error)); }
+  }
+  function validPath(path: string) {
+    return path.split("/").every(part => part && ![".", "..", ".git"].includes(part) && !/[\\:\x00-\x1f]/.test(part));
+  }
+
   async function handleFileCreate(path: string) {
     try {
       const normalized = path.trim().replace(/^\/+/, "");
-      if (files.some((f) => f.path === normalized)) {
+      if (!validPath(normalized) || files.some(f => f.path === normalized || f.path.startsWith(normalized + "/") || normalized.startsWith(f.path + "/"))) {
+        setFileNotice("Choose an unused project-relative path.");
         addLog(`File ${normalized} already exists.`, "error");
         return;
       }
       const newFile = await upsertFile(supabase, project.id, normalized, "", "", project.user_id);
       
-      let updatedFiles: ProjectFile[] = [];
-      setFiles((prev) => {
-        updatedFiles = [...prev, newFile];
-        return updatedFiles;
-      });
+      const updatedFiles = [...currentFiles.current, newFile];
+      currentFiles.current = updatedFiles;
+      setFiles(updatedFiles);
+      setFileNotice("");
       handleFileSelect(newFile.path);
       addLog(`Created: ${normalized}`, "success");
 
@@ -1675,16 +1701,18 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
   async function handleFileDelete(fileId: string) {
     const targetFile = files.find((f) => f.id === fileId);
-    if (!targetFile) return;
+    if (!targetFile || !window.confirm(`Delete ${targetFile.path} from this project?`)) return;
 
     try {
-      await deleteFile(supabase, fileId);
+      clearTimeout(timers.current.get(targetFile.path));
+      await writes.current.get(targetFile.path);
+      await deleteFile(supabase, fileId, project.id, project.user_id);
+      drafts.current.delete(targetFile.path);
+      setDirtyFiles(new Set(drafts.current.keys()));
       
-      let updatedFiles: ProjectFile[] = [];
-      setFiles((prev) => {
-        updatedFiles = prev.filter((f) => f.id !== fileId);
-        return updatedFiles;
-      });
+      const updatedFiles = currentFiles.current.filter(f => f.id !== fileId);
+      currentFiles.current = updatedFiles;
+      setFiles(updatedFiles);
       handleTabClose(targetFile.path);
       addLog(`Deleted: ${targetFile.path}`, "info");
 
@@ -1695,32 +1723,36 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
-  async function handleFileRename(fileId: string, newPath: string) {
-    const targetFile = files.find((f) => f.id === fileId);
-    if (!targetFile) return;
-
-    try {
-      await renameFile(supabase, fileId, newPath);
-      const oldPath = targetFile.path;
-
-      let updatedFiles: ProjectFile[] = [];
-      setFiles((prev) => {
-        updatedFiles = prev.map((f) => (f.id === fileId ? { ...f, path: newPath } : f));
-        return updatedFiles;
-      });
-
-      // Update open tabs
-      setOpenFilePaths((prev) => prev.map((p) => (p === oldPath ? newPath : p)));
-      if (activeFilePath === oldPath) setActiveFilePath(newPath);
-      setPinnedTabs((prev) => prev.map((p) => (p === oldPath ? newPath : p)));
-
-      addLog(`Renamed: ${oldPath} → ${newPath}`, "success");
-
-      // Auto commit rename
-      triggerAutoSync(`refactor: rename ${oldPath} to ${newPath}`, updatedFiles);
-    } catch (err: unknown) {
-      addLog(`Rename failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+  async function renamePath(oldPath: string, newPath: string) {
+    if (oldPath === newPath) return;
+    const moved = files.filter(f => f.path === oldPath || f.path.startsWith(oldPath + "/"));
+    const translate = (path: string) => path === oldPath || path.startsWith(oldPath + "/") ? newPath + path.slice(oldPath.length) : path;
+    const remaining = files.filter(f => !moved.includes(f));
+    if (!validPath(newPath) || newPath.startsWith(oldPath + "/") || remaining.some(f => f.path === newPath || f.path.startsWith(newPath + "/") || newPath.startsWith(f.path + "/"))) {
+      setFileNotice("Choose an unused project-relative path.");
+      return;
     }
+    try {
+      for (const file of moved) {
+        await saveDraft(file.path);
+        if (drafts.current.has(file.path)) throw new Error("Save the file before renaming it.");
+      }
+      await renameProjectFiles(supabase, project.id, project.user_id, moved.map(file => ({file, path:translate(file.path)})));
+      const updated = currentFiles.current.map(f => ({...f, path:translate(f.path)}));
+      currentFiles.current = updated;
+      setFiles(updated);
+      setOpenFilePaths(paths => paths.map(translate));
+      setPinnedTabs(paths => paths.map(translate));
+      setActiveFilePath(path => path && translate(path));
+      setExpandedDirs(dirs => new Set([...dirs].map(translate)));
+      setFileNotice("");
+      void triggerAutoSync(`refactor: rename ${oldPath} to ${newPath}`, updated);
+    } catch (error) { setFileNotice(String(error)); }
+  }
+
+  function handleFileRename(fileId: string, newPath: string) {
+    const file = files.find(f => f.id === fileId);
+    if (file) void renamePath(file.path, newPath);
   }
 
   async function handleFileDuplicate(fileId: string) {
@@ -1728,13 +1760,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     if (!targetFile) return;
 
     try {
-      const newFile = await duplicateFile(supabase, project.id, targetFile);
+      const newFile = await duplicateFile(supabase, project.id, targetFile, project.user_id);
       
-      let updatedFiles: ProjectFile[] = [];
-      setFiles((prev) => {
-        updatedFiles = [...prev, newFile];
-        return updatedFiles;
-      });
+      const updatedFiles = [...currentFiles.current, newFile];
+      currentFiles.current = updatedFiles;
+      setFiles(updatedFiles);
+      setFileNotice("");
       handleFileSelect(newFile.path);
       addLog(`Duplicated: ${targetFile.path}`, "success");
 
@@ -1745,29 +1776,44 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     }
   }
 
-  async function handleContentChange(path: string, newContent: string) {
-    setSaveStatus("saving");
-    let updatedFiles: ProjectFile[] = [];
-    setFiles((prev) => {
-      updatedFiles = prev.map((f) => (f.path === path ? { ...f, content: newContent } : f));
-      return updatedFiles;
+  const drafts = useRef(new Map<string, string>());
+  const writes = useRef(new Map<string, Promise<void>>());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const currentFiles = useRef(files);
+  useEffect(() => { currentFiles.current = files; }, [files]);
+
+  function saveDraft(path: string) {
+    const content = drafts.current.get(path);
+    if (content === undefined) return;
+    clearTimeout(timers.current.get(path));
+    timers.current.delete(path);
+    const previous = writes.current.get(path) ?? Promise.resolve();
+    const write = previous.then(async () => {
+      if (drafts.current.get(path) !== content) return;
+      setSaveStatus("saving");
+      try {
+        await upsertFile(supabase, project.id, path, content, undefined, project.user_id);
+        if (drafts.current.get(path) === content) drafts.current.delete(path);
+        setDirtyFiles(new Set(drafts.current.keys()));
+        setSaveStatus(drafts.current.size ? "unsaved" : "saved");
+        await triggerAutoSync(`fix: update content of ${path}`, currentFiles.current);
+      } catch (error) {
+        setSaveStatus("unsaved");
+        addLog(`Save failed: ${String(error)}`, "error");
+      }
     });
+    writes.current.set(path, write);
+    void write.finally(() => { if (writes.current.get(path) === write) writes.current.delete(path); });
+    return write;
+  }
 
-    try {
-      await upsertFile(supabase, project.id, path, newContent, undefined, project.user_id);
-      setDirtyFiles((prev) => {
-        const next = new Set(prev);
-        next.delete(path);
-        return next;
-      });
-      setSaveStatus("saved");
-
-      // Auto commit save changes
-      triggerAutoSync(`fix: update content of ${path}`, updatedFiles);
-    } catch (err: unknown) {
-      console.error("Save failed:", err instanceof Error ? err.message : String(err));
-      setSaveStatus("unsaved");
-    }
+  function handleContentChange(path: string, content: string) {
+    drafts.current.set(path, content);
+    setFiles(prev => prev.map(file => file.path === path ? { ...file, content } : file));
+    setDirtyFiles(new Set(drafts.current.keys()));
+    setSaveStatus("unsaved");
+    clearTimeout(timers.current.get(path));
+    if (prefs.autoSave) timers.current.set(path, setTimeout(() => saveDraft(path), 500));
   }
 
   function handleToggleDir(path: string) {
@@ -1795,47 +1841,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }
 
   // Deploy
-  // Real Production-Grade Deployment Pipeline
-  async function handleDeploySubmit(provider: string): Promise<string> {
-    addLog(`[Deploy] Packaging workspace for project "${project.name}" (ID: ${project.id}) to ${provider}...`, "info");
-    
-    const res = await fetch("/api/deployment/deploy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        projectId: project.id,
-        provider,
-        environment: "production",
-      }),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      let errorMsg = `Deployment failed (HTTP ${res.status})`;
-      try {
-        const parsed = JSON.parse(errText);
-        errorMsg = parsed.error || errorMsg;
-      } catch (e) {}
-      addLog(`[Deploy Error] ${errorMsg}`, "error");
-      throw new Error(errorMsg);
-    }
-
-    const data = await res.json();
-    const liveUrl = data.deployment?.url || data.deployment?.localUrl;
-
-    if (!liveUrl) {
-      throw new Error("No deployment URL returned by backend deployment service.");
-    }
-
-    // Persist real live URL to Supabase and workspace state
-    await setDeployedUrl(supabase, project.id, liveUrl).catch(() => null);
-    setProject((prev) => ({ ...prev, deployed_url: liveUrl }));
-    addLog(`[Deploy Success] Live URL: ${liveUrl}`, "success");
-    return liveUrl;
-  }
+  const [location, setLocation] = useState<{ path: string; line: number }>();
 
   // Search: open file at line
   function handleSearchOpenFile(path: string, line?: number) {
+    setLocation({ path, line: line ?? 1 });
     handleFileSelect(path);
   }
 
@@ -1853,7 +1863,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     .filter((f) => openFilePaths.includes(f.path))
     .map((f) => ({
       path: f.path,
-      content: sanitizeCodeContent(f.content),
+      content: f.content,
       language: f.language || "plaintext",
     }));
 
@@ -1879,13 +1889,14 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     <div className="relative h-screen flex flex-col select-none text-white overflow-hidden bg-[#050F0A]">
       {/* Top Bar */}
       <TopBar
+        branch={gitStatus?.error ? "Unavailable" : gitStatus?.branch || "…"}
         project={project}
         prompt={prompt}
         onPromptChange={setPrompt}
         onGenerate={handleGenerate}
         onRetry={handleRetry}
         onDownloadZip={handleDownloadZip}
-        onDeploy={() => setIsDeployOpen(true)}
+        onDeploy={() => { if (window.innerWidth < 768) setIsDeployOpen(true); else { setActiveActivity("deploy"); setIsSidebarOpen(true); } }}
         isGenerating={isGenerating}
         hasFiles={files.length > 0}
         saveStatus={saveStatus}
@@ -1993,6 +2004,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         {mobileTab === "code" && (
           <div className="flex-1 flex flex-col min-w-0 h-full bg-[#020e08]/65">
             <CodeEditor
+              {...prefs}
+              location={location}
               openFiles={editorOpenFiles}
               activeFilePath={activeFilePath}
               onTabSelect={handleFileSelect}
@@ -2076,103 +2089,25 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       {/* Desktop & Tablet Multi-Panel IDE Frame (>= 768px) */}
       <div className="hidden md:flex relative z-10 flex-1 overflow-hidden">
 
-        {/* Activity Bar (Far Left, 48px) */}
-        <div className="w-12 bg-[#0a2318]/90 backdrop-blur-md border-r border-[#00C896]/30 flex flex-col justify-between items-center py-1 shrink-0 shadow-[4px_0_15px_rgba(0,200,150,0.1)]">
-          <div className="space-y-1">
-            {([
-              { key: "explorer", icon: Files, title: "Explorer" },
-              { key: "search", icon: Search, title: "Search" },
-              { key: "git", icon: GitBranch, title: "Source Control" },
-              { key: "graph", icon: Brain, title: "Agent Task Graph" },
-              { key: "memory", icon: Database, title: "Supabase Agent Memory" },
-              { key: "github_hub", icon: Github, title: "GitHub Hub" },
-              { key: "vercel_hub", icon: Globe, title: "Vercel Hub" },
-              { key: "company", icon: Cpu, title: "Autonomous Company" },
-              { key: "deploy", icon: Rocket, title: "Deploy & Infrastructure" },
-              { key: "qa", icon: ShieldCheck, title: "Autonomous QA & Release Pipeline" },
-              { key: "debug", icon: Play, title: "Run & Debug" },
-              { key: "extensions", icon: Grid, title: "Extensions" },
-            ] as const).map(({ key, icon: Icon, title }) => (
-              <button
-                key={key}
-                onClick={() => {
-                  if (key === "company" || key === "deploy" || key === "qa" || key === "graph" || key === "memory" || key === "github_hub" || key === "vercel_hub") {
-                    if (activeActivity === key) {
-                      setActiveActivity("explorer");
-                      setIsSidebarOpen(true);
-                    } else {
-                      setActiveActivity(key);
-                      setIsSidebarOpen(false);
-                    }
-                  } else {
-                    if (activeActivity === key && isSidebarOpen) setIsSidebarOpen(false);
-                    else {
-                      setActiveActivity(key);
-                      setIsSidebarOpen(true);
-                    }
-                  }
-                }}
-                className={`p-2.5 cursor-pointer transition-colors block relative ${
-                  activeActivity === key && (key === "company" || key === "deploy" || key === "qa" || key === "graph" || key === "memory" || key === "github_hub" || key === "vercel_hub" || isSidebarOpen)
-                    ? "text-[#00C896]"
-                    : "text-white/40 hover:text-white/70"
-                }`}
-                title={title}
-              >
-                {activeActivity === key && (key === "company" || key === "deploy" || key === "qa" || key === "graph" || key === "memory" || key === "github_hub" || key === "vercel_hub" || isSidebarOpen) && (
-                  <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-[#00C896] rounded-r" />
-                )}
-                <Icon className="w-5 h-5" />
-              </button>
-            ))}
-          </div>
-          <div className="space-y-1">
-            <button
-              onClick={() => {
-                if (activeActivity === "copilot" && isSidebarOpen) setIsSidebarOpen(false);
-                else {
-                  setActiveActivity("copilot");
-                  setIsSidebarOpen(true);
-                }
-              }}
-              className={`p-2.5 cursor-pointer transition-colors block relative ${
-                activeActivity === "copilot" && isSidebarOpen
-                  ? "text-[#00C896]"
-                  : "text-white/40 hover:text-[#00C896]"
-              }`}
-              title="AI Assistant"
-            >
-              {activeActivity === "copilot" && isSidebarOpen && (
-                <div className="absolute left-0 top-1 bottom-1 w-[2px] bg-[#00C896] rounded-r" />
-              )}
-              <Bot className="w-5 h-5" />
-            </button>
-            <button className="p-2.5 text-white/35 hover:text-white/60 cursor-pointer transition-colors block" title="Settings">
-              <Settings className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
+        <ActivitySidebar active={activeActivity} expanded={expanded} onToggle={toggleNavigation}
+          onSelect={id => { setActiveActivity(id); setIsSidebarOpen(true); }} />
 
         {/* Sidebar Panel */}
         {isSidebarOpen && (
           <div
             className="border-r border-[#00C896]/30 bg-[#082216]/90 backdrop-blur-md flex flex-col shrink-0 overflow-hidden shadow-[4px_0_20px_rgba(0,0,0,0.3)]"
-            style={{ width: explorerWidth }}
+            style={{ width: explorerWidth, maxWidth: "26vw" }}
           >
             {/* Sidebar Title */}
             <div className="h-[35px] px-4 border-b border-[#00C896]/20 flex items-center shrink-0 bg-[#0a2c1d]/90 backdrop-blur-sm">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
-                {activeActivity === "explorer" && "Explorer"}
-                {activeActivity === "search" && "Search"}
-                {activeActivity === "git" && "Source Control"}
-                {activeActivity === "debug" && "Run & Debug"}
-                {activeActivity === "extensions" && "Extensions"}
-                {activeActivity === "copilot" && "AI Assistant"}
+                {navigation.find(item => item.id === activeActivity)?.label}
               </span>
             </div>
 
             {/* Sidebar Content */}
             <div className="flex-1 flex flex-col overflow-y-auto">
+              {activeActivity === "explorer" && fileNotice && <p role="status" className="p-2 text-xs text-amber-200">{fileNotice}</p>}
               {activeActivity === "explorer" && (
                 <FileExplorer
                   files={files}
@@ -2182,6 +2117,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                   onFileCreate={handleFileCreate}
                   onFileRename={handleFileRename}
                   onFileDuplicate={handleFileDuplicate}
+                  onRefresh={refreshFiles}
+                  onFolderRename={(path, name) => { void renamePath(path, path.slice(0, path.lastIndexOf("/") + 1) + name); }}
                   projectName={project.name}
                   expandedDirs={expandedDirs}
                   onToggleDir={handleToggleDir}
@@ -2195,40 +2132,24 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               )}
               {activeActivity === "git" && (
                 <SourceControlPanel
-                  projectName={project.name}
+                  projectId={project.id}
                   gitStatus={gitStatus}
                   remoteUrl={remoteUrl}
                   onRemoteUrlChange={handleRemoteUrlChange}
-                  onCommitAndPush={handleCommitAndPush}
+                  onHistory={() => setIsGitDiffModalOpen(true)}
                   isSyncing={isSyncingGit}
                   onRefresh={refreshGitStatus}
                 />
               )}
-              {activeActivity === "debug" && (
-                <div className="p-4 text-xs text-white/30 text-center space-y-2">
-                  <Play className="w-6 h-6 mx-auto text-white/15" />
-                  <p>Run & Debug</p>
-                  <p className="text-[10px] text-white/15">Configure and run your project. Available in Phase 4.</p>
-                </div>
-              )}
-              {activeActivity === "extensions" && <ExtensionsPanel />}
-              {activeActivity === "copilot" && (
-                <AIChat
-                  messages={chats}
-                  onSendMessage={handleSendChatMessage}
-                  onRetry={handleRetry}
-                  isSending={isChatSending}
-                  files={files}
-                  plan={plan}
-                  onStartExecution={startPlanExecution}
-                  isExecutingPlan={isExecutingPlan}
-                  memories={memories}
-                  onAddMemory={handleAddMemoryItem}
-                  progressSteps={progressSteps}
-                  historyTasks={historyTasks}
-                  onUndoTask={handleUndoTask}
-                />
-              )}
+              {activeActivity === "extensions" && <ExtensionsPanel enabled={prefs.formatOnPaste} onChange={formatOnPaste => updatePreferences({formatOnPaste})}/>}
+              {activeActivity === "deploy" && <DeploymentPanel projectId={project.id} canDeploy={files.length > 0 && !dirtyFiles.size}/>}
+              {activeActivity === "settings" && <>
+                <EditorSettings prefs={prefs} update={updatePreferences} expanded={expanded} toggle={toggleNavigation}/>
+                <details className="m-3 border-t border-white/10 pt-3 text-xs"><summary>Workspace tools</summary>
+                  {(["Agent memory", "Company", "Release pipeline", "Infrastructure", "GitHub"] as const).map(name =>
+                    <button key={name} className="block w-full p-2 text-left hover:bg-white/5" onClick={() => setTool(name)}>{name}</button>)}
+                </details>
+              </>}
             </div>
           </div>
         )}
@@ -2246,40 +2167,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
 
         {/* Editor or Company Dashboard */}
         <div className="flex-1 min-h-0 flex flex-col bg-[#020e08]/65 backdrop-blur-md">
-          {activeActivity === "company" ? (
-            <CompanyDashboard projectId={project.id} />
-          ) : activeActivity === "deploy" ? (
-            <DeploymentDashboard projectId={project.id} />
-          ) : activeActivity === "qa" ? (
-            <EngineeringDashboard projectId={project.id} />
-          ) : activeActivity === "graph" ? (
-            <AgentDashboardView
-              projectId={project.id}
-              nodes={[
-                { role: "ceo", title: "Chief Executive Officer", description: "Defines product vision, goals, and target metrics", dependencies: [], status: "completed", progress: 100, logs: ["Vision defined cleanly."] },
-                { role: "pm", title: "Product Manager", description: "Synthesizes PRD, user stories, and feature requirements", dependencies: ["ceo"], status: "completed", progress: 100, logs: ["PRD.md auto-generated."] },
-                { role: "architect", title: "System Architect", description: "Formulates system architecture, tech stack & API schemas", dependencies: ["pm"], status: "completed", progress: 100, logs: ["Architecture finalized."] },
-                { role: "frontend", title: "Frontend Lead", description: "Generates responsive UI components & page layouts", dependencies: ["architect"], status: "completed", progress: 100, logs: ["UI components synthesized."] },
-                { role: "backend", title: "Backend Lead", description: "Constructs REST API endpoints, controllers & services", dependencies: ["architect"], status: "completed", progress: 100, logs: ["Backend APIs ready."] },
-                { role: "database", title: "Database Engineer", description: "Engineers Supabase migrations, schemas & seed data", dependencies: ["architect"], status: "completed", progress: 100, logs: ["Supabase migrations applied."] },
-                { role: "ai", title: "AI Engineer", description: "Integrates AI prompt workflows & smart agent capabilities", dependencies: ["architect"], status: "completed", progress: 100, logs: ["AI Orchestrator active."] },
-                { role: "qa", title: "QA Engineer", description: "Executes TypeScript checks, ESLint, unit & integration tests", dependencies: ["frontend", "backend", "database", "ai"], status: "completed", progress: 100, logs: ["TypeScript & build checks clean."] },
-                { role: "security", title: "Security Auditor", description: "Validates secrets, rate limits, JWT, CSRF & Supabase RLS", dependencies: ["qa"], status: "completed", progress: 100, logs: ["Audit passed with 0 vulnerabilities."] },
-                { role: "reviewer", title: "Senior Code Reviewer", description: "Refactors duplicate logic and optimizes code quality", dependencies: ["security"], status: "completed", progress: 100, logs: ["Code quality refactored."] },
-                { role: "devops", title: "DevOps Engineer", description: "Prepares CI/CD pipelines, Docker containerization & Vercel deploy", dependencies: ["reviewer"], status: "completed", progress: 100, logs: ["Production build ready."] },
-                { role: "documentation", title: "Tech Writer", description: "Produces README.md, API specs & production guides", dependencies: ["devops"], status: "completed", progress: 100, logs: ["Documentation complete."] },
-              ]}
-              onTriggerGraphRun={() => {}}
-              isRunning={isGenerating}
-            />
-          ) : activeActivity === "memory" ? (
-            <MemoryView projectId={project.id} />
-          ) : activeActivity === "github_hub" ? (
-            <GitHubView projectId={project.id} />
-          ) : activeActivity === "vercel_hub" ? (
-            <DeploymentView projectId={project.id} />
-          ) : (
             <CodeEditor
+              {...prefs}
+              location={location}
               openFiles={editorOpenFiles}
               activeFilePath={activeFilePath}
               onTabSelect={handleFileSelect}
@@ -2295,7 +2185,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
               }}
               dirtyFiles={dirtyFiles}
             />
-          )}
         </div>
 
         {/* Terminal resize handle */}
@@ -2330,7 +2219,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       {/* Right Panel: AI Chat */}
       <div
         className="shrink-0 bg-[#06180f]/95 flex flex-col overflow-hidden border-l border-teal-950/30 backdrop-blur-md"
-        style={{ width: rightPanelWidth }}
+        style={{ width: rightPanelWidth, maxWidth: "32vw" }}
       >
           <AIChat
             messages={chats}
@@ -2382,6 +2271,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
                 onFileCreate={handleFileCreate}
                 onFileRename={handleFileRename}
                 onFileDuplicate={handleFileDuplicate}
+                  onRefresh={refreshFiles}
+                  onFolderRename={(path, name) => { void renamePath(path, path.slice(0, path.lastIndexOf("/") + 1) + name); }}
                 projectName={project.name}
                 expandedDirs={expandedDirs}
                 onToggleDir={handleToggleDir}
@@ -2406,11 +2297,11 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             cursorLine={cursorLine}
             cursorColumn={cursorColumn}
             encoding="UTF-8"
-            gitBranch="main"
+            gitBranch={gitStatus?.error ? "Unavailable" : gitStatus?.branch || "…"}
             isOnline={isOnline}
             aiReady={computedAiStatus === "ready"}
             aiStatus={computedAiStatus}
-            autoSaveEnabled={true}
+            autoSaveEnabled={prefs.autoSave}
             errorCount={0}
             warningCount={0}
             projectId={project.id}
@@ -2420,16 +2311,20 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         );
       })()}
 
+      {tool && <dialog open aria-label={tool} className="fixed inset-0 z-50 m-auto flex h-[80vh] w-[85vw] flex-col overflow-auto rounded-lg border border-emerald-900 bg-[#081e16] text-white">
+        <div className="flex items-center justify-between border-b border-white/10 p-3 text-sm">{tool}<button autoFocus aria-label="Close workspace tool" onClick={() => setTool(undefined)}><X size={18}/></button></div>
+        {tool === "Agent memory" && <MemoryView projectId={project.id}/>}
+        {tool === "Company" && <CompanyDashboard projectId={project.id}/>}
+        {tool === "Release pipeline" && <EngineeringDashboard projectId={project.id}/>}
+        {tool === "Infrastructure" && <DeploymentDashboard projectId={project.id}/>}
+        {tool === "GitHub" && <GitHubView projectId={project.id}/>}
+      </dialog>}
+
       {/* Deploy Modal */}
-      <DeployModal
-        isOpen={isDeployOpen}
-        onClose={() => setIsDeployOpen(false)}
-        onDeploy={handleDeploySubmit}
-        projectId={project.id}
-        projectName={project.name}
-        deployedUrl={project.deployed_url}
-        hasFiles={files.length > 0}
-      />
+      {isDeployOpen && <dialog open aria-label="Deploy project" className="fixed inset-0 z-50 m-auto max-h-[85vh] w-80 overflow-auto rounded bg-[#081e16] text-white">
+        <button autoFocus className="float-right m-3" onClick={() => setIsDeployOpen(false)} aria-label="Close deployment panel"><X size={16}/></button>
+        <DeploymentPanel projectId={project.id} canDeploy={files.length > 0 && !dirtyFiles.size}/>
+      </dialog>}
 
       {/* Command Palette */}
       <CommandPalette

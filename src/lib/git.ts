@@ -5,6 +5,8 @@ export interface GitCommitInfo {
 }
 
 export interface GitChange {
+  index?: string;
+  worktree?: string;
   path: string;
   status: string; // "M", "A", "D", "??", etc.
 }

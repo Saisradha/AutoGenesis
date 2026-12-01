@@ -443,6 +443,16 @@ app.post("/api/github/clone", async (req, res) => {
   }
 });
 
+app.post("/api/git/index", (req, res) => {
+  const { projectId, action, file, message } = req.body;
+  if (!projectId || !["stage","unstage","commit"].includes(action)) return res.status(400).json({error:"Invalid Git index operation."});
+  try {
+    if (action === "commit") gitService.commitIndex(projectId, message);
+    else gitService.updateIndex(projectId, file, action === "stage");
+    res.json({success:true});
+  } catch (error) { res.status(400).json({error:error.message}); }
+});
+
 // Workspace Git Operations Endpoints
 app.post("/api/git/commit", (req, res) => {
   try {
@@ -525,7 +535,7 @@ app.get("/api/git/diff", (req, res) => {
   try {
     const { projectId, commitHash } = req.query;
     if (!projectId) return res.status(400).json({ error: "projectId is required" });
-    const diff = gitService.gitDiff(projectId, commitHash || null);
+    const diff = req.query.file ? gitService.fileDiff(projectId, req.query.file, req.query.staged === "true") : gitService.gitDiff(projectId, commitHash || null);
     res.json({ success: true, diff });
   } catch (err) {
     res.status(500).json({ error: err.message });
