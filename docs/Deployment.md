@@ -11,6 +11,14 @@ AutoGenesis is architected to deploy seamlessly across modern cloud infrastructu
 
 ---
 
+## Deploying a project from the IDE
+
+Open **Deploy** in the project sidebar. Sign in with the account that owns the project and save its files. The workspace deployment route reads those files from Supabase and sends them to Vercel. Local guest projects need a signed-in, database-backed project before they can use this panel.
+
+Configure the account's Vercel integration in dashboard settings, or configure `VERCEL_TOKEN` on the Next.js server. For a team-scoped server token, also set `VERCEL_TEAM_ID`. The token needs permission to create deployments and read deployment history in the target account or team.
+
+Select **Preview** or **Production**. Leave the build command and output directory blank to use provider defaults. Submitting a release creates a Vercel project named `autogenesis-<workspace-id>` on first deployment. The panel polls pending builds and opens the provider's inspector for logs when Vercel supplies an inspector link. **Open deployment** becomes available when the provider reports `READY`. Redeploying submits the current saved files.
+
 ## Deployment Architecture Overview
 
 ```mermaid
