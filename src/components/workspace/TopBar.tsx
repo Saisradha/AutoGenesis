@@ -38,7 +38,6 @@ interface TopBarProps {
   isTerminalOpen?: boolean;
   onOpenGitDiff?: () => void;
   onOpenFeedback?: () => void;
-  onOpenObservability?: () => void;
   onOpenBilling?: () => void;
   onOpenTeam?: () => void;
 }
@@ -60,7 +59,6 @@ export default function TopBar({
   isTerminalOpen = false,
   onOpenGitDiff,
   onOpenFeedback,
-  onOpenObservability,
   onOpenBilling,
   onOpenTeam,
 }: TopBarProps) {
@@ -392,14 +390,6 @@ export default function TopBar({
                     className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-indigo-300 hover:text-white transition-colors cursor-pointer"
                   >
                     Enterprise Git & Diff
-                  </button>
-                )}
-                {onOpenObservability && (
-                  <button
-                    onClick={() => { setShowSettings(false); onOpenObservability(); }}
-                    className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-cyan-300 hover:text-white transition-colors cursor-pointer"
-                  >
-                    Observability & Telemetry
                   </button>
                 )}
                 {onOpenBilling && (

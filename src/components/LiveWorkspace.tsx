@@ -48,7 +48,6 @@ import GitHubView from "./workspace/GitHubView";
 // Phase 12 Modals
 import { GitDiffModal } from "./workspace/GitDiffModal";
 import { FeedbackModal } from "./workspace/FeedbackModal";
-import { ObservabilityDashboard } from "./workspace/ObservabilityDashboard";
 import { BillingModal } from "./workspace/BillingModal";
 import { TeamModal } from "./workspace/TeamModal";
 import PlanningModal from "./workspace/PlanningModal";
@@ -185,7 +184,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   // Phase 12 Enterprise Modals state
   const [isGitDiffModalOpen, setIsGitDiffModalOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
-  const [isObservabilityOpen, setIsObservabilityOpen] = useState(false);
   const [isBillingModalOpen, setIsBillingModalOpen] = useState(false);
   const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
 
@@ -1904,7 +1902,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         isTerminalOpen={isTerminalOpen}
         onOpenGitDiff={() => setIsGitDiffModalOpen(true)}
         onOpenFeedback={() => setIsFeedbackModalOpen(true)}
-        onOpenObservability={() => setIsObservabilityOpen(true)}
         onOpenBilling={() => setIsBillingModalOpen(true)}
         onOpenTeam={() => setIsTeamModalOpen(true)}
       />
@@ -2365,11 +2362,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       <FeedbackModal
         isOpen={isFeedbackModalOpen}
         onClose={() => setIsFeedbackModalOpen(false)}
-        projectId={project.id}
-      />
-      <ObservabilityDashboard
-        isOpen={isObservabilityOpen}
-        onClose={() => setIsObservabilityOpen(false)}
         projectId={project.id}
       />
       <BillingModal
