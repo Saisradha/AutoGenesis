@@ -182,14 +182,9 @@ function streamDirectLLMGeneration(
 
 export async function POST(request: Request) {
   try {
-    // 1. Authenticate user (support local anonymous mode)
-    let supabase: any = null;
-    let user: any = null;
-    try {
-      supabase = await createClient();
-      const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-      user = data?.user || null;
-    } catch {}
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user || user.is_anonymous) return NextResponse.json({ error: "Sign in to generate a project." }, { status: 401 });
 
     // 2. Parse request body
     const correlationId =
@@ -209,18 +204,11 @@ export async function POST(request: Request) {
         planning.prd.length + planning.plan.length > 128000)) return NextResponse.json({ error: "Invalid planning documents." }, { status: 400 });
     const synthesisPrompt = planning ? [prompt, "Product requirements", planning.prd, "Implementation plan", planning.plan].join("\n\n") : prompt;
 
-    // 3. Project ownership check (if projectId provided and user authenticated)
-    if (projectId && user && supabase && !projectId.startsWith("local-") && !projectId.startsWith("demo-")) {
-      const { data: projRecord } = await supabase
-        .from("projects")
-        .select("user_id")
-        .eq("id", projectId)
-        .maybeSingle();
-
-      if (projRecord && projRecord.user_id !== user.id) {
-        return NextResponse.json({ error: "Unauthorized access to project" }, { status: 403, headers: { "X-Correlation-Id": correlationId } });
-      }
-    }
+    if (typeof projectId !== "string" || !projectId) return NextResponse.json({ error: "Select a saved project." }, { status: 400 });
+    const { data: project, error } = await supabase.from("projects").select("id")
+      .eq("id", projectId).eq("user_id", user.id).maybeSingle();
+    if (error) return NextResponse.json({ error: "Project access could not be verified." }, { status: 503 });
+    if (!project) return NextResponse.json({ error: "Project unavailable." }, { status: 403 });
 
     // 4. Try backend service if active; otherwise use direct serverless LLM generation pipeline
     const controller = new AbortController();
@@ -247,6 +235,10 @@ export async function POST(request: Request) {
 
     if (!response || !response.ok) {
       clearTimeout(timeoutId);
+      if (response && response.status < 500) {
+        return NextResponse.json({ error: response.status === 429 ? "Generation is rate limited." : "The workspace service declined this request." },
+          { status: response.status >= 400 ? response.status : 502 });
+      }
       return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId, synthesisPrompt);
     }
 
