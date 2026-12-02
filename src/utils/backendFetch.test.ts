@@ -81,7 +81,7 @@ describe("backendFetch utility", () => {
 
       expect(res.status).toBe(502);
       const json = await res.json();
-      expect(json.error).toBe("AI backend is currently unreachable. Please try again.");
+      expect(json.error).toBe("The workspace service is currently unreachable. Please try again.");
     });
 
     it("returns 503 Service Unavailable when backend is not configured", async () => {
@@ -90,7 +90,7 @@ describe("backendFetch utility", () => {
 
       expect(res.status).toBe(503);
       const json = await res.json();
-      expect(json.error).toBe("AI backend is not configured for this deployment.");
+      expect(json.error).toBe("The workspace service is not configured for this deployment.");
     });
 
     it("returns 504 Gateway Timeout for timeouts or aborted requests", async () => {
@@ -99,7 +99,7 @@ describe("backendFetch utility", () => {
 
       expect(res.status).toBe(504);
       const json = await res.json();
-      expect(json.error).toBe("The AI generation request timed out. Please retry.");
+      expect(json.error).toBe("The workspace request timed out. Please try again.");
     });
 
     it("returns 500 Internal Server Error for generic errors", async () => {
@@ -108,7 +108,7 @@ describe("backendFetch utility", () => {
 
       expect(res.status).toBe(500);
       const json = await res.json();
-      expect(json.error).toBe("Unexpected database syntax failure");
+      expect(json.error).toBe("Internal Server Error");
     });
 
     it("handles non-Error objects safely", async () => {

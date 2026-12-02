@@ -1,36 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "#request-supabase";
 
-export function getBackendUrl(): string {
-  // Explicit server-side backend URL takes top precedence
-  if (process.env.BACKEND_URL) {
-    const trimmed = process.env.BACKEND_URL.replace(/\/+$/, "");
-    if (trimmed && (process.env.NODE_ENV !== "production" || (!trimmed.includes("127.0.0.1") && !trimmed.includes("localhost")))) {
-      return trimmed;
-    }
-  }
-
-  // Public backend URL configured for external microservice
-  const raw = process.env.NEXT_PUBLIC_BACKEND_URL;
-  if (raw) {
-    const trimmed = raw.replace(/\/+$/, "");
-    if (
-      trimmed &&
-      !trimmed.includes("autogenesis-backend-production.up.railway.app") &&
-      (process.env.NODE_ENV !== "production" || (!trimmed.includes("127.0.0.1") && !trimmed.includes("localhost")))
-    ) {
-      return trimmed;
-    }
-  }
-
-  // Local development fallback
-  if (process.env.NODE_ENV !== "production") {
-    return "http://127.0.0.1:5000";
-  }
-
-  // Production: Do NOT silently point to localhost/127.0.0.1
-  return "";
-}
+import { getBackendUrl } from "./backendOrigin";
+export { getBackendUrl };
 
 export function getClientBackendUrl(): string {
   // Browser HTTP calls go through the same-origin session-aware Next.js proxy.
@@ -151,27 +123,27 @@ export function handleBackendError(error: unknown) {
   const lower = rawMsg.toLowerCase();
   if (lower.includes("not configured")) {
     return NextResponse.json(
-      { error: "AI backend is not configured for this deployment." },
+      { error: "The workspace service is not configured for this deployment." },
       { status: 503 }
     );
   }
 
   if (lower.includes("aborted") || lower.includes("timeout") || lower.includes("timed out")) {
     return NextResponse.json(
-      { error: "The AI generation request timed out. Please retry." },
+      { error: "The workspace request timed out. Please try again." },
       { status: 504 }
     );
   }
 
   if (rawMsg.includes("Backend connection failed") || rawMsg.includes("ECONNREFUSED") || rawMsg.includes("fetch failed")) {
     return NextResponse.json(
-      { error: "AI backend is currently unreachable. Please try again." },
+      { error: "The workspace service is currently unreachable. Please try again." },
       { status: 502 }
     );
   }
 
   return NextResponse.json(
-    { error: error instanceof Error ? error.message : "Internal Server Error" },
+    { error: "Internal Server Error" },
     { status: 500 }
   );
 }

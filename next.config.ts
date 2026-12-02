@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { getBackendUrl } from "./src/utils/backendOrigin";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
@@ -27,9 +28,8 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const backendUrl =
-      process.env.BACKEND_URL ||
-      (process.env.NODE_ENV !== "production" ? "http://127.0.0.1:5000" : process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:5000");
+    const backendUrl = getBackendUrl();
+    if (!backendUrl) return [];
     return {
       fallback: [
         {
