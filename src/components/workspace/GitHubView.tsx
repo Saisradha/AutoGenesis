@@ -94,7 +94,7 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
   const [isCreatingRepo, setIsCreatingRepo] = useState(false);
   const [repoName, setRepoName] = useState("");
   const [repoDesc, setRepoDesc] = useState("");
-  const [isPrivate, setIsPrivate] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(true);
 
   // PR Form
   const [isCreatingPR, setIsCreatingPR] = useState(false);
@@ -237,6 +237,7 @@ export default function GitHubView({ projectId }: GitHubViewProps) {
           </button>
           <button
             onClick={() => {
+              setIsPrivate(true);
               setIsCreatingRepo(true);
               setIsCreatingPR(false);
             }}
