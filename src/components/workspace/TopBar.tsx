@@ -41,7 +41,6 @@ interface TopBarProps {
   onOpenObservability?: () => void;
   onOpenBilling?: () => void;
   onOpenTeam?: () => void;
-  onOpenAdmin?: () => void;
 }
 
 export default function TopBar({
@@ -64,7 +63,6 @@ export default function TopBar({
   onOpenObservability,
   onOpenBilling,
   onOpenTeam,
-  onOpenAdmin,
 }: TopBarProps) {
   const router = useRouter();
   const [showPromptModal, setShowPromptModal] = useState(false);
@@ -426,14 +424,6 @@ export default function TopBar({
                     className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-amber-300 hover:text-white transition-colors cursor-pointer"
                   >
                     Beta Feedback
-                  </button>
-                )}
-                {onOpenAdmin && (
-                  <button
-                    onClick={() => { setShowSettings(false); onOpenAdmin(); }}
-                    className="w-full px-3 py-1.5 text-left hover:bg-[#04395e] text-purple-300 hover:text-white transition-colors cursor-pointer"
-                  >
-                    Beta Admin Control
                   </button>
                 )}
               </div>
