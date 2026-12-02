@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { X, MessageSquare, Star, Send, CheckCircle2, AlertCircle, Sparkles, Bug } from "lucide-react";
-import { getClientBackendUrl } from "@/utils/backendFetch";
 
 interface FeedbackModalProps {
   isOpen: boolean;
@@ -11,7 +10,7 @@ interface FeedbackModalProps {
 }
 
 export function FeedbackModal({ isOpen, onClose, projectId }: FeedbackModalProps) {
-  const [type, setType] = useState<"bug" | "feature" | "general">("general");
+  const [type, setType] = useState<"bug" | "feature" | "ux" | "general">("general");
   const [rating, setRating] = useState<number>(5);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -31,14 +30,11 @@ export function FeedbackModal({ isOpen, onClose, projectId }: FeedbackModalProps
     setIsSubmitting(true);
     setError(null);
 
-    const BACKEND_URL = getClientBackendUrl();
-
     try {
-      const res = await fetch(`${BACKEND_URL}/api/beta/feedback`, {
+      const res = await fetch("/api/beta/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId: "beta-user-1",
           projectId,
           type,
           rating,
@@ -60,14 +56,7 @@ export function FeedbackModal({ isOpen, onClose, projectId }: FeedbackModalProps
         setError(err.error || "Failed to submit feedback.");
       }
     } catch {
-      // Fallback optimistic submission
-      setSubmitted(true);
-      setTimeout(() => {
-        setSubmitted(false);
-        setTitle("");
-        setDescription("");
-        onClose();
-      }, 1500);
+      setError("Could not confirm delivery. Your draft is still here.");
     } finally {
       setIsSubmitting(false);
     }
@@ -102,7 +91,7 @@ export function FeedbackModal({ isOpen, onClose, projectId }: FeedbackModalProps
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-bold text-white">Thank You!</h3>
-            <p className="text-xs text-slate-400">Your feedback has been sent to our engineering team.</p>
+            <p className="text-xs text-slate-400">Your feedback has been saved.</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-4">

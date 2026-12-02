@@ -1,6 +1,5 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { backendFetch } from "@/utils/backendFetch";
 
 interface Feedback {
   id: string;
@@ -16,12 +15,9 @@ export default async function AdminDashboard() {
 
   let feedback: Feedback[] | null = null;
   try {
-    const response = await backendFetch("/api/beta/feedback");
-    if (response.ok) {
-      const entries: unknown = await response.json();
-      if (Array.isArray(entries) && entries.every(entry => entry && typeof entry.id === "string" &&
-        typeof entry.title === "string" && typeof entry.description === "string")) feedback = entries;
-    }
+    const { data, error } = await client.from("beta_feedback").select("id,title,description")
+      .order("created_at", { ascending: false }).limit(100);
+    if (!error) feedback = data;
   } catch {
     // Keep service outages distinguishable from an empty inbox.
   }
