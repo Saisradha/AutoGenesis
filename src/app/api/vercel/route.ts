@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
+import { POST as deployWorkspace } from "../deployment/workspace/route";
 import { adapters } from "../../../../backend/services/deployment/adapters/index";
 
 export async function GET(request: Request) {
@@ -9,7 +10,7 @@ export async function GET(request: Request) {
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
+  if (!user || user.is_anonymous) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -19,8 +20,9 @@ export async function GET(request: Request) {
     .eq("user_id", user.id)
     .single();
 
-  const token = creds?.vercel_token || process.env.VERCEL_TOKEN;
-  const teamId = creds?.vercel_team_id || process.env.VERCEL_TEAM_ID;
+  const token = creds?.vercel_token;
+  if (!token) return NextResponse.json({ error: "Connect Vercel to manage deployments." }, { status: 409 });
+  const teamId = creds?.vercel_team_id;
   const vercelAdapter = adapters.vercel as any;
 
   try {
@@ -43,7 +45,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
+  if (!user || user.is_anonymous) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -53,8 +55,9 @@ export async function POST(request: Request) {
     .eq("user_id", user.id)
     .single();
 
-  const token = creds?.vercel_token || process.env.VERCEL_TOKEN;
-  const teamId = creds?.vercel_team_id || process.env.VERCEL_TEAM_ID;
+  const token = creds?.vercel_token;
+  if (!token) return NextResponse.json({ error: "Connect Vercel to manage deployments." }, { status: 409 });
+  const teamId = creds?.vercel_team_id;
   const vercelAdapter = adapters.vercel as any;
 
   try {
@@ -67,13 +70,15 @@ export async function POST(request: Request) {
     }
 
     if (action === "deploy" && projectId) {
-      const result = await vercelAdapter.deploy(projectId, environment || "production");
-      return NextResponse.json(result);
+      const url = new URL("/api/deployment/workspace", request.url);
+      url.searchParams.set("projectId", projectId);
+      return deployWorkspace(new Request(url, { method: "POST", body: JSON.stringify({
+        environment: environment || "production", buildCommand: "", outputDirectory: "",
+      }) }));
     }
 
     if (action === "rollback" && projectId && deploymentId) {
-      const result = await vercelAdapter.rollback(projectId, deploymentId, token, teamId);
-      return NextResponse.json(result);
+      return NextResponse.json({ error: "Use the connected Vercel project dashboard to roll back a deployment." }, { status: 501 });
     }
 
     return NextResponse.json({ error: "Invalid POST action" }, { status: 400 });

@@ -11,6 +11,7 @@
  */
 
 import { RequirementsSpec } from "./stackDetector";
+import { ProviderAccessError } from "../../../backend/ai/providerAccessError";
 import {
   extractAndRepairJson,
   validateGenerationContract,
@@ -24,6 +25,7 @@ export type LLMErrorClassification =
   | "RATE_LIMITED"
   | "TIMEOUT"
   | "AUTH_ERROR"
+  | "PERMISSION_DENIED"
   | "INVALID_REQUEST"
   | "MODEL_NOT_FOUND"
   | "SERVER_ERROR"
@@ -91,7 +93,8 @@ export interface GeneratedProjectResult {
 
 export function classifyHttpError(status: number, bodySnippet: string): LLMErrorClassification {
   if (status === 429) return "RATE_LIMITED";
-  if (status === 401 || status === 403) return "AUTH_ERROR";
+  if (status === 401) return "AUTH_ERROR";
+  if (status === 403) return "PERMISSION_DENIED";
   if (status === 400) return "INVALID_REQUEST";
   if (status === 404) return "MODEL_NOT_FOUND";
   if (status >= 500) return "SERVER_ERROR";
@@ -289,19 +292,18 @@ export async function generateProjectWithLLM(
 
         // 1. Check HTTP Errors & Classify
         if (!res.ok) {
-          const errorSnippet = await res.text().catch(() => "");
-          const classification = classifyHttpError(res.status, errorSnippet);
+          const classification = classifyHttpError(res.status, "");
 
           attemptHistory.push({
             model,
             classification,
-            error: `HTTP ${res.status}: ${errorSnippet.slice(0, 100)}`,
+            error: `HTTP ${res.status}`,
             durationMs: Date.now() - startTime,
           });
 
           // Non-retryable authentication failure
-          if (classification === "AUTH_ERROR") {
-            throw new Error(`Authentication failure with OpenRouter (HTTP ${res.status}). Verify your OPENROUTER_API_KEY.`);
+          if (classification === "AUTH_ERROR" || classification === "PERMISSION_DENIED") {
+            throw new ProviderAccessError(res.status);
           }
 
           // Controlled 429 Rate Limit Handling with backoff
@@ -392,6 +394,10 @@ export async function generateProjectWithLLM(
       } catch (err: any) {
         clearTimeout(timeoutId);
         options.signal?.removeEventListener("abort", abortHandler);
+        if (err instanceof ProviderAccessError) {
+          options.onEvent?.({ type: "error", stage: "failed", message: err.message, generationId });
+          throw err;
+        }
 
         if (options.signal?.aborted) {
           throw new Error("Generation request was cancelled by client.");

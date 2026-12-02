@@ -48,10 +48,8 @@ import GitHubView from "./workspace/GitHubView";
 // Phase 12 Modals
 import { GitDiffModal } from "./workspace/GitDiffModal";
 import { FeedbackModal } from "./workspace/FeedbackModal";
-import { ObservabilityDashboard } from "./workspace/ObservabilityDashboard";
 import { BillingModal } from "./workspace/BillingModal";
 import { TeamModal } from "./workspace/TeamModal";
-import { AdminPanelModal } from "./workspace/AdminPanelModal";
 import PlanningModal from "./workspace/PlanningModal";
 import GenerationErrorModal from "./workspace/GenerationErrorModal";
 
@@ -186,10 +184,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   // Phase 12 Enterprise Modals state
   const [isGitDiffModalOpen, setIsGitDiffModalOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
-  const [isObservabilityOpen, setIsObservabilityOpen] = useState(false);
   const [isBillingModalOpen, setIsBillingModalOpen] = useState(false);
   const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
-  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
 
   // Planning Workflow Upgrade States
   const [isPlanningModalOpen, setIsPlanningModalOpen] = useState(false);
@@ -1906,10 +1902,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         isTerminalOpen={isTerminalOpen}
         onOpenGitDiff={() => setIsGitDiffModalOpen(true)}
         onOpenFeedback={() => setIsFeedbackModalOpen(true)}
-        onOpenObservability={() => setIsObservabilityOpen(true)}
         onOpenBilling={() => setIsBillingModalOpen(true)}
         onOpenTeam={() => setIsTeamModalOpen(true)}
-        onOpenAdmin={() => setIsAdminModalOpen(true)}
       />
 
       {/* Sticky AI Offline / Disconnect Retry Banner */}
@@ -2370,11 +2364,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         onClose={() => setIsFeedbackModalOpen(false)}
         projectId={project.id}
       />
-      <ObservabilityDashboard
-        isOpen={isObservabilityOpen}
-        onClose={() => setIsObservabilityOpen(false)}
-        projectId={project.id}
-      />
       <BillingModal
         isOpen={isBillingModalOpen}
         onClose={() => setIsBillingModalOpen(false)}
@@ -2383,10 +2372,6 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         isOpen={isTeamModalOpen}
         onClose={() => setIsTeamModalOpen(false)}
         projectId={project.id}
-      />
-      <AdminPanelModal
-        isOpen={isAdminModalOpen}
-        onClose={() => setIsAdminModalOpen(false)}
       />
 
       {/* Planning Workflow Upgrade Modal */}

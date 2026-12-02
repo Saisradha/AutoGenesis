@@ -22,10 +22,10 @@ async function workspaceDeployment(request: Request) {
   const { data: project } = await db.from("projects").select("id").eq("id", projectId).eq("user_id", user.id).maybeSingle();
   if (!project) return Response.json({ error: "Project unavailable." }, { status: 403 });
   const { data: credentials } = await db.from("user_credentials").select("vercel_token,vercel_team_id").eq("user_id", user.id).maybeSingle();
-  const token = credentials?.vercel_token || process.env.VERCEL_TOKEN;
-  if (!token) return Response.json({ error: "Connect Vercel in account integrations or configure VERCEL_TOKEN on the server." }, { status: 503 });
+  const token = credentials?.vercel_token;
+  if (!token) return Response.json({ error: "Connect Vercel to deploy your project." }, { status: 409 });
   const params = new URLSearchParams();
-  const team = credentials?.vercel_team_id || process.env.VERCEL_TEAM_ID;
+  const team = credentials?.vercel_team_id;
   if (team) params.set("teamId", team);
   const name = `autogenesis-${project.id}`;
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
