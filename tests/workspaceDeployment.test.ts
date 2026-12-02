@@ -35,8 +35,9 @@ it("requires project ownership before contacting the provider", async () => {
 });
 
 it("reports missing credentials without submitting a release", async () => {
+  vi.stubEnv("VERCEL_TOKEN", "platform-owner-fixture");
   database(true, null);
-  expect((await GET(new Request(endpoint))).status).toBe(503);
+  expect((await GET(new Request(endpoint))).status).toBe(409);
   expect(fetch).not.toHaveBeenCalled();
 });
 

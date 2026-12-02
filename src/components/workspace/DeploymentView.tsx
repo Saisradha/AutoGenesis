@@ -61,10 +61,8 @@ export default function DeploymentView({ projectId }: DeploymentViewProps) {
   const handleDeploy = async () => {
     setDeploying(true);
     setStatusMsg("Building & publishing deployment to Vercel...");
-    setActiveLogs([
-      `[SYSTEM] Initializing deployment sequence for project ${projectId}...`,
-      `[SYSTEM] Detecting framework & building artifacts...`,
-    ]);
+    setLiveUrl(null);
+    setActiveLogs([]);
 
     try {
       const res = await fetch("/api/vercel", {
@@ -79,15 +77,10 @@ export default function DeploymentView({ projectId }: DeploymentViewProps) {
 
       if (res.ok) {
         const data = await res.json();
-        const finalUrl = data.url || data.cloudTargetUrl || `https://autogenesis-${projectId.substring(0, 8)}.vercel.app`;
-        setLiveUrl(finalUrl);
-        setStatusMsg(`Deployment successful! Live at ${finalUrl}`);
-        setActiveLogs((prev) => [
-          ...prev,
-          `[BUILD] Compilation clean. Uploading assets...`,
-          `[DEPLOY] Edge routing verified. SSL certificate active (TLS 1.3).`,
-          `[SUCCESS] Live Deployment URL: ${finalUrl}`,
-        ]);
+        const release = data.deployment;
+        setLiveUrl(release.status === "READY" ? release.url : null);
+        setStatusMsg("Vercel deployment status: " + release.status);
+        setActiveLogs(["Deployment " + release.id + ": " + release.status]);
         fetchVercelProjects();
       } else {
         const err = await res.json();
