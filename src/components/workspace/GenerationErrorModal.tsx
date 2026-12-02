@@ -1,13 +1,14 @@
 "use client";
 
 import React from "react";
-import { AlertTriangle, RefreshCw, X, WifiOff, Terminal } from "lucide-react";
+import { AlertTriangle, RefreshCw, X, WifiOff } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface GenerationErrorModalProps {
   isOpen: boolean;
   onClose: () => void;
   onRetry: () => void;
+  retryAvailable?: boolean;
   errorMessage?: string;
   stageName?: string;
 }
@@ -16,6 +17,7 @@ export default function GenerationErrorModal({
   isOpen,
   onClose,
   onRetry,
+  retryAvailable = true,
   errorMessage = "AI generation stream was interrupted or disconnected.",
   stageName = "Code Generation",
 }: GenerationErrorModalProps) {
@@ -55,7 +57,7 @@ export default function GenerationErrorModal({
                   {stageName} Alert
                 </span>
                 <h3 className="text-sm sm:text-base font-bold text-zinc-100 truncate">
-                  AI Connection Interrupted
+                  {stageName} stopped
                 </h3>
               </div>
             </div>
@@ -71,9 +73,7 @@ export default function GenerationErrorModal({
 
           {/* Body */}
           <div className="p-4 sm:p-6 space-y-3 sm:space-y-4 overflow-y-auto flex-1 custom-scrollbar">
-            <p className="text-xs text-zinc-300 leading-relaxed">
-              The AI code generation stream stopped unexpectedly or went offline before completing. Your <code className="text-teal-400 font-mono">PRD.md</code> and <code className="text-teal-400 font-mono">ImplementationPlan.md</code> remain safely preserved in your workspace.
-            </p>
+
 
             {/* Error Message Box with scroll boundary */}
             <div className="p-3.5 bg-black/60 border border-amber-500/20 rounded-xl space-y-1.5 max-h-[150px] overflow-y-auto custom-scrollbar">
@@ -86,10 +86,7 @@ export default function GenerationErrorModal({
               </p>
             </div>
 
-            <div className="flex items-center gap-2 text-[11px] text-zinc-400 font-mono">
-              <Terminal className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-              <span>Click <strong className="text-amber-400 font-semibold">Retry Generation</strong> below to restart code synthesis immediately.</span>
-            </div>
+
           </div>
 
           {/* Footer Actions with Stacked/Fluid Buttons and 44px Touch Targets */}
@@ -100,7 +97,7 @@ export default function GenerationErrorModal({
             >
               Dismiss
             </button>
-            <button
+            {retryAvailable && <button
               onClick={() => {
                 onClose();
                 onRetry();
@@ -109,7 +106,7 @@ export default function GenerationErrorModal({
             >
               <RefreshCw className="w-4 h-4 animate-spin-slow" />
               <span>Retry Generation</span>
-            </button>
+            </button>}
           </div>
         </motion.div>
       </div>

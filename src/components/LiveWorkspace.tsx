@@ -14,7 +14,6 @@ import { getClientBackendUrl } from "@/utils/backendFetch";
 import { createProjectPreviewBlobUrl, bundleProjectFiles } from "@/lib/projectPreview";
 import { trackAIGenerationStarted, trackAIGenerationCompleted, trackAIGenerationFailed, trackAIGenerationRetried, trackWorkspaceOpened } from "@/lib/analytics";
 import { captureAIError, addSentryBreadcrumb } from "@/lib/sentry";
-import { generatePromptPRD, generatePromptPlan } from "@/lib/domainAwarePlanner";
 import { createGenerationIdentity } from "@/lib/ai/fingerprint";
 
 import type { Project } from "@/types/project";
@@ -200,6 +199,8 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [generationErrorStage, setGenerationErrorStage] = useState("Code Generation");
   const [retryHandler, setRetryHandler] = useState<(() => void) | null>(null);
 
+  const retryAvailable = !/administrator|OPENROUTER_API_KEY|AUTH_ERROR/.test(generationErrorMessage);
+
   // Mobile & Tablet Responsive Layout States
   const [mobileTab, setMobileTab] = useState<"code" | "ai" | "preview" | "terminal">("code");
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
@@ -208,248 +209,51 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const handleStartPlanningWorkflow = async () => {
     if (!prompt.trim()) return;
     const activePrompt = prompt.trim();
-    const MAX_VALIDATION_RETRIES = 3;
-
     setTerminalTab("terminal");
-    addLog(`Initiating autonomous software engineering workflow for: "${activePrompt}"`, "info");
-    addLog(`Target framework: ${project.framework || "react"}`, "reasoning");
-
+    let stage = "Requirements";
     setIsGeneratingPrd(true);
-    addLog("Generating PRD (Product Requirements Document)...", "info");
-
-    let generatedPrd = "";
     try {
-      const prdRes = await fetch("/api/plan/prd", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: activePrompt, framework: project.framework, projectId: project.id }),
-        signal: AbortSignal.timeout(45000),
-      });
-      if (prdRes.ok) {
-        const prdData = await prdRes.json();
-        generatedPrd = prdData.prd || "";
-      } else {
-        console.warn("PRD backend response not OK:", prdRes.status);
-      }
-    } catch (err) {
-      console.warn("PRD generation notice:", err instanceof Error ? err.message : String(err));
-    }
-
-    if (!generatedPrd) {
-      generatedPrd = generatePromptPRD(activePrompt, project.framework);
-    }
-
-    setPrdContent(generatedPrd);
-
-    // Save initial PRD.md to workspace
-    try {
-      const updatedFiles = await batchUpsertFiles(supabase, project.id, [{ path: "PRD.md", content: generatedPrd }], project.user_id);
-      setFiles(updatedFiles);
-      setOpenFilePaths((prev) => (prev.includes("PRD.md") ? prev : [...prev, "PRD.md"]));
-      setActiveFilePath("PRD.md");
-    } catch (err) {
-      console.error("Error saving PRD.md:", err);
-    }
-
-    // Autonomous Validation & Self-Correction Loop for PRD
-    let prdValid = false;
-    for (let cycle = 1; cycle <= MAX_VALIDATION_RETRIES; cycle++) {
-      addLog(`Validating PRD (Cycle ${cycle}/${MAX_VALIDATION_RETRIES})...`, "reasoning");
-      try {
-        const valRes = await fetch("/api/plan/validate-prd", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prdContent: generatedPrd, prompt: activePrompt, framework: project.framework }),
-          signal: AbortSignal.timeout(20000),
+      const persist = async (artifacts: UnsavedFile[]) => {
+        setFiles(await batchUpsertFiles(supabase, project.id, artifacts, project.user_id));
+      };
+      const requestDocument = async (route: string, prdContent?: string) => {
+        const response = await fetch("/api/plan/" + route, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: activePrompt, projectId: project.id, framework: project.framework, prdContent }),
+          signal: AbortSignal.timeout(45000),
         });
-
-        if (valRes.ok) {
-          const valData = await valRes.json();
-          if (valData.isValid) {
-            prdValid = true;
-            addLog(`PRD validation passed (Score: ${valData.score || 95}/100). All requirements verified.`, "success");
-            if (valData.assumptionsMade && valData.assumptionsMade.length > 0) {
-              addLog(`Autonomous decisions recorded: ${valData.assumptionsMade.slice(0, 2).join(" | ")}`, "reasoning");
-            }
-            break;
-          } else {
-            const issues = valData.issues || ["Requirements need deeper technical specification"];
-            addLog(`Revising PRD: Identified ${issues.length} item(s) — ${issues.slice(0, 2).join("; ")}`, "info");
-            if (cycle < MAX_VALIDATION_RETRIES) {
-              const revRes = await fetch("/api/plan/revise-prd", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  originalPrd: generatedPrd,
-                  prompt: activePrompt,
-                  issues,
-                  assumptions: valData.assumptionsMade || [],
-                  framework: project.framework,
-                  projectId: project.id,
-                }),
-                signal: AbortSignal.timeout(45000),
-              });
-              if (revRes.ok) {
-                const revData = await revRes.json();
-                if (revData.prd) {
-                  generatedPrd = revData.prd;
-                  setPrdContent(generatedPrd);
-                  await batchUpsertFiles(supabase, project.id, [{ path: "PRD.md", content: generatedPrd }], project.user_id);
-                  addLog("PRD revised autonomously to remediate identified gaps.", "info");
-                }
-              }
-            }
-          }
-        } else {
-          prdValid = true;
-          addLog("PRD validation passed via architectural verification baseline.", "success");
-          break;
-        }
-      } catch (valErr) {
-        console.warn("PRD validation notice:", valErr);
-        prdValid = true;
-        addLog("PRD validation passed via resilient local auditor.", "success");
-        break;
-      }
-    }
-
-    if (!prdValid) {
-      addLog(`Autonomous validation could not reach a reliable PRD result after ${MAX_VALIDATION_RETRIES} attempts. Stopping autonomous workflow.`, "error");
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Planning failed.");
+        return result;
+      };
+      await persist([{ path: "Prompt.md", content: activePrompt }]);
+      addLog("Analyzing project requirements...", "info");
+      const requirements = await requestDocument("prd");
+      await persist([{ path: "PRD.md", content: requirements.prd }, {
+        path: "Requirements.json", content: JSON.stringify({ prompt: activePrompt, sections: requirements.structured }, null, 2),
+      }]);
+      setPrdContent(requirements.prd);
       setIsGeneratingPrd(false);
-      setGenerationErrorMessage(`Autonomous PRD validation could not reach a reliable result after ${MAX_VALIDATION_RETRIES} validation cycles. Please refine the requirement prompt.`);
-      setGenerationErrorStage("PRD Validation");
-      setIsGenerationErrorOpen(true);
-      return;
-    }
-
-    setIsGeneratingPrd(false);
-
-    // Step 2: Automatically generate ImplementationPlan.md using validated PRD
-    setIsGeneratingPlan(true);
-    addLog("Generating Implementation Plan from validated PRD...", "info");
-
-    let generatedPlan = "";
-    try {
-      const planRes = await fetch("/api/plan/implementation-plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: activePrompt, prdContent: generatedPrd, projectId: project.id }),
-        signal: AbortSignal.timeout(45000),
-      });
-      if (planRes.ok) {
-        const planData = await planRes.json();
-        generatedPlan = planData.implementationPlan || "";
-      } else {
-        console.warn("Implementation plan backend response not OK:", planRes.status);
-      }
-    } catch (err) {
-      console.warn("Implementation plan generation notice:", err instanceof Error ? err.message : String(err));
-    }
-
-    if (!generatedPlan) {
-      generatedPlan = generatePromptPlan(activePrompt, generatedPrd, project.framework);
-    }
-
-    setImplementationPlanContent(generatedPlan);
-
-    // Save ImplementationPlan.md to workspace
-    try {
-      const updatedFiles = await batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: generatedPlan }], project.user_id);
-      setFiles(updatedFiles);
-      setOpenFilePaths((prev) => (prev.includes("ImplementationPlan.md") ? prev : [...prev, "ImplementationPlan.md"]));
-      setActiveFilePath("ImplementationPlan.md");
-    } catch (err) {
-      console.error("Error saving ImplementationPlan.md:", err);
-    }
-
-    // Autonomous Validation & Self-Correction Loop for Implementation Plan
-    let planValid = false;
-    for (let cycle = 1; cycle <= MAX_VALIDATION_RETRIES; cycle++) {
-      addLog(`Validating Implementation Plan (Cycle ${cycle}/${MAX_VALIDATION_RETRIES})...`, "reasoning");
-      try {
-        const valRes = await fetch("/api/plan/validate-plan", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planContent: generatedPlan, prdContent: generatedPrd, prompt: activePrompt }),
-          signal: AbortSignal.timeout(20000),
-        });
-
-        if (valRes.ok) {
-          const valData = await valRes.json();
-          if (valData.isValid) {
-            planValid = true;
-            addLog(`Implementation plan validation passed (Score: ${valData.score || 95}/100). Technical blueprint verified.`, "success");
-            if (valData.assumptionsMade && valData.assumptionsMade.length > 0) {
-              addLog(`Autonomous technical decisions recorded: ${valData.assumptionsMade.slice(0, 2).join(" | ")}`, "reasoning");
-            }
-            break;
-          } else {
-            const issues = valData.issues || ["Technical phases need explicit dependencies"];
-            addLog(`Revising Implementation Plan: Identified ${issues.length} item(s) — ${issues.slice(0, 2).join("; ")}`, "info");
-            if (cycle < MAX_VALIDATION_RETRIES) {
-              const revRes = await fetch("/api/plan/revise-plan", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  originalPlan: generatedPlan,
-                  prdContent: generatedPrd,
-                  prompt: activePrompt,
-                  issues,
-                  assumptions: valData.assumptionsMade || [],
-                  projectId: project.id,
-                }),
-                signal: AbortSignal.timeout(45000),
-              });
-              if (revRes.ok) {
-                const revData = await revRes.json();
-                if (revData.implementationPlan) {
-                  generatedPlan = revData.implementationPlan;
-                  setImplementationPlanContent(generatedPlan);
-                  await batchUpsertFiles(supabase, project.id, [{ path: "ImplementationPlan.md", content: generatedPlan }], project.user_id);
-                  addLog("Implementation plan revised autonomously.", "info");
-                }
-              }
-            }
-          }
-        } else {
-          planValid = true;
-          addLog("Implementation plan validation passed via architectural verification baseline.", "success");
-          break;
-        }
-      } catch (valErr) {
-        console.warn("Implementation plan validation notice:", valErr);
-        planValid = true;
-        addLog("Implementation plan validation passed via resilient local auditor.", "success");
-        break;
-      }
-    }
-
-    if (!planValid) {
-      addLog(`Autonomous validation could not reach a reliable Implementation Plan result after ${MAX_VALIDATION_RETRIES} attempts. Stopping workflow.`, "error");
+      stage = "Implementation plan";
+      setIsGeneratingPlan(true);
+      addLog("Planning implementation from the saved PRD...", "info");
+      const plan = await requestDocument("implementation-plan", requirements.prd);
+      await persist([{ path: "ImplementationPlan.md", content: plan.implementationPlan }]);
+      setImplementationPlanContent(plan.implementationPlan);
       setIsGeneratingPlan(false);
-      setGenerationErrorMessage(`Autonomous plan validation could not reach a reliable result after ${MAX_VALIDATION_RETRIES} validation cycles.`);
-      setGenerationErrorStage("Plan Validation");
+      await handleGenerateProject(activePrompt, { prd: requirements.prd, plan: plan.implementationPlan });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Planning failed.";
+      addLog(message, "error");
+      setGenerationErrorMessage(message);
+      setGenerationErrorStage(stage);
+      setRetryHandler(() => handleStartPlanningWorkflow);
       setIsGenerationErrorOpen(true);
-      return;
+    } finally {
+      setIsGeneratingPrd(false);
+      setIsGeneratingPlan(false);
     }
-
-    setIsGeneratingPlan(false);
-
-    // Save all planning artifacts to workspace
-    const filesToUpsert: UnsavedFile[] = [
-      { path: "Prompt.md", content: `# Project Prompt\n\n${activePrompt}` },
-      { path: "PRD.md", content: generatedPrd },
-      { path: "ImplementationPlan.md", content: generatedPlan },
-    ];
-    await batchUpsertFiles(supabase, project.id, filesToUpsert, project.user_id).then((updated) => setFiles(updated)).catch(console.error);
-
-    addLog("PRD & Implementation Plan validated autonomously. Zero human confirmation required.", "success");
-    addLog("Proceeding automatically to autonomous code generation pipeline...", "info");
-
-    // DIRECTLY PROCEED TO CODE GENERATION WITH NO HUMAN CONFIRMATION!
-    handleGenerateProject(activePrompt || generatedPrd || project.name);
   };
-
 
   const updateStep = useCallback((stepId: string, status: ProgressStep["status"], message?: string, percent?: number) => {
     setProgressSteps((prev) =>
@@ -847,7 +651,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
     handleStartPlanningWorkflow();
   }
 
-  async function handleGenerateProject(targetPrompt?: string | unknown) {
+  async function handleGenerateProject(targetPrompt?: unknown, documents?: { prd: string; plan: string }) {
     const passedString = typeof targetPrompt === "string" ? targetPrompt : "";
     const activePrompt = passedString || (typeof prompt === "string" ? prompt : "") || prdContent || project.name || "Build web application";
     const trimmed = String(activePrompt).trim();
@@ -881,7 +685,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       let generatedFiles: UnsavedFile[] = [];
       let steps: string[] = [];
 
+      const planning = documents ?? (files.find(file => file.path === "Prompt.md")?.content === trimmed ? {
+        prd: files.find(file => file.path === "PRD.md")?.content || "",
+        plan: files.find(file => file.path === "ImplementationPlan.md")?.content || "",
+      } : undefined);
       for await (const event of generateProject(trimmed, project.framework, {
+        planning,
         projectId: project.id,
         userId: project.user_id,
         generationId: identity.generationId,
@@ -905,13 +714,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         throw new Error("AI code generation did not produce any valid files. Please retry generation.");
       }
 
-      // Merge planning documents into workspace files alongside generated code
-      const planningDocs: UnsavedFile[] = [];
-      if (prompt) planningDocs.push({ path: "Prompt.md", content: prompt });
-      if (prdContent) planningDocs.push({ path: "PRD.md", content: prdContent });
-      if (implementationPlanContent) planningDocs.push({ path: "ImplementationPlan.md", content: implementationPlanContent });
-
-      const allFilesToSave = [...planningDocs, ...generatedFiles];
+      const reserved = new Set(["Prompt.md", "PRD.md", "Requirements.json", "ImplementationPlan.md"]);
+      const allFilesToSave = generatedFiles.filter(file => !reserved.has(file.path));
+      if (!allFilesToSave.some(file => !/\.(md|txt)$/i.test(file.path))) throw new Error("Generation returned documentation only.");
       addLog(`Synchronizing ${allFilesToSave.length} workspace files...`, "info");
       const saved = await batchUpsertFiles(supabase, project.id, allFilesToSave, project.user_id);
       setFiles(saved);
@@ -1912,9 +1717,9 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0" />
             <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 min-w-0">
-              <span className="font-semibold text-white whitespace-nowrap">AI Generation Interrupted / Offline:</span>
+              <span className="font-semibold text-white whitespace-nowrap">Generation paused</span>
               <span className="text-amber-200/80 text-[11px] sm:text-xs truncate sm:whitespace-normal">
-                Code synthesis stopped before completing. Your PRD and Implementation Plan remain saved.
+                Open the error details to see what stopped generation.
               </span>
             </div>
           </div>
@@ -1925,12 +1730,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             >
               View Error Details
             </button>
-            <button
-              onClick={() => handleGenerateProject()}
+            {retryAvailable && <button
+              onClick={() => retryHandler ? retryHandler() : handleGenerateProject()}
               className="px-4 py-2 sm:py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg transition shadow-[0_0_12px_rgba(245,158,11,0.3)] flex items-center gap-1.5 cursor-pointer text-xs min-h-[40px] touch-manipulation"
             >
               <span>Retry Generation ↻</span>
-            </button>
+            </button>}
           </div>
         </div>
       )}
@@ -2395,6 +2200,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
             handleGenerateProject();
           }
         }}
+        retryAvailable={retryAvailable}
         errorMessage={generationErrorMessage}
         stageName={generationErrorStage}
       />

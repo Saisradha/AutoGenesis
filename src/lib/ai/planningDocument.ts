@@ -1,0 +1,63 @@
+import { createGenerationIdentity } from "./fingerprint";
+
+const sections = {
+  prd: ["Overview", "Problem", "Objectives", "Target users", "Roles and permissions",
+    "Functional requirements", "Non-functional requirements", "Pages", "User journeys",
+    "Feature specifications", "Data requirements", "Authentication", "Integrations",
+    "UI and accessibility", "Business rules", "Security", "Acceptance criteria",
+    "Deployment", "Assumptions and open questions", "Out of scope"],
+  plan: ["Stack and rationale", "Architecture", "Routes and components", "File manifest",
+    "Entities and relationships", "API contracts", "Authentication and authorization",
+    "Business logic", "Dependencies and environment", "Engineering tasks", "Tests and acceptance",
+    "Security", "Build and deployment"],
+};
+
+export async function planningDocument(request: Request, kind: keyof typeof sections) {
+  const body = await request.json().catch(() => null);
+  const prompt = body?.prompt;
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 16000 ||
+      (kind === "plan" && (typeof body.prdContent !== "string" || !body.prdContent.trim() || body.prdContent.length > 64000))) {
+    return Response.json({ error: "Supply a project prompt and the required planning context." }, { status: 400 });
+  }
+  const key = process.env.OPENROUTER_API_KEY?.trim();
+  if (!key) return Response.json({ error: "The AI service needs administrator configuration." }, { status: 503 });
+  const headings = sections[kind];
+  const instruction = kind === "prd"
+    ? "Derive requirements from the original prompt. Label explicit and inferred requirements, assign requirement IDs and give measurable domain-specific acceptance criteria. Address requested visuals and accessibility. Identify missing decisions."
+    : "Use the supplied PRD and stack. Specify concrete file paths, endpoints, fields, relations and dependencies. Each engineering task needs an ID, requirement IDs, prerequisite task IDs, affected files, and a testable completion condition.";
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST", redirect: "error", cache: "no-store",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(40000)]),
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: process.env.AI_PRIMARY_MODEL?.trim() || process.env.AI_MODEL?.trim() || "openrouter/free",
+        messages: [
+          { role: "system", content: instruction + " Return one JSON object with a non-empty Markdown string for each exact key: " + JSON.stringify(headings) +
+            ". Explain when a section does not apply. Never claim to have run tests or deployed software." },
+          { role: "user", content: JSON.stringify({ prompt, framework: body.framework || "auto", prd: kind === "plan" ? body.prdContent : undefined }) },
+        ], temperature: 0.2, max_tokens: 6000,
+      }),
+    });
+    if (!response.ok) {
+      const denied = [401, 403].includes(response.status);
+      return Response.json({ error: denied ? "The AI provider denied access. Contact the platform administrator." :
+        response.status === 429 ? "The AI service is rate limited. Try again later." : "The planning provider is unavailable." },
+        { status: response.status === 429 ? 429 : 503 });
+    }
+    const payload = await response.json();
+    const content = payload.choices?.[0]?.message?.content;
+    if (typeof content !== "string") throw new Error("Missing document");
+    const document = JSON.parse(content.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, ""));
+    if (!document || !headings.every(h => typeof document[h] === "string" && document[h].trim())) {
+      throw new Error("Incomplete document");
+    }
+    const structured = Object.fromEntries(headings.map(h => [h, document[h].trim()]));
+    const markdown = headings.map(h => "## " + h + "\n\n" + structured[h]).join("\n\n");
+    const identity = createGenerationIdentity(body.projectId, prompt, body.generationId);
+    return Response.json({ success: true, ...identity, structured,
+      [kind === "prd" ? "prd" : "implementationPlan"]: markdown });
+  } catch {
+    return Response.json({ error: "Planning stopped before a complete document was received." }, { status: 502 });
+  }
+}

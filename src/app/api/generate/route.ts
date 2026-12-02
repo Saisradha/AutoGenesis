@@ -26,7 +26,8 @@ function streamDirectLLMGeneration(
   framework: string,
   projectId?: string,
   userId?: string,
-  correlationId?: string
+  correlationId?: string,
+  synthesisPrompt = prompt
 ) {
   const encoder = new TextEncoder();
   const identity = createGenerationIdentity(projectId || "anonymous", prompt, correlationId);
@@ -53,7 +54,7 @@ function streamDirectLLMGeneration(
         });
 
         // 1. Pure LLM Generation
-        const generatedResult = await generateProjectWithLLM(prompt, spec, {
+        const generatedResult = await generateProjectWithLLM(synthesisPrompt, spec, {
           generationId,
           projectId,
           userId,
@@ -199,9 +200,14 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { prompt, framework, projectId } = body;
 
-    if (!prompt) {
+    if (typeof prompt !== "string" || !prompt.trim()) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400, headers: { "X-Correlation-Id": correlationId } });
     }
+
+    const planning = body.planning;
+    if (planning && (typeof planning.prd !== "string" || typeof planning.plan !== "string" ||
+        planning.prd.length + planning.plan.length > 128000)) return NextResponse.json({ error: "Invalid planning documents." }, { status: 400 });
+    const synthesisPrompt = planning ? [prompt, "Product requirements", planning.prd, "Implementation plan", planning.plan].join("\n\n") : prompt;
 
     // 3. Project ownership check (if projectId provided and user authenticated)
     if (projectId && user && supabase && !projectId.startsWith("local-") && !projectId.startsWith("demo-")) {
@@ -230,25 +236,25 @@ export async function POST(request: Request) {
       response = await backendFetch("/api/generate", {
         method: "POST",
         headers: { "X-Correlation-Id": correlationId },
-        body: { prompt, framework, projectId, userId: user?.id },
+        body: { prompt: synthesisPrompt, framework, projectId, userId: user?.id },
         signal: controller.signal,
       });
     } catch {
       // Backend unavailable; directly stream real LLM generation
       clearTimeout(timeoutId);
-      return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId);
+      return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId, synthesisPrompt);
     }
 
     if (!response || !response.ok) {
       clearTimeout(timeoutId);
-      return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId);
+      return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId, synthesisPrompt);
     }
 
     // Proxy SSE stream from Express backend
     const backendReader = response.body?.getReader();
     if (!backendReader) {
       clearTimeout(timeoutId);
-      return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId);
+      return streamDirectLLMGeneration(prompt, framework || "auto", projectId, user?.id, correlationId, synthesisPrompt);
     }
 
     const stream = new ReadableStream({
