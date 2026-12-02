@@ -111,7 +111,6 @@ const pipelineOrchestrator = require("./services/release/pipelineOrchestrator");
 // Phase 12 Enterprise Foundation Modules
 const { createRateLimiter } = require("./middleware/rateLimiter");
 const auditLogger = require("./middleware/auditLogger");
-const billingService = require("./services/billingService");
 const betaService = require("./services/betaService");
 const observabilityService = require("./services/observabilityService");
 
@@ -3066,36 +3065,9 @@ io.on("connection", (socket) => {
 
 // ── Phase 12 Enterprise Foundation Endpoints ─────────────────────
 
-// Billing & Credit Systems
-app.get("/api/billing/credits", (req, res) => {
-  const userId = req.user.id;
-  const credits = billingService.getUserCredits(userId);
-  res.json(credits);
-});
-
-app.post("/api/billing/subscribe", (req, res) => {
-  const userId = req.user.id;
-  const { plan } = req.body;
-  try {
-    const updated = billingService.updateSubscriptionPlan(userId, plan);
-    auditLogger.recordAuditLog({ userId, action: `SUBSCRIPTION_UPDATED_${plan.toUpperCase()}`, category: "billing" });
-    res.json({ success: true, account: updated });
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-app.post("/api/billing/checkout", (req, res) => {
-  const userId = req.user.id;
-  const { plan = "pro" } = req.body;
-  const session = billingService.createStripeCheckoutSession(userId, plan);
-  res.json(session);
-});
-
-app.get("/api/billing/invoices", (req, res) => {
-  const userId = req.user.id;
-  const invoices = billingService.getUserInvoices(userId);
-  res.json(invoices);
+// Billing records are served by the session-bound Next.js billing summary route.
+app.use("/api/billing", (_req, res) => {
+  res.status(503).json({ error: "Payment processing is unavailable." });
 });
 
 // Beta Administration & Feedback
