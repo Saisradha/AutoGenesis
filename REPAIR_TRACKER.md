@@ -2,6 +2,25 @@
 
 Release validation is open. The frontend uses Next.js App Router. Express owns additional APIs and Socket.IO. Results below describe the checkout, not the deployed environment.
 
+## Current disposition after PR 9
+
+| Deliverable | Status | Evidence or outstanding work |
+| --- | --- | --- |
+| Workspace telemetry removal | IMPLEMENTED AND VERIFIED | Workspace entry point, component and simulated admin health dashboard removed. TypeScript and production build pass. |
+| Provider authentication failure handling | IMPLEMENTED AND VERIFIED | Both source generators stop after one rejected HTTP 401 or 403 in regression tests. Live credential validation returned 401. |
+| Backend origin resolution | IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED | Rewrites and server-side requests use the same origin. Set the production HTTPS backend and test connectivity at deployment. |
+| Administrator access | PARTIALLY IMPLEMENTED | Dedicated login and guarded feedback dashboard delivered. Additional requested admin operations and live account tests are open. |
+| Requirements and planning | PARTIALLY IMPLEMENTED | The main workspace flow persists the prompt, structured requirement sections and plan. Both documents reach synthesis. Provider-backed quality, file-level traceability and revision flows require acceptance testing. |
+| Generation, assistant, durable jobs, build and preview | PARTIALLY IMPLEMENTED | Existing generation paths remain. Authorization and provider rejection are tested. Durable checkpoints, cancellation, isolated build execution, incremental repair and three live projects remain unverified or incomplete. |
+| GitHub integration and source control | PARTIALLY IMPLEMENTED | Existing repository operations and Git tests remain. New repositories default to private. Dedicated authorization, secure token storage and consent-based automatic publishing are incomplete. |
+| Vercel deployment | PARTIALLY IMPLEMENTED | Next.js routes require the user's token and workspace ownership. Live account connection, build logs, automatic redeploy and final URL verification are open. |
+| Billing and credits | PARTIALLY IMPLEMENTED | Per-user reads, write restrictions and removal of simulated upgrades delivered. Billing migration rollout, Razorpay checkout, verified payments and credit ledger are outstanding. |
+| Feedback | PARTIALLY IMPLEMENTED | Workspace persistence and admin inbox implemented against Supabase. Production migration and live submission are pending. Email delivery, spam controls and retries are outstanding. |
+| Settings, burgundy design and IDE refinement | PARTIALLY IMPLEMENTED | Billing and administrator views changed. Full route, integration, accessibility and responsive design passes remain open. |
+| Security, environment and release validation | PARTIALLY IMPLEMENTED | See the security review and test report. The project is not cleared for production. |
+
+## Initial audit observations
+
 | Issue | Evidence and affected files | Repair and verification | Status |
 | --- | --- | --- | --- |
 | Administrator surface in workspace | `src/components/workspace/TopBar.tsx` exposes administration when given a callback. `src/app/admin/health/page.tsx` renders hardcoded health values. Express checks server-managed app metadata in `backend/middleware/projectAccess.js`. | Remove workspace entry points and require server-verified administrator identity at each privileged entry point. Test ordinary and administrative sessions. | Open |

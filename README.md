@@ -4,6 +4,8 @@
 
 # 🚀 AutoGenesis
 
+**Release status:** Stabilization is in progress. The current release evidence, deployment prerequisites and unresolved security issues are recorded in the [repair tracker](REPAIR_TRACKER.md), [production setup guide](PRODUCTION_SETUP.md), [test report](TEST_REPORT.md) and [security review](SECURITY_REVIEW.md).
+
 ### The World's First Autonomous AI Software Company
 
 **Turn ideas into production-ready software through an intelligent team of AI agents for your company.**
