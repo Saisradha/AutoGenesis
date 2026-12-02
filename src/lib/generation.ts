@@ -25,6 +25,7 @@ export async function* generateProject(
   prompt: string,
   framework?: string,
   options?: {
+    planning?: { prd: string; plan: string };
     projectId?: string;
     userId?: string;
     generationId?: string;
@@ -41,6 +42,7 @@ export async function* generateProject(
       signal: options?.signal,
       body: JSON.stringify({
         prompt,
+        planning: options?.planning,
         framework,
         projectId: options?.projectId,
         userId: options?.userId,
