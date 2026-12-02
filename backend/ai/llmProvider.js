@@ -6,6 +6,7 @@
 
 const { extractRequirements } = require("./stackDetector");
 const aiModels = require("../config/aiModels");
+const { ProviderAccessError } = require("./providerAccessError");
 
 function buildSystemPrompt(spec) {
   const stackGuidelines = [];
@@ -193,11 +194,10 @@ async function generateProjectWithLLM(prompt, spec, options = {}) {
       });
 
       if (!res.ok) {
-        const errorText = await res.text().catch(() => "");
-        modelErrors.push(`${model} HTTP ${res.status}: ${errorText.slice(0, 100)}`);
         if (res.status === 401 || res.status === 403) {
-          throw new Error(`Authentication failure with OpenRouter (HTTP ${res.status}). Verify your OPENROUTER_API_KEY.`);
+          throw new ProviderAccessError(res.status);
         }
+        modelErrors.push(`${model} HTTP ${res.status}`);
         continue;
       }
 
@@ -250,6 +250,10 @@ async function generateProjectWithLLM(prompt, spec, options = {}) {
 
       return result;
     } catch (err) {
+      if (err instanceof ProviderAccessError) {
+        options.onEvent?.({ type: "error", stage: "failed", message: err.message, generationId });
+        throw err;
+      }
       if (err.name === "AbortError" && options.signal?.aborted) {
         throw new Error("Generation request was aborted by client.");
       }

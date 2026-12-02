@@ -18,6 +18,7 @@ import {
   generateProjectWithLLM,
 } from "@/lib/ai/llmProvider";
 import { extractRequirements } from "@/lib/ai/stackDetector";
+import { generateProjectWithLLM as generateWithExpress } from "../backend/ai/llmProvider";
 
 describe("Production Pipeline Repair & Strict Isolation Test Suite (Rules 1-18)", () => {
   const originalFetch = global.fetch;
@@ -26,6 +27,18 @@ describe("Production Pipeline Repair & Strict Isolation Test Suite (Rules 1-18)"
   beforeEach(() => {
     process.env.OPENROUTER_API_KEY = "test-active-key";
   });
+
+  for (const generate of [generateProjectWithLLM, generateWithExpress]) {
+    it.each([401, 403])("stops after one rejected provider request (HTTP %i)", async status => {
+      global.fetch = vi.fn().mockResolvedValue(new Response("private upstream detail", { status }));
+      const events = vi.fn();
+      const result = generate("Build a store", extractRequirements("Build a store"), { onEvent: events });
+      await expect(result).rejects.toMatchObject({ status });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(events.mock.calls.filter(([event]) => event.type === "error")).toHaveLength(1);
+      expect(JSON.stringify(events.mock.calls)).not.toContain("private upstream detail");
+    });
+  }
 
   afterEach(() => {
     global.fetch = originalFetch;
@@ -148,7 +161,7 @@ describe("Production Pipeline Repair & Strict Isolation Test Suite (Rules 1-18)"
     expect(class401).toBe("AUTH_ERROR");
 
     const class403 = classifyHttpError(403, "Forbidden");
-    expect(class403).toBe("AUTH_ERROR");
+    expect(class403).toBe("PERMISSION_DENIED");
   });
 
   // TEST 8: Timeout produces TIMEOUT classification
