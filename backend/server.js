@@ -48,6 +48,7 @@ const sucrase = require("sucrase");
 const {
   generateProject,
   generateProjectStream,
+  validPlanningDocuments,
   chatWithAI,
   MAX_PROMPT_LENGTH,
 } = require("./services/generationService");
@@ -1057,14 +1058,18 @@ app.post("/api/generate", async (req, res) => {
       });
     }
 
-    const { prompt, framework, stream = true } = req.body;
+    const { prompt, framework, planning, stream = true } = req.body;
     if (!prompt || typeof prompt !== "string") {
       return res.status(400).json({ error: "Prompt is required." });
     }
 
+    if (!validPlanningDocuments(planning)) {
+      return res.status(400).json({ error: "Invalid planning documents." });
+    }
+
     // Support synchronous JSON generation when requested
     if (stream === false) {
-      const result = await generateProject(prompt, framework || "auto");
+      const result = await generateProject(prompt, framework || "auto", planning);
       return res.json({ success: true, ...result });
     }
 
@@ -1087,7 +1092,7 @@ app.post("/api/generate", async (req, res) => {
 
     let result;
     try {
-      result = await generateProjectStream(prompt, framework || "auto", sendEvent);
+      result = await generateProjectStream(prompt, framework || "auto", sendEvent, planning);
     } finally {
       clearInterval(heartbeat);
     }

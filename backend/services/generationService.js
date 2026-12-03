@@ -19,6 +19,17 @@ const { runSelfRepairLoop } = require("../ai/repairEngine");
 
 const MAX_PROMPT_LENGTH = 32000;
 
+function validPlanningDocuments(planning) {
+  return planning == null || (typeof planning.prd === "string" &&
+    typeof planning.plan === "string" && planning.prd.length + planning.plan.length <= 128000);
+}
+
+function generationMessage(prompt, planning) {
+  if (!validPlanningDocuments(planning)) throw new Error("Invalid planning documents.");
+  const request = `Generate project for user prompt: "${prompt}"`;
+  return planning ? [request, "Product requirements", planning.prd, "Implementation plan", planning.plan].join("\n\n") : request;
+}
+
 /**
  * Validates a raw prompt string.
  */
@@ -504,8 +515,9 @@ function extractProjectPayloadRobustly(rawText, rawPrompt, model) {
  * Call OpenRouter API to generate a multi-file project adhering strictly to stack requirements.
  * Returns parsed JSON with steps + files array.
  */
-async function generateProject(rawPrompt, framework = "auto") {
+async function generateProject(rawPrompt, framework = "auto", planning) {
   const prompt = validatePrompt(rawPrompt);
+  const userMessage = generationMessage(prompt, planning);
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   if (!apiKey) {
@@ -542,7 +554,7 @@ async function generateProject(rawPrompt, framework = "auto") {
           model,
           messages: [
             { role: "system", content: systemPrompt },
-            { role: "user", content: `Generate project for user prompt: "${prompt}"` },
+            { role: "user", content: userMessage },
           ],
           max_tokens: 12000,
           temperature: 0.2,
@@ -614,8 +626,9 @@ async function generateProject(rawPrompt, framework = "auto") {
  * Stream a project generation using Server-Sent Events.
  * Sends status updates as the generation progresses with full stack fidelity.
  */
-async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
+async function generateProjectStream(rawPrompt, framework = "auto", onEvent, planning) {
   const prompt = validatePrompt(rawPrompt);
+  const userMessage = generationMessage(prompt, planning);
   const apiKey = process.env.OPENROUTER_API_KEY;
 
   if (!apiKey) {
@@ -663,7 +676,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
           model,
           messages: [
             { role: "system", content: systemPrompt },
-            { role: "user", content: `Generate project for user prompt: "${prompt}"` },
+            { role: "user", content: userMessage },
           ],
           max_tokens: 12000,
           temperature: 0.2,
@@ -5448,5 +5461,6 @@ module.exports = {
   extractProjectPayloadRobustly,
   chatWithAI,
   validatePrompt,
+  validPlanningDocuments,
   MAX_PROMPT_LENGTH,
 };
