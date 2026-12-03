@@ -7,4 +7,9 @@ class ProviderAccessError extends Error {
   }
 }
 
-module.exports = { ProviderAccessError };
+function checkProviderAccess(status) {
+  const code = Number(status);
+  if (code === 401 || code === 403) throw new ProviderAccessError(code);
+}
+
+module.exports = { ProviderAccessError, checkProviderAccess };

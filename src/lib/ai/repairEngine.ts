@@ -1,3 +1,4 @@
+import { ProviderAccessError, checkProviderAccess } from "../../../backend/ai/providerAccessError";
 /**
  * AutoGenesis — Self-Repair Loop Engine
  *
@@ -111,12 +112,14 @@ Output ONLY a single valid JSON object matching this schema:
         }),
       });
 
+      checkProviderAccess(res.status);
       if (!res.ok) {
         console.warn(`[SelfRepair] Attempt ${attempt} HTTP error: ${res.status}`);
         continue;
       }
 
       const data = await res.json();
+      checkProviderAccess(data.error?.code);
       const rawText = data.choices?.[0]?.message?.content || "";
       const parsed = extractJsonPayload(rawText);
 
@@ -152,6 +155,7 @@ Output ONLY a single valid JSON object matching this schema:
         }
       }
     } catch (err: any) {
+      if (err instanceof ProviderAccessError) throw err;
       console.warn(`[SelfRepair] Exception during repair attempt ${attempt}:`, err.message);
     }
   }
