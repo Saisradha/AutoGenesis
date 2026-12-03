@@ -1,3 +1,4 @@
+const { ProviderAccessError, checkProviderAccess } = require("./providerAccessError");
 /**
  * AutoGenesis — Backend Self-Repair Loop Engine
  *
@@ -87,11 +88,13 @@ Output ONLY a single valid JSON object matching this schema:
         }),
       });
 
+      checkProviderAccess(res.status);
       if (!res.ok) {
         continue;
       }
 
       const data = await res.json();
+      checkProviderAccess(data.error?.code);
       const rawText = data.choices?.[0]?.message?.content || "";
       const parsed = extractJsonPayload(rawText);
 
@@ -127,6 +130,7 @@ Output ONLY a single valid JSON object matching this schema:
         }
       }
     } catch (err) {
+      if (err instanceof ProviderAccessError) throw err;
       console.warn(`[SelfRepair Backend] Attempt ${attempt} failed:`, err.message);
     }
   }

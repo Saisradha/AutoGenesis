@@ -7,7 +7,7 @@ Release validation is open. The frontend uses Next.js App Router. Express owns a
 | Deliverable | Status | Evidence or outstanding work |
 | --- | --- | --- |
 | Workspace telemetry removal | IMPLEMENTED AND VERIFIED | Workspace entry point, component and simulated admin health dashboard removed. TypeScript and production build pass. |
-| Provider authentication failure handling | IMPLEMENTED AND VERIFIED | Both source generators stop after one rejected HTTP 401 or 403 in regression tests. Live credential validation returned 401. |
+| Provider authentication failure handling | IMPLEMENTED AND VERIFIED | Regression tests cover the Express HTTP and streaming generation service, streamed authorization errors, the two provider modules and repair handling. Both the frontend server and Express local OpenRouter credentials returned HTTP 401 on a live key check. |
 | Backend origin resolution | IMPLEMENTED — EXTERNAL CONFIGURATION REQUIRED | Rewrites and server-side requests use the same origin. Set the production HTTPS backend and test connectivity at deployment. |
 | Administrator access | PARTIALLY IMPLEMENTED | Dedicated login and guarded feedback dashboard delivered. Additional requested admin operations and live account tests are open. |
 | Requirements and planning | PARTIALLY IMPLEMENTED | The main workspace flow persists the prompt, structured requirement sections and plan. Both documents reach synthesis. Provider-backed quality, file-level traceability and revision flows require acceptance testing. |

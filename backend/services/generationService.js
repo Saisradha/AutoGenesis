@@ -11,6 +11,7 @@ require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") }
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 const aiModels = require("../config/aiModels");
+const { ProviderAccessError, checkProviderAccess } = require("../ai/providerAccessError");
 const { extractRequirements } = require("../ai/stackDetector");
 const { buildSystemPrompt: buildStackSystemPrompt, extractJsonPayload } = require("../ai/llmProvider");
 const { validateGeneratedProject } = require("../ai/codeValidator");
@@ -549,6 +550,7 @@ async function generateProject(rawPrompt, framework = "auto") {
         signal: controller.signal,
       });
 
+      checkProviderAccess(response.status);
       if (response.status === 429) {
         aiModels.recordModelFailure(model, 429, "Rate-limited (HTTP 429)");
         errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
@@ -556,16 +558,13 @@ async function generateProject(rawPrompt, framework = "auto") {
       }
 
       if (!response.ok) {
-        const errorBody = await response.text();
-        const classification = aiModels.recordModelFailure(model, response.status, errorBody);
+        const classification = aiModels.recordModelFailure(model, response.status, "Provider request failed");
         errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
-        if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
-          throw new Error(`Authentication failure with OpenRouter (${response.status}). Verify OPENROUTER_API_KEY.`);
-        }
         continue;
       }
 
       const data = await response.json();
+      checkProviderAccess(data.error?.code);
       const textContent = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
 
       if (!textContent) {
@@ -598,6 +597,7 @@ async function generateProject(rawPrompt, framework = "auto") {
       aiModels.recordModelSuccess(model);
       return projectPayload;
     } catch (err) {
+      if (err instanceof ProviderAccessError) throw err;
       const isTimeout = err.name === "AbortError";
       aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", err.message);
       errorsReport.push(`${model}: ${isTimeout ? "Response timed out" : err.message}`);
@@ -607,7 +607,7 @@ async function generateProject(rawPrompt, framework = "auto") {
   }
 
   // Rule #14: Explicit failure, NO RANDOM TEMPLATE FALLBACK!
-  throw new Error(`All LLM models failed to generate project for "${prompt}". Errors: [${errorsReport.join("; ")}]`);
+  throw new Error(`All LLM models failed to generate the project. Errors: [${errorsReport.join("; ")}]`);
 }
 
 /**
@@ -674,6 +674,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
 
       clearTimeout(connectionTimeout);
 
+      checkProviderAccess(response.status);
       if (response.status === 429) {
         aiModels.recordModelFailure(model, 429, "Rate-limited (HTTP 429)");
         errorsReport.push(`${model}: Rate-limited (HTTP 429)`);
@@ -681,12 +682,8 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
       }
 
       if (!response.ok) {
-        const errorBody = await response.text();
-        const classification = aiModels.recordModelFailure(model, response.status, errorBody);
+        const classification = aiModels.recordModelFailure(model, response.status, "Provider request failed");
         errorsReport.push(`${model}: HTTP ${response.status} (${classification.code})`);
-        if (classification.code === aiModels.ErrorCodes.AI_AUTH_FAILURE) {
-          throw new Error(`Authentication failure with OpenRouter (${response.status}). Verify OPENROUTER_API_KEY.`);
-        }
         continue;
       }
 
@@ -738,7 +735,8 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
             }
 
             if (parsed.error) {
-              errorsReport.push(`${model}: SSE Error (${parsed.error.message || "Unknown"})`);
+              checkProviderAccess(parsed.error.code);
+              errorsReport.push(`${model}: Provider stream failed`);
               hasError = true;
               break;
             }
@@ -755,6 +753,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
         }
       } finally {
         if (inactivityTimeout) clearTimeout(inactivityTimeout);
+        controller.abort();
       }
 
       if (hasError || fullText.length === 0) {
@@ -798,6 +797,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
       return projectPayload;
     } catch (err) {
       clearTimeout(connectionTimeout);
+      if (err instanceof ProviderAccessError) throw err;
       const isTimeout = err.name === "AbortError";
       aiModels.recordModelFailure(model, isTimeout ? aiModels.ErrorCodes.AI_TIMEOUT : "NETWORK_ERROR", err.message);
       errorsReport.push(`${model}: ${isTimeout ? "Connection/response timed out" : err.message}`);
@@ -805,7 +805,7 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent) {
   }
 
   // Rule #14: Explicit failure, NO RANDOM TEMPLATE FALLBACK!
-  throw new Error(`All LLM models failed to generate project for "${prompt}". Errors: [${errorsReport.join("; ")}]`);
+  throw new Error(`All LLM models failed to generate the project. Errors: [${errorsReport.join("; ")}]`);
 }
 
 /**
