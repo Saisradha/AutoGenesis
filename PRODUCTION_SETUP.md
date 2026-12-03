@@ -17,7 +17,7 @@ The frontend is a Next.js application. Express serves additional APIs, workspace
 | Service | Current setup boundary |
 | --- | --- |
 | GitHub | Repository operations require the current user's authorized token. New repositories default to private. A dedicated repository authorization callback and server-only encrypted storage still need implementation. Keep production auto-publishing disabled until verified. |
-| Vercel | The workspace API requires a per-user Vercel token. Configure a disposable staging team when testing. Account authorization, legacy backend token handling and deployment verification remain open. |
+| Vercel | The workspace API requires a per-user Vercel token. Configure a disposable staging team when testing. The infrastructure dashboard opens the same account-scoped Deploy panel. Live account authorization and deployment verification remain open. |
 | Razorpay | Paid activation is unavailable. Merchant configuration alone cannot enable it. Implement signed subscription events, payment reconciliation and idempotent credit accounting before configuring test checkout. Complete test-mode payment, renewal, cancellation and duplicate-event checks before any live rollout. |
 | Feedback email | The workspace persists feedback and admins can read it after the database migration. Owner email, delivery jobs and retries still require implementation. |
 

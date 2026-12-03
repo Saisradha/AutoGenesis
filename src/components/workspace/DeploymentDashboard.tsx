@@ -11,9 +11,10 @@ import { getClientBackendUrl } from "@/utils/backendFetch";
 
 interface DeploymentDashboardProps {
   projectId: string;
+  onOpenVercel: () => void;
 }
 
-export default function DeploymentDashboard({ projectId }: DeploymentDashboardProps) {
+export default function DeploymentDashboard({ projectId, onOpenVercel }: DeploymentDashboardProps) {
   const BACKEND_URL = getClientBackendUrl();
 
   // Navigation / Tabs
@@ -626,7 +627,7 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
           {/* Provider Selector */}
           <select 
             value={provider} 
-            onChange={(e) => setProvider(e.target.value)}
+            onChange={(e) => { if (e.target.value === "vercel") onOpenVercel(); else setProvider(e.target.value); }}
             className="bg-[#05170d] border border-teal-950/40 text-xs px-2.5 py-1.5 rounded-xl text-white/80 focus:outline-none"
           >
             <option value="docker">Docker Sandbox</option>
@@ -660,10 +661,9 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
           <div>
             <h4 className="text-xs font-bold text-white flex items-center gap-2">
               <span>🚀 Generated Live App Preview</span>
-              <span className="text-[10px] bg-[#00C896]/20 text-[#00C896] px-2 py-0.5 rounded-full border border-[#00C896]/30 font-mono">100% Ready</span>
             </h4>
             <p className="text-[11px] text-white/70 mt-1 leading-relaxed">
-              Click <strong className="text-emerald-400">&quot;Open Live Web App&quot;</strong> below to view your app instantly in your browser. To deploy to Vercel&apos;s real cloud infrastructure (<code className="text-[#00C896]">*.vercel.app</code>), add your free <code className="text-[#00C896]">VERCEL_TOKEN</code> under <strong className="text-white">Environment Secrets</strong>.
+              Open the local preview, or select Vercel to deploy saved project files.
             </p>
           </div>
         </div>
@@ -961,7 +961,7 @@ export default function DeploymentDashboard({ projectId }: DeploymentDashboardPr
                 </div>
 
                 <div className="text-[11px] text-white/50 bg-black/30 p-2.5 rounded-xl border border-teal-950/30 flex items-center justify-between">
-                  <span>💡 <strong>Local Sandbox (Live Web App)</strong> serves your generated website locally. For live cloud deployment on Vercel, enter your <code className="text-[#00C896]">VERCEL_TOKEN</code> under Environment Secrets.</span>
+                  <span>Select Vercel to open the workspace Deploy panel.</span>
                 </div>
               </div>
             ) : (

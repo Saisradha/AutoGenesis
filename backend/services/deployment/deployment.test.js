@@ -52,9 +52,14 @@ test("Deployment Engine - Adapter mapping and deploy", async () => {
   assert.ok(result.url.includes("test-project-99") || result.cloudTargetUrl.includes("test-project-99.local.docker"));
 });
 
+test("Vercel cloud operations require the authenticated workspace route", () => {
+  const { getAdapter } = require("./adapters");
+  assert.throws(() => getAdapter("vercel"), /workspace Deploy panel/);
+});
+
 test("Deployment Engine - Stop, Restart, and Destroy", async () => {
   const { getAdapter } = require("./adapters");
-  const adapter = getAdapter("vercel");
+  const adapter = getAdapter("docker");
   
   // Set up deployments.json mock data
   const autogenesisDir = path.join(testWorkspacePath, ".autogenesis");
@@ -63,7 +68,7 @@ test("Deployment Engine - Stop, Restart, and Destroy", async () => {
   }
   const deployId = "dep-test-123";
   fs.writeFileSync(path.join(autogenesisDir, "deployments.json"), JSON.stringify([
-    { id: deployId, provider: "vercel", status: "ready" }
+    { id: deployId, provider: "docker", status: "ready" }
   ], null, 2));
 
   const stopResult = await adapter.stop(testProjectId, deployId);
