@@ -200,7 +200,7 @@ export async function POST(request: Request) {
     }
 
     const planning = body.planning;
-    if (planning && (typeof planning.prd !== "string" || typeof planning.plan !== "string" ||
+    if (planning != null && (typeof planning.prd !== "string" || typeof planning.plan !== "string" ||
         planning.prd.length + planning.plan.length > 128000)) return NextResponse.json({ error: "Invalid planning documents." }, { status: 400 });
     const synthesisPrompt = planning ? [prompt, "Product requirements", planning.prd, "Implementation plan", planning.plan].join("\n\n") : prompt;
 
@@ -224,7 +224,7 @@ export async function POST(request: Request) {
       response = await backendFetch("/api/generate", {
         method: "POST",
         headers: { "X-Correlation-Id": correlationId },
-        body: { prompt: synthesisPrompt, framework, projectId, userId: user?.id },
+        body: { prompt, planning, framework, projectId, userId: user?.id },
         signal: controller.signal,
       });
     } catch {
