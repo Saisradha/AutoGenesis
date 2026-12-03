@@ -1,88 +1,77 @@
-import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { POST as deployWorkspace } from "../deployment/workspace/route";
-import { adapters } from "../../../../backend/services/deployment/adapters/index";
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const action = searchParams.get("action") || "projects";
-  const deploymentId = searchParams.get("deploymentId");
+type Project = { id: string; name: string; framework?: string | null; createdAt?: number };
+type LogEvent = { created: number; text?: string; payload?: { text?: string } };
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+function summarizeProject({ id, name, framework, createdAt }: Project) {
+  return { id, name, framework, createdAt };
+}
+
+async function manageVercel(request: Request) {
+  const db = await createClient();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user || user.is_anonymous) return Response.json({ error: "Sign in to manage deployments." }, { status: 401 });
+
+  const params = new URL(request.url).searchParams;
+  const post = request.method === "POST";
+  const input = post ? await request.json().catch(() => null) : null;
+  const action = post ? input?.action : params.get("action") || "projects";
+  if (action === "deploy" && typeof input?.projectId === "string") {
+    const url = new URL("/api/deployment/workspace", request.url);
+    url.searchParams.set("projectId", input.projectId);
+    return deployWorkspace(new Request(url, { method: "POST", signal: request.signal, body: JSON.stringify({
+      environment: input.environment || "production", buildCommand: "", outputDirectory: "",
+    }) }));
+  }
+  if (post && action === "rollback") {
+    return Response.json({ error: "Use the connected Vercel project dashboard to roll back a deployment." }, { status: 501 });
   }
 
-  const { data: creds } = await supabase
-    .from("user_credentials")
-    .select("vercel_token, vercel_team_id")
-    .eq("user_id", user.id)
-    .single();
+  let path: string;
+  let payload;
+  if (!post && action === "projects") {
+    path = "/v10/projects";
+  } else if (!post && action === "logs") {
+    const id = params.get("deploymentId") || "";
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) return Response.json({ error: "Select a deployment." }, { status: 400 });
+    path = "/v3/deployments/" + id + "/events";
+  } else if (post && action === "create_project" && typeof input.name === "string" && input.name.trim()) {
+    path = "/v11/projects";
+    payload = { name: input.name.trim(), framework: input.framework || "nextjs",
+      gitRepository: input.gitRepo ? { type: "github", repo: input.gitRepo } : undefined };
+  } else {
+    return Response.json({ error: "Invalid Vercel request." }, { status: 400 });
+  }
 
-  const token = creds?.vercel_token;
-  if (!token) return NextResponse.json({ error: "Connect Vercel to manage deployments." }, { status: 409 });
-  const teamId = creds?.vercel_team_id;
-  const vercelAdapter = adapters.vercel as any;
-
+  const { data, error } = await db.from("user_credentials").select("vercel_token,vercel_team_id")
+    .eq("user_id", user.id).maybeSingle();
+  if (error) return Response.json({ error: "Could not load your Vercel connection." }, { status: 503 });
+  if (!data?.vercel_token) return Response.json({ error: "Connect Vercel to manage deployments." }, { status: 409 });
+  const url = new URL(path, "https://api.vercel.com");
+  if (data.vercel_team_id) url.searchParams.set("teamId", data.vercel_team_id);
+  if (action === "logs") url.searchParams.set("follow", "0");
   try {
-    if (action === "projects") {
-      const projects = await vercelAdapter.listProjects(token, teamId);
-      return NextResponse.json({ projects });
+    const response = await fetch(url, { method: request.method, redirect: "error", cache: "no-store",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
+      headers: { Authorization: "Bearer " + data.vercel_token, "Content-Type": "application/json" },
+      body: payload ? JSON.stringify(payload) : undefined });
+    if (!response.ok) {
+      const message = response.status === 401 ? "Reconnect your Vercel account." :
+        response.status === 403 ? "Your Vercel account does not have access." :
+        response.status === 429 ? "Vercel is rate limiting requests. Try again later." : "Vercel declined this request.";
+      return Response.json({ error: message }, { status: response.status });
     }
-
-    if (action === "logs" && deploymentId) {
-      const logs = await vercelAdapter.getDeploymentLogs(deploymentId, token, teamId);
-      return NextResponse.json({ logs });
-    }
-
-    return NextResponse.json({ error: "Invalid action" }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    const result = await response.json();
+    const headers = { "Cache-Control": "private, no-store" };
+    if (action === "projects") return Response.json({ projects: result.projects.map(summarizeProject) }, { headers });
+    if (action === "logs") return Response.json({ logs: result.map((event: LogEvent) =>
+      "[" + new Date(event.created).toISOString() + "] " + (event.text || event.payload?.text || "")) }, { headers });
+    return Response.json({ project: summarizeProject(result) }, { headers });
+  } catch {
+    return Response.json({ error: "Could not retrieve a response from Vercel." }, { status: 502 });
   }
 }
 
-export async function POST(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || user.is_anonymous) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { data: creds } = await supabase
-    .from("user_credentials")
-    .select("vercel_token, vercel_team_id")
-    .eq("user_id", user.id)
-    .single();
-
-  const token = creds?.vercel_token;
-  if (!token) return NextResponse.json({ error: "Connect Vercel to manage deployments." }, { status: 409 });
-  const teamId = creds?.vercel_team_id;
-  const vercelAdapter = adapters.vercel as any;
-
-  try {
-    const body = await request.json();
-    const { action, projectId, name, gitRepo, framework, deploymentId, environment } = body;
-
-    if (action === "create_project") {
-      const project = await vercelAdapter.createProject(name, gitRepo, framework, token, teamId);
-      return NextResponse.json({ project });
-    }
-
-    if (action === "deploy" && projectId) {
-      const url = new URL("/api/deployment/workspace", request.url);
-      url.searchParams.set("projectId", projectId);
-      return deployWorkspace(new Request(url, { method: "POST", body: JSON.stringify({
-        environment: environment || "production", buildCommand: "", outputDirectory: "",
-      }) }));
-    }
-
-    if (action === "rollback" && projectId && deploymentId) {
-      return NextResponse.json({ error: "Use the connected Vercel project dashboard to roll back a deployment." }, { status: 501 });
-    }
-
-    return NextResponse.json({ error: "Invalid POST action" }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
-  }
-}
+export const GET = manageVercel;
+export const POST = manageVercel;

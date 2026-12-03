@@ -647,6 +647,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   }, [activeFilePath, files, addLog]);
 
   // Project generation trigger
+  function openDeployPanel() {
+    setTool(undefined);
+    if (window.innerWidth < 768) setIsDeployOpen(true);
+    else { setActiveActivity("deploy"); setIsSidebarOpen(true); }
+  }
+
   function handleGenerate() {
     handleStartPlanningWorkflow();
   }
@@ -1697,7 +1703,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         onGenerate={handleGenerate}
         onRetry={handleRetry}
         onDownloadZip={handleDownloadZip}
-        onDeploy={() => { if (window.innerWidth < 768) setIsDeployOpen(true); else { setActiveActivity("deploy"); setIsSidebarOpen(true); } }}
+        onDeploy={openDeployPanel}
         isGenerating={isGenerating}
         hasFiles={files.length > 0}
         saveStatus={saveStatus}
@@ -2115,7 +2121,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         {tool === "Agent memory" && <MemoryView projectId={project.id}/>}
         {tool === "Company" && <CompanyDashboard projectId={project.id}/>}
         {tool === "Release pipeline" && <EngineeringDashboard projectId={project.id}/>}
-        {tool === "Infrastructure" && <DeploymentDashboard projectId={project.id}/>}
+        {tool === "Infrastructure" && <DeploymentDashboard projectId={project.id} onOpenVercel={openDeployPanel}/>}
         {tool === "GitHub" && <GitHubView projectId={project.id}/>}
       </dialog>}
 

@@ -327,207 +327,6 @@ class BaseAdapter {
   }
 }
 
-class VercelAdapter extends BaseAdapter {
-  constructor() {
-    super("vercel");
-  }
-
-  async deploy(projectId, environment = "production", envVars = {}) {
-    const envManager = require("../envManager");
-    const secrets = envManager.getSecretsList(projectId);
-    const vercelTokenSecret = secrets.find(
-      (s) => s.key === "VERCEL_TOKEN" || s.key === "VERCEL_API_TOKEN"
-    );
-    const vercelToken =
-      process.env.VERCEL_TOKEN ||
-      process.env.VERCEL_API_TOKEN ||
-      (vercelTokenSecret ? vercelTokenSecret.value : null);
-
-    if (vercelToken) {
-      try {
-        const workspacePath = path.join(WORKSPACES_DIR, projectId);
-        const filesList = [];
-
-        function readDirRecursive(dir, rel = "") {
-          if (!fs.existsSync(dir)) return;
-          const items = fs.readdirSync(dir);
-          for (const item of items) {
-            if (
-              item === "node_modules" ||
-              item === ".git" ||
-              item === ".next" ||
-              item === ".autogenesis"
-            )
-              continue;
-            const full = path.join(dir, item);
-            const relPath = rel ? `${rel}/${item}` : item;
-            if (fs.statSync(full).isDirectory()) {
-              readDirRecursive(full, relPath);
-            } else {
-              const content = fs.readFileSync(full, "utf8");
-              filesList.push({ file: relPath, data: content });
-            }
-          }
-        }
-
-        readDirRecursive(workspacePath);
-
-        // Ensure root index.html is included in Vercel deployment payload
-        const hasIndex = filesList.some(
-          (f) => f.file === "index.html" || f.file === "public/index.html"
-        );
-        if (!hasIndex) {
-          const mainHtml = filesList.find((f) => f.file.endsWith(".html"));
-          if (mainHtml) {
-            filesList.push({ file: "index.html", data: mainHtml.data });
-            try {
-              fs.writeFileSync(path.join(workspacePath, "index.html"), mainHtml.data, "utf8");
-            } catch (e) {}
-          }
-        }
-
-        // Fetch Vercel User Info to resolve teamId for team tokens
-        let teamId = null;
-        try {
-          const uRes = await fetch("https://api.vercel.com/v2/user", {
-            headers: { Authorization: `Bearer ${vercelToken}` },
-          });
-          if (uRes.ok) {
-            const uData = await uRes.json();
-            if (uData.user && uData.user.defaultTeamId) {
-              teamId = uData.user.defaultTeamId;
-            }
-          }
-        } catch (e) {}
-
-        const deployEndpoint = `https://api.vercel.com/v13/deployments?skipAutoDetectionConfirmation=1${teamId ? `&teamId=${teamId}` : ""}`;
-
-        const vRes = await fetch(deployEndpoint, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${vercelToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            name: `autogenesis-${projectId.substring(0, 8)}`,
-            files: filesList,
-            projectSettings: { framework: null },
-            target: environment === "production" ? "production" : "preview",
-          }),
-        });
-
-        if (vRes.ok) {
-          const vData = await vRes.json();
-          const vercelLiveUrl = vData.alias && vData.alias[0] 
-            ? `https://${vData.alias[0]}` 
-            : (vData.url ? `https://${vData.url}` : null);
-          
-          if (vercelLiveUrl) {
-            const baseResult = await super.deploy(projectId, environment, envVars);
-            baseResult.url = vercelLiveUrl;
-            baseResult.cloudTargetUrl = vercelLiveUrl;
-            baseResult.isCloud = true;
-            baseResult.isSandbox = false;
-            return baseResult;
-          }
-        } else {
-          const errText = await vRes.text();
-          console.warn("Vercel API error:", vRes.status, errText);
-        }
-      } catch (err) {
-        console.warn("Vercel API live deploy attempt failed:", err.message);
-      }
-    }
-
-    return super.deploy(projectId, environment, envVars);
-  }
-
-  async listProjects(token, teamId) {
-    const vToken = token || process.env.VERCEL_TOKEN;
-    if (!vToken) return [];
-    try {
-      const url = `https://api.vercel.com/v9/projects${teamId ? `?teamId=${teamId}` : ""}`;
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${vToken}` },
-      });
-      if (!res.ok) return [];
-      const data = await res.json();
-      return data.projects || [];
-    } catch (e) {
-      console.warn("Vercel listProjects warning:", e.message);
-      return [];
-    }
-  }
-
-  async createProject(name, gitRepoFullName, framework = null, token, teamId) {
-    const vToken = token || process.env.VERCEL_TOKEN;
-    if (!vToken) throw new Error("Vercel API token required");
-
-    const payload = {
-      name,
-      framework: framework || "nextjs",
-    };
-
-    if (gitRepoFullName) {
-      payload.gitRepository = {
-        type: "github",
-        repo: gitRepoFullName,
-      };
-    }
-
-    const url = `https://api.vercel.com/v10/projects${teamId ? `?teamId=${teamId}` : ""}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${vToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error?.message || "Failed to create Vercel project");
-    }
-
-    return await res.json();
-  }
-
-  async getDeploymentLogs(deploymentId, token, teamId) {
-    const vToken = token || process.env.VERCEL_TOKEN;
-    if (!vToken) return [];
-    try {
-      const url = `https://api.vercel.com/v2/deployments/${deploymentId}/events${teamId ? `?teamId=${teamId}` : ""}`;
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${vToken}` },
-      });
-      if (!res.ok) return [];
-      const events = await res.json();
-      return events.map((e) => `[${new Date(e.created).toISOString()}] ${e.text || e.payload?.text || ""}`);
-    } catch (e) {
-      return [];
-    }
-  }
-
-  async rollback(projectId, deploymentId, token, teamId) {
-    const vToken = token || process.env.VERCEL_TOKEN;
-    if (vToken) {
-      try {
-        const url = `https://api.vercel.com/v9/projects/autogenesis-${projectId.substring(0, 8)}/alias${teamId ? `?teamId=${teamId}` : ""}`;
-        await fetch(url, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${vToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ deploymentId }),
-        });
-      } catch (e) {}
-    }
-    return super.rollback(projectId, deploymentId);
-  }
-}
-
 class NetlifyAdapter extends BaseAdapter {
   constructor() {
     super("netlify");
@@ -649,7 +448,6 @@ class CloudflareAdapter extends BaseAdapter {
 
 // Instantiate adapters mapping
 const adapters = {
-  vercel: new VercelAdapter(),
   railway: new RailwayAdapter(),
   render: new RenderAdapter(),
   docker: new BaseAdapter("docker"),
@@ -664,6 +462,7 @@ const adapters = {
 
 function getAdapter(provider) {
   const clean = provider.toLowerCase();
+  if (clean === "vercel") throw new Error("Use the workspace Deploy panel to deploy with your Vercel account.");
   if (adapters[clean]) {
     return adapters[clean];
   }
@@ -674,7 +473,6 @@ module.exports = {
   getAdapter,
   adapters,
   BaseAdapter,
-  VercelAdapter,
   NetlifyAdapter,
   RailwayAdapter,
   RenderAdapter,
