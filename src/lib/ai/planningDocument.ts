@@ -25,20 +25,29 @@ export async function planningDocument(request: Request, kind: keyof typeof sect
   const instruction = kind === "prd"
     ? "Derive requirements from the original prompt. Label explicit and inferred requirements, assign requirement IDs and give measurable domain-specific acceptance criteria. Address requested visuals and accessibility. Identify missing decisions."
     : "Use the supplied PRD and stack. Specify concrete file paths, endpoints, fields, relations and dependencies. Each engineering task needs an ID, requirement IDs, prerequisite task IDs, affected files, and a testable completion condition.";
+  const deadline = AbortSignal.timeout(165000);
+  const signal = AbortSignal.any([request.signal, deadline]);
+  const model = process.env.AI_PRIMARY_MODEL?.trim() || process.env.AI_MODEL?.trim() || "openrouter/free";
   try {
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const complete = (model: string) => fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", redirect: "error", cache: "no-store",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(40000)]),
+      signal,
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: process.env.AI_PRIMARY_MODEL?.trim() || process.env.AI_MODEL?.trim() || "openrouter/free",
+        model,
+        response_format: { type: "json_object" },
         messages: [
           { role: "system", content: instruction + " Return one JSON object with a non-empty Markdown string for each exact key: " + JSON.stringify(headings) +
-            ". Explain when a section does not apply. Never claim to have run tests or deployed software." },
+            ". Use concise, concrete entries. Explain when a section does not apply. Never claim to have run tests or deployed software." },
           { role: "user", content: JSON.stringify({ prompt, framework: body.framework || "auto", prd: kind === "plan" ? body.prdContent : undefined }) },
         ], temperature: 0.2, max_tokens: 6000,
       }),
     });
+    let response = await complete(model);
+    if (response.status === 404 && model.endsWith(":free")) {
+      await response.body?.cancel();
+      response = await complete("openrouter/free");
+    }
     if (!response.ok) {
       const denied = [401, 403].includes(response.status);
       return Response.json({ error: denied ? "The AI provider denied access. Contact the platform administrator." :
@@ -58,6 +67,7 @@ export async function planningDocument(request: Request, kind: keyof typeof sect
     return Response.json({ success: true, ...identity, structured,
       [kind === "prd" ? "prd" : "implementationPlan"]: markdown });
   } catch {
+    if (deadline.aborted) return Response.json({ error: "The planning provider timed out. Retry generation." }, { status: 504 });
     return Response.json({ error: "Planning stopped before a complete document was received." }, { status: 502 });
   }
 }

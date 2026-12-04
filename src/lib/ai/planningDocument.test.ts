@@ -49,3 +49,18 @@ it("does not substitute a template for rejected credentials", async () => {
   expect(response.status).toBe(503);
   expect(await response.json()).toEqual({ error: "The AI provider denied access. Contact the platform administrator." });
 });
+
+it("recovers from a retired free model using the free router", async () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "fixture");
+  vi.stubEnv("AI_PRIMARY_MODEL", "obsolete/model:free");
+  const provider = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }));
+  vi.stubGlobal("fetch", provider);
+  const response = await planningDocument(request({ prompt: "Placement portal" }), "prd");
+  const bodies = provider.mock.calls.map(call => JSON.parse(call[1].body));
+  expect(bodies.map(body => body.model)).toEqual(["obsolete/model:free", "openrouter/free"]);
+  expect(bodies[1].messages).toEqual(bodies[0].messages);
+  expect(bodies[1].response_format).toEqual({ type: "json_object" });
+  expect(response.status).toBe(429);
+});
