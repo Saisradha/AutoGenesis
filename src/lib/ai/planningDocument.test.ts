@@ -9,12 +9,14 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 it.each(["College placement portal with interactive 3D particles", "E-commerce store", "Personal expense tracker"])(
   "preserves the original request and selected stack for %s", async prompt => {
     vi.stubEnv("OPENROUTER_API_KEY", "fixture");
-    const fetchMock = vi.fn().mockResolvedValue(Response.json({ choices: [{ message: { content: "{}" } }] }));
+    const fetchMock = vi.fn(async (_url: string, _options: RequestInit) => Response.json({ choices: [{ message: { content: "{}" } }] }));
     vi.stubGlobal("fetch", fetchMock);
     const response = await planningDocument(request({ prompt, framework: "react" }), "prd");
-    const messages = JSON.parse(fetchMock.mock.calls[0][1].body).messages;
+    const messages = JSON.parse(String(fetchMock.mock.calls[0][1].body)).messages;
     expect(JSON.parse(messages[1].content)).toEqual({ prompt, framework: "react" });
     expect(response.status).toBe(502);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((await response.json()).error).toContain("0 of 20");
   },
 );
 it("rejects a plan without a PRD before requesting a completion", async () => {
@@ -33,13 +35,19 @@ it("renders the validated plan and sends the edited PRD to the model", async () 
     "Security", "Build and deployment",
   ].map(key => [key, "Fixture for " + key]));
   sections["Engineering tasks"] = "T1 implements REQ-1 in app/applications/page.tsx.";
-  const provider = vi.fn().mockResolvedValue(Response.json({ choices: [{ message: { content: JSON.stringify(sections) } }] }));
+  const { Security, ...partial } = sections;
+  const completion = (value: object) => Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
+  const provider = vi.fn().mockResolvedValueOnce(completion(partial))
+    .mockResolvedValueOnce(completion({ security: [Security], Architecture: "Unexpected replacement" }));
   vi.stubGlobal("fetch", provider);
   const response = await planningDocument(request({ prompt: "Placement portal", prdContent, projectId: "example" }), "plan");
   const result = await response.json();
   expect(response.status).toBe(200);
   expect(result.implementationPlan).toContain(sections["Engineering tasks"]);
-  expect(result.structured).toEqual(sections);
+  expect(result.structured).toEqual({ ...sections, Security: "- " + Security });
+  const followUp = JSON.parse(provider.mock.calls[1][1].body).messages;
+  expect(followUp[0].content).toContain('["Security"]');
+  expect(JSON.parse(followUp[1].content).completedSections).toEqual(partial);
   expect(JSON.parse(JSON.parse(provider.mock.calls[0][1].body).messages[1].content).prd).toBe(prdContent);
 });
 it("does not substitute a template for rejected credentials", async () => {

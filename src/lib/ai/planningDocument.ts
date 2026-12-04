@@ -12,6 +12,25 @@ const sections = {
     "Security", "Build and deployment"],
 };
 
+function readSections(content: unknown, requested: string[]) {
+  const found: Record<string, string> = {};
+  if (typeof content !== "string") return found;
+  let parsed;
+  try {
+    parsed = JSON.parse(content.trim().replace(/^`{3}(?:json)?\s*/i, "").replace(/\s*`{3}$/, ""));
+  } catch { return found; }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return found;
+  for (const [key, value] of Object.entries(parsed)) {
+    const heading = requested.find(h => h.toLowerCase() === key.trim().toLowerCase());
+    if (!heading) continue;
+    if (typeof value === "string" && value.trim()) found[heading] = value.trim();
+    else if (Array.isArray(value) && value.length && value.every(v => typeof v === "string" && v.trim())) {
+      found[heading] = value.map(v => "- " + v.trim()).join("\n");
+    }
+  }
+  return found;
+}
+
 export async function planningDocument(request: Request, kind: keyof typeof sections) {
   const body = await request.json().catch(() => null);
   const prompt = body?.prompt;
@@ -27,9 +46,10 @@ export async function planningDocument(request: Request, kind: keyof typeof sect
     : "Use the supplied PRD and stack. Specify concrete file paths, endpoints, fields, relations and dependencies. Each engineering task needs an ID, requirement IDs, prerequisite task IDs, affected files, and a testable completion condition.";
   const deadline = AbortSignal.timeout(165000);
   const signal = AbortSignal.any([request.signal, deadline]);
-  const model = process.env.AI_PRIMARY_MODEL?.trim() || process.env.AI_MODEL?.trim() || "openrouter/free";
+  let model = process.env.AI_PRIMARY_MODEL?.trim() || process.env.AI_MODEL?.trim() || "openrouter/free";
+  const collected: Record<string, string> = {};
   try {
-    const complete = (model: string) => fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const complete = (model: string, requested: string[]) => fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", redirect: "error", cache: "no-store",
       signal,
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -37,31 +57,38 @@ export async function planningDocument(request: Request, kind: keyof typeof sect
         model,
         response_format: { type: "json_object" },
         messages: [
-          { role: "system", content: instruction + " Return one JSON object with a non-empty Markdown string for each exact key: " + JSON.stringify(headings) +
+          { role: "system", content: instruction + " Return one JSON object with a non-empty Markdown string for each exact key: " + JSON.stringify(requested) +
             ". Use concise, concrete entries. Explain when a section does not apply. Never claim to have run tests or deployed software." },
-          { role: "user", content: JSON.stringify({ prompt, framework: body.framework || "auto", prd: kind === "plan" ? body.prdContent : undefined }) },
+          { role: "user", content: JSON.stringify({ prompt, framework: body.framework || "auto", prd: kind === "plan" ? body.prdContent : undefined,
+            completedSections: Object.keys(collected).length ? collected : undefined }) },
         ], temperature: 0.2, max_tokens: 6000,
       }),
     });
-    let response = await complete(model);
-    if (response.status === 404 && model.endsWith(":free")) {
-      await response.body?.cancel();
-      response = await complete("openrouter/free");
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const requested = headings.filter(h => !collected[h]);
+      let response = await complete(model, requested);
+      if (response.status === 404 && model.endsWith(":free")) {
+        await response.body?.cancel();
+        model = "openrouter/free";
+        response = await complete(model, requested);
+      }
+      if (!response.ok) {
+        const denied = [401, 403].includes(response.status);
+        return Response.json({ error: denied ? "The AI provider denied access. Contact the platform administrator." :
+          response.status === 429 ? "The AI service is rate limited. Try again later." : "The planning provider is unavailable." },
+          { status: response.status === 429 ? 429 : 503 });
+      }
+      const payload = await response.json().catch((error: unknown) => {
+        if (error instanceof SyntaxError) return null;
+        throw error;
+      });
+      Object.assign(collected, readSections(payload?.choices?.[0]?.message?.content, requested));
+      const count = Object.keys(collected).length;
+      if (count === headings.length) break;
+      console.warn("Incomplete planning response", { kind, attempt, received: count, required: headings.length });
+      if (attempt === 2) return Response.json({ error: `The provider completed ${count} of ${headings.length} sections after two attempts. Retry generation.` }, { status: 502 });
     }
-    if (!response.ok) {
-      const denied = [401, 403].includes(response.status);
-      return Response.json({ error: denied ? "The AI provider denied access. Contact the platform administrator." :
-        response.status === 429 ? "The AI service is rate limited. Try again later." : "The planning provider is unavailable." },
-        { status: response.status === 429 ? 429 : 503 });
-    }
-    const payload = await response.json();
-    const content = payload.choices?.[0]?.message?.content;
-    if (typeof content !== "string") throw new Error("Missing document");
-    const document = JSON.parse(content.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, ""));
-    if (!document || !headings.every(h => typeof document[h] === "string" && document[h].trim())) {
-      throw new Error("Incomplete document");
-    }
-    const structured = Object.fromEntries(headings.map(h => [h, document[h].trim()]));
+    const structured = Object.fromEntries(headings.map(h => [h, collected[h]]));
     const markdown = headings.map(h => "## " + h + "\n\n" + structured[h]).join("\n\n");
     const identity = createGenerationIdentity(body.projectId, prompt, body.generationId);
     return Response.json({ success: true, ...identity, structured,
