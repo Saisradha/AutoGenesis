@@ -207,10 +207,12 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
   const [previewReloadKey, setPreviewReloadKey] = useState(0);
 
   const handleStartPlanningWorkflow = async () => {
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || isGenerating || isGeneratingPrd || isGeneratingPlan) return;
     const activePrompt = prompt.trim();
+    setLastPromptSent(activePrompt);
     setTerminalTab("terminal");
     let stage = "Requirements";
+    setIsGenerating(true);
     setIsGeneratingPrd(true);
     try {
       const persist = async (artifacts: UnsavedFile[]) => {
@@ -254,6 +256,7 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
       setRetryHandler(() => handleStartPlanningWorkflow);
       setIsGenerationErrorOpen(true);
     } finally {
+      setIsGenerating(false);
       setIsGeneratingPrd(false);
       setIsGeneratingPlan(false);
     }
