@@ -220,11 +220,15 @@ export default function LiveWorkspace({ project: initialProject }: { project: Pr
         const response = await fetch("/api/plan/" + route, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ prompt: activePrompt, projectId: project.id, framework: project.framework, prdContent }),
-          signal: AbortSignal.timeout(45000),
         });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Planning failed.");
-        return result;
+        if (!response.ok) {
+          const result = await response.json().catch(() => null);
+          const fallback = response.status === 504
+            ? "The planning request timed out on the server. Retry generation."
+            : "Planning failed (HTTP " + response.status + ").";
+          throw new Error(result?.error || fallback);
+        }
+        return response.json();
       };
       await persist([{ path: "Prompt.md", content: activePrompt }]);
       addLog("Analyzing project requirements...", "info");
