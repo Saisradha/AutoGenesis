@@ -72,3 +72,25 @@ it("recovers from a retired free model using the free router", async () => {
   expect(bodies[1].response_format).toEqual({ type: "json_object" });
   expect(response.status).toBe(429);
 });
+
+it("fails over to AI_FALLBACK_MODELS when primary times out or returns 429", async () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "fixture");
+  vi.stubEnv("AI_MODEL", "openrouter/free");
+  vi.stubEnv("AI_FALLBACK_MODELS", "fast/model-a:free, fast/model-b:free");
+  const prdSections = Object.fromEntries([
+    "Overview", "Problem", "Objectives", "Target users", "Roles and permissions",
+    "Functional requirements", "Non-functional requirements", "Pages", "User journeys",
+    "Feature specifications", "Data requirements", "Authentication", "Integrations",
+    "UI and accessibility", "Business rules", "Security", "Acceptance criteria",
+    "Deployment", "Assumptions and open questions", "Out of scope",
+  ].map(key => [key, `Content for ${key}`]));
+  const provider = vi.fn()
+    .mockRejectedValueOnce(new DOMException("signal timed out", "TimeoutError"))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify(prdSections) } }] }));
+  vi.stubGlobal("fetch", provider);
+  const response = await planningDocument(request({ prompt: "Build a calculator" }), "prd");
+  expect(response.status).toBe(200);
+  const models = provider.mock.calls.map(call => JSON.parse(call[1].body).model);
+  expect(models).toEqual(["openrouter/free", "fast/model-a:free", "fast/model-b:free"]);
+});

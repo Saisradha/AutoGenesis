@@ -46,42 +46,69 @@ export async function planningDocument(request: Request, kind: keyof typeof sect
     : "Use the supplied PRD and stack. Specify concrete file paths, endpoints, fields, relations and dependencies. Each engineering task needs an ID, requirement IDs, prerequisite task IDs, affected files, and a testable completion condition.";
   const deadline = AbortSignal.timeout(165000);
   const signal = AbortSignal.any([request.signal, deadline]);
-  let model = process.env.AI_PRIMARY_MODEL?.trim() || process.env.AI_MODEL?.trim() || "openrouter/free";
+  const primary = process.env.AI_PRIMARY_MODEL?.trim() || process.env.AI_MODEL?.trim() || "openrouter/free";
+  const fallbacks = (process.env.AI_FALLBACK_MODELS || "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const candidates = Array.from(new Set([
+    primary,
+    ...fallbacks,
+    ...(primary.endsWith(":free") ? ["openrouter/free"] : []),
+  ]));
+  let candidateIndex = 0;
   const collected: Record<string, string> = {};
   try {
-    const complete = (model: string, requested: string[]) => fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST", redirect: "error", cache: "no-store",
-      signal,
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: instruction + " Return one JSON object with a non-empty Markdown string for each exact key: " + JSON.stringify(requested) +
-            ". Use concise, concrete entries. Explain when a section does not apply. Never claim to have run tests or deployed software." },
-          { role: "user", content: JSON.stringify({ prompt, framework: body.framework || "auto", prd: kind === "plan" ? body.prdContent : undefined,
-            completedSections: Object.keys(collected).length ? collected : undefined }) },
-        ], temperature: 0.2, max_tokens: 6000,
-      }),
-    });
+    const complete = (model: string, requested: string[], requestSignal: AbortSignal) =>
+      fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST", redirect: "error", cache: "no-store",
+        signal: requestSignal,
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: instruction + " Return one JSON object with a non-empty Markdown string for each exact key: " + JSON.stringify(requested) +
+              ". Use concise, concrete entries. Explain when a section does not apply. Never claim to have run tests or deployed software." },
+            { role: "user", content: JSON.stringify({ prompt, framework: body.framework || "auto", prd: kind === "plan" ? body.prdContent : undefined,
+              completedSections: Object.keys(collected).length ? collected : undefined }) },
+          ], temperature: 0.2, max_tokens: 6000,
+        }),
+      });
     for (let attempt = 1; attempt <= 2; attempt++) {
       const requested = headings.filter(h => !collected[h]);
-      let response = await complete(model, requested);
-      if (response.status === 404 && model.endsWith(":free")) {
-        await response.body?.cancel();
-        model = "openrouter/free";
-        response = await complete(model, requested);
+      let response: Response | null = null;
+      let payload: { choices?: { message?: { content?: unknown } }[] } | null = null;
+      while (candidateIndex < candidates.length) {
+        const hasFallback = candidateIndex + 1 < candidates.length;
+        const attemptTimeout = hasFallback ? AbortSignal.timeout(45000) : null;
+        const attemptSignal = attemptTimeout ? AbortSignal.any([signal, attemptTimeout]) : signal;
+        try {
+          response = await complete(candidates[candidateIndex], requested, attemptSignal);
+          if (!response.ok) {
+            const retryable = response.status === 404 || response.status === 429 || response.status >= 500;
+            if (!retryable || !hasFallback) break;
+            await response.body?.cancel();
+            candidateIndex++;
+            continue;
+          }
+          payload = await response.json().catch((error: unknown) => {
+            if (error instanceof SyntaxError) return null;
+            throw error;
+          });
+          break;
+        } catch (err) {
+          if (signal.aborted || !hasFallback) throw err;
+          candidateIndex++;
+        }
       }
-      if (!response.ok) {
-        const denied = [401, 403].includes(response.status);
+      if (!response || !response.ok) {
+        const status = response?.status ?? 503;
+        const denied = [401, 403].includes(status);
         return Response.json({ error: denied ? "The AI provider denied access. Contact the platform administrator." :
-          response.status === 429 ? "The AI service is rate limited. Try again later." : "The planning provider is unavailable." },
-          { status: response.status === 429 ? 429 : 503 });
+          status === 429 ? "The AI service is rate limited. Try again later." : "The planning provider is unavailable." },
+          { status: status === 429 ? 429 : 503 });
       }
-      const payload = await response.json().catch((error: unknown) => {
-        if (error instanceof SyntaxError) return null;
-        throw error;
-      });
       Object.assign(collected, readSections(payload?.choices?.[0]?.message?.content, requested));
       const count = Object.keys(collected).length;
       if (count === headings.length) break;
