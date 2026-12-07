@@ -94,3 +94,20 @@ it("fails over to AI_FALLBACK_MODELS when primary times out or returns 429", asy
   const models = provider.mock.calls.map(call => JSON.parse(call[1].body).model);
   expect(models).toEqual(["openrouter/free", "fast/model-a:free", "fast/model-b:free"]);
 });
+
+it("fails over on 400 and surfaces 429 when a later fallback is retired", async () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "fixture");
+  vi.stubEnv("AI_MODEL", "model-bad-json:free");
+  vi.stubEnv("AI_FALLBACK_MODELS", "rate-limited:free, retired:free");
+  const provider = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 400 }))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }));
+  vi.stubGlobal("fetch", provider);
+  const response = await planningDocument(request({ prompt: "Build a calculator" }), "prd");
+  expect(response.status).toBe(429);
+  expect(await response.json()).toEqual({ error: "The AI service is rate limited. Try again later." });
+});

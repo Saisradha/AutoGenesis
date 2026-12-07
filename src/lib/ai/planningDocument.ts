@@ -51,12 +51,16 @@ export async function planningDocument(request: Request, kind: keyof typeof sect
     .split(",")
     .map((m) => m.trim())
     .filter(Boolean);
-  const candidates = Array.from(new Set([
-    primary,
-    ...fallbacks,
-    ...(primary.endsWith(":free") ? ["openrouter/free"] : []),
-  ]));
+  const builtInFallbacks =
+    fallbacks.length > 0 || primary === "openrouter/free"
+      ? ["stealth/tinsel-alpha", "liquid/lfm-3-1.7b:free", "openrouter/free"]
+      : primary.endsWith(":free")
+        ? ["openrouter/free"]
+        : [];
+  const candidates = Array.from(new Set([primary, ...fallbacks, ...builtInFallbacks]));
   let candidateIndex = 0;
+  let sawRateLimit = false;
+  let sawTimeout = false;
   const collected: Record<string, string> = {};
   try {
     const complete = (model: string, requested: string[], requestSignal: AbortSignal) =>
@@ -80,13 +84,16 @@ export async function planningDocument(request: Request, kind: keyof typeof sect
       let response: Response | null = null;
       let payload: { choices?: { message?: { content?: unknown } }[] } | null = null;
       while (candidateIndex < candidates.length) {
+        const model = candidates[candidateIndex];
         const hasFallback = candidateIndex + 1 < candidates.length;
-        const attemptTimeout = hasFallback ? AbortSignal.timeout(45000) : null;
+        const attemptTimeout = hasFallback ? AbortSignal.timeout(30000) : null;
         const attemptSignal = attemptTimeout ? AbortSignal.any([signal, attemptTimeout]) : signal;
         try {
-          response = await complete(candidates[candidateIndex], requested, attemptSignal);
+          response = await complete(model, requested, attemptSignal);
           if (!response.ok) {
-            const retryable = response.status === 404 || response.status === 429 || response.status >= 500;
+            if (response.status === 429) sawRateLimit = true;
+            console.warn("Planning candidate failed", { kind, model, status: response.status });
+            const retryable = response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500;
             if (!retryable || !hasFallback) break;
             await response.body?.cancel();
             candidateIndex++;
@@ -99,15 +106,28 @@ export async function planningDocument(request: Request, kind: keyof typeof sect
           break;
         } catch (err) {
           if (signal.aborted || !hasFallback) throw err;
+          sawTimeout = true;
+          console.warn("Planning candidate timed out or errored", {
+            kind,
+            model,
+            error: err instanceof Error ? err.message : String(err),
+          });
           candidateIndex++;
         }
       }
       if (!response || !response.ok) {
         const status = response?.status ?? 503;
         const denied = [401, 403].includes(status);
-        return Response.json({ error: denied ? "The AI provider denied access. Contact the platform administrator." :
-          status === 429 ? "The AI service is rate limited. Try again later." : "The planning provider is unavailable." },
-          { status: status === 429 ? 429 : 503 });
+        if (denied) {
+          return Response.json({ error: "The AI provider denied access. Contact the platform administrator." }, { status: 503 });
+        }
+        if (status === 429 || sawRateLimit) {
+          return Response.json({ error: "The AI service is rate limited. Try again later." }, { status: 429 });
+        }
+        if (sawTimeout) {
+          return Response.json({ error: "The planning provider timed out. Retry generation." }, { status: 504 });
+        }
+        return Response.json({ error: "The planning provider is unavailable." }, { status: 503 });
       }
       Object.assign(collected, readSections(payload?.choices?.[0]?.message?.content, requested));
       const count = Object.keys(collected).length;
