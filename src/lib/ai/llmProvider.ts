@@ -111,11 +111,12 @@ export function getModelCandidateList(): string[] {
     envModel,
     ...envFallbacks,
     "cohere/north-mini-code:free",
-    "nvidia/nemotron-3.5-lightning:free",
+    "stealth/tinsel-alpha",
+    "liquid/lfm-3-1.7b:free",
+    "nvidia/nemotron-3.5-super-vl:free",
     "google/gemma-4-31b-it:free",
-    "liquid/lfm-2.5-2.6b:free",
     "google/gemma-4-26b-a4b-it:free",
-    "nex-agi/nex-n2.5-mini:free",
+    "openrouter/free",
   ].filter(Boolean) as string[];
 
   return Array.from(new Set(defaults));

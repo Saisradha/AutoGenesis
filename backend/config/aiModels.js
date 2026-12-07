@@ -11,10 +11,11 @@ const { modelHealthRepository } = require("../services/modelHealthRepository");
 
 const DEFAULT_PRIMARY_MODEL = "openrouter/free";
 const DEFAULT_FALLBACK_MODELS = [
-  "cohere/north-mini-code:free",
-  "nvidia/nemotron-3.5-lightning:free",
+  "stealth/tinsel-alpha",
+  "liquid/lfm-3-1.7b:free",
+  "nvidia/nemotron-3.5-super-vl:free",
   "google/gemma-4-31b-it:free",
-  "liquid/lfm-2.5-2.6b:free",
+  "google/gemma-4-26b-a4b-it:free",
 ];
 
 // Timeout architecture (in milliseconds)
