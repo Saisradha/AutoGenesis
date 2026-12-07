@@ -528,17 +528,19 @@ async function generateProject(rawPrompt, framework = "auto", planning) {
   const systemPrompt = buildStackSystemPrompt(spec);
   const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
-  const candidateStartTime = Date.now();
-  const candidateDeadline = candidateStartTime + (aiModels.MODEL_CANDIDATE_DEADLINE_MS || 60000);
+  const orchestrationStartTime = Date.now();
+  const orchestrationDeadline = orchestrationStartTime + (aiModels.ORCHESTRATION_DEADLINE_MS || 180000);
 
   for (const model of modelsToTry) {
-    if (Date.now() >= candidateDeadline) {
-      console.warn(`[GenerationService] Candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms).`);
+    const remainingMs = orchestrationDeadline - Date.now();
+    if (remainingMs <= 0) {
+      console.warn(`[GenerationService] Orchestration deadline reached (${aiModels.ORCHESTRATION_DEADLINE_MS}ms).`);
       break;
     }
 
     const controller = new AbortController();
-    const timeoutMs = aiModels.MODEL_RESPONSE_TIMEOUT_MS || 35000;
+    const perCandidateTimeoutMs = Math.max(aiModels.MODEL_CANDIDATE_DEADLINE_MS || 60000, 75000);
+    const timeoutMs = Math.min(perCandidateTimeoutMs, remainingMs);
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
@@ -607,6 +609,9 @@ async function generateProject(rawPrompt, framework = "auto", planning) {
       }
 
       aiModels.recordModelSuccess(model);
+      if (!projectPayload.model) {
+        projectPayload.model = model;
+      }
       return projectPayload;
     } catch (err) {
       if (err instanceof ProviderAccessError) throw err;
@@ -639,8 +644,8 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent, pla
   const systemPrompt = buildStackSystemPrompt(spec);
   const modelsToTry = aiModels.getModelCandidates();
   const errorsReport = [];
-  const candidateStartTime = Date.now();
-  const candidateDeadline = candidateStartTime + (aiModels.MODEL_CANDIDATE_DEADLINE_MS || 60000);
+  const orchestrationStartTime = Date.now();
+  const orchestrationDeadline = orchestrationStartTime + (aiModels.ORCHESTRATION_DEADLINE_MS || 180000);
 
   if (typeof onEvent === "function") {
     onEvent({
@@ -651,13 +656,17 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent, pla
   }
 
   for (const model of modelsToTry) {
-    if (Date.now() >= candidateDeadline) {
-      console.warn(`[generateProjectStream] Candidate deadline reached (${aiModels.MODEL_CANDIDATE_DEADLINE_MS}ms).`);
+    const remainingMs = orchestrationDeadline - Date.now();
+    if (remainingMs <= 0) {
+      console.warn(`[generateProjectStream] Orchestration deadline reached (${aiModels.ORCHESTRATION_DEADLINE_MS}ms).`);
       break;
     }
 
     const controller = new AbortController();
-    const connectionTimeout = setTimeout(() => controller.abort(), aiModels.MODEL_RESPONSE_TIMEOUT_MS || 35000);
+    const connectionTimeout = setTimeout(
+      () => controller.abort(),
+      Math.min(aiModels.MODEL_RESPONSE_TIMEOUT_MS || 35000, remainingMs)
+    );
 
     try {
       if (typeof onEvent === "function") {
@@ -807,6 +816,9 @@ async function generateProjectStream(rawPrompt, framework = "auto", onEvent, pla
       }
 
       aiModels.recordModelSuccess(model);
+      if (!projectPayload.model) {
+        projectPayload.model = model;
+      }
       return projectPayload;
     } catch (err) {
       clearTimeout(connectionTimeout);
