@@ -14,8 +14,7 @@ const DEFAULT_FALLBACK_MODELS = [
   "stealth/tinsel-alpha",
   "liquid/lfm-3-1.7b:free",
   "nvidia/nemotron-3.5-super-vl:free",
-  "google/gemma-4-31b-it:free",
-  "google/gemma-4-26b-a4b-it:free",
+  "nvidia/nemotron-3.5-lightning:free",
 ];
 
 // Timeout architecture (in milliseconds)
