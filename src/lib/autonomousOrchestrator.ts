@@ -91,9 +91,10 @@ export async function runAutonomousOrchestration(
     if (apiKey) {
       const candidateModels = [
         process.env.AI_MODEL,
-        "cohere/north-mini-code:free",
+        "openrouter/free",
+        "stealth/tinsel-alpha",
+        "liquid/lfm-3-1.7b:free",
         "nvidia/nemotron-3.5-lightning:free",
-        "liquid/lfm-2.5-2.6b:free",
       ].filter(Boolean) as string[];
       const uniqueModels = Array.from(new Set(candidateModels));
 
@@ -192,10 +193,11 @@ Respond ONLY with a JSON object: {"mode":"explain","goal":"Answer user question"
   if (apiKey) {
     const candidateModels = [
       process.env.AI_MODEL,
-      "cohere/north-mini-code:free",
+      "openrouter/free",
+      "stealth/tinsel-alpha",
+      "liquid/lfm-3-1.7b:free",
+      "nvidia/nemotron-3.5-super-vl:free",
       "nvidia/nemotron-3.5-lightning:free",
-      "liquid/lfm-2.5-2.6b:free",
-      "nex-agi/nex-n2.5-mini:free",
     ].filter(Boolean) as string[];
     const uniqueModels = Array.from(new Set(candidateModels));
     const errors: string[] = [];

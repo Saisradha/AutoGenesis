@@ -110,13 +110,11 @@ export function getModelCandidateList(): string[] {
   const defaults = [
     envModel,
     ...envFallbacks,
-    "cohere/north-mini-code:free",
+    "openrouter/free",
     "stealth/tinsel-alpha",
     "liquid/lfm-3-1.7b:free",
     "nvidia/nemotron-3.5-super-vl:free",
-    "google/gemma-4-31b-it:free",
-    "google/gemma-4-26b-a4b-it:free",
-    "openrouter/free",
+    "nvidia/nemotron-3.5-lightning:free",
   ].filter(Boolean) as string[];
 
   return Array.from(new Set(defaults));
@@ -233,7 +231,7 @@ export async function generateProjectWithLLM(
   const systemPrompt = buildSystemPrompt(spec);
   const models = getModelCandidateList();
   const attemptHistory: LLMProviderCandidateResult[] = [];
-  const perModelTimeoutMs = options.perModelTimeoutMs || 35000;
+  const perModelTimeoutMs = options.perModelTimeoutMs || 75000;
 
   options.onEvent?.({
     type: "status",

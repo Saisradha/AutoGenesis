@@ -102,7 +102,7 @@ Output ONLY a single valid JSON object matching this schema:
           "X-Title": "AutoGenesis Self-Repair Loop",
         },
         body: JSON.stringify({
-          model: currentProject.modelUsed || process.env.AI_MODEL || "cohere/north-mini-code:free",
+          model: currentProject.modelUsed || process.env.AI_MODEL || "openrouter/free",
           messages: [
             { role: "system", content: "You are an automated code repair specialist. Return ONLY valid JSON." },
             { role: "user", content: repairPrompt },

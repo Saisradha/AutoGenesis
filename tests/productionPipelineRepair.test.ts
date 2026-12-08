@@ -263,7 +263,7 @@ describe("Production Pipeline Repair & Strict Isolation Test Suite (Rules 1-18)"
     global.fetch = vi.fn().mockImplementation((url, opts) => {
       callCount++;
       const body = JSON.parse(opts.body);
-      if (body.model === "cohere/north-mini-code:free") {
+      if (body.model === "openrouter/free") {
         return Promise.resolve({
           ok: false,
           status: 500,
